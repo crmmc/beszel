@@ -3,6 +3,7 @@ import { Plural, Trans } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
 import { ChevronDownIcon, GlobeIcon, ServerIcon } from "lucide-react"
+import { DockerIcon } from "@/components/ui/icons"
 import { lazy, memo, Suspense, useMemo, useState } from "react"
 import { $router, Link } from "@/components/router"
 import { Button } from "@/components/ui/button"
@@ -26,6 +27,8 @@ const endpoint = "/api/beszel/user-alerts"
 const alertDebounce = 400
 
 const alertKeys = Object.keys(alertInfo) as (keyof typeof alertInfo)[]
+const systemAlertKeys = alertKeys.filter((k) => !k.startsWith("Docker"))
+const dockerAlertKeys = alertKeys.filter((k) => k.startsWith("Docker"))
 
 const failedUpdateToast = (error: unknown) => {
 	console.error(error)
@@ -171,7 +174,20 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 				</div>
 				<TabsContent value="system">
 					<div key={copyKey} className="grid gap-3">
-						{alertKeys.map((name) => (
+						{systemAlertKeys.map((name) => (
+							<AlertContent
+								key={name}
+								alertKey={name}
+								data={alertInfo[name as keyof typeof alertInfo]}
+								alert={systemAlerts.get(name)}
+								system={system}
+							/>
+						))}
+						<div className="flex items-center gap-2 mt-2 mb--1 text-sm font-semibold text-muted-foreground">
+							<DockerIcon className="h-4 w-4" />
+							<span>Docker</span>
+						</div>
+						{dockerAlertKeys.map((name) => (
 							<AlertContent
 								key={name}
 								alertKey={name}
@@ -196,7 +212,23 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 						<Trans>Overwrite existing alerts</Trans>
 					</label>
 					<div className="grid gap-3">
-						{alertKeys.map((name) => (
+						{systemAlertKeys.map((name) => (
+							<AlertContent
+								key={name}
+								alertKey={name}
+								system={system}
+								alert={systemAlerts.get(name)}
+								data={alertInfo[name as keyof typeof alertInfo]}
+								global={true}
+								overwriteExisting={!!overwriteExisting}
+								initialAlertsState={alertsWhenGlobalSelected}
+							/>
+						))}
+						<div className="flex items-center gap-2 mt-2 mb--1 text-sm font-semibold text-muted-foreground">
+							<DockerIcon className="h-4 w-4" />
+							<span>Docker</span>
+						</div>
+						{dockerAlertKeys.map((name) => (
 							<AlertContent
 								key={name}
 								alertKey={name}
