@@ -231,7 +231,7 @@ export interface AlertRecord extends RecordModel {
 	triggered: boolean
 	value: number
 	min: number
-	// user: string
+	target?: string
 }
 
 export interface AlertsHistoryRecord extends RecordModel {
@@ -333,6 +333,7 @@ export interface AlertInfo {
 	/** Single value description (when there's only one value, like status) */
 	singleDesc?: () => string
 	invert?: boolean
+	supportsTarget?: boolean
 }
 
 export type AlertMap = Record<string, Map<string, AlertRecord>>

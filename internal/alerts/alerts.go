@@ -56,10 +56,17 @@ type SystemAlertStats struct {
 	LoadAvg      [3]float64                    `json:"la"`
 	Battery      [2]uint8                      `json:"bat"`
 	ExtraFs      map[string]SystemAlertFsStats `json:"efs"`
+	Swap         float64                       `json:"s"`
+	SwapUsed     float64                       `json:"su"`
+	DiskIoStats  [6]float64                    `json:"dios"`
+	CpuBreakdown []float64                     `json:"cpub"`
+	Services     []uint16                      `json:"sv"`
 }
 
 type SystemAlertGPUData struct {
-	Usage float64 `json:"u"`
+	Usage       float64 `json:"u"`
+	MemoryUsed  float64 `json:"mu"`
+	MemoryTotal float64 `json:"mt"`
 }
 
 type SystemAlertData struct {

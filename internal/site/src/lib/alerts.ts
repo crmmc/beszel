@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro"
 import { CpuIcon, HardDriveIcon, MemoryStickIcon, ServerIcon } from "lucide-react"
 import type { RecordSubscription } from "pocketbase"
-import { EthernetIcon, GpuIcon } from "@/components/ui/icons"
+import { EthernetIcon, GpuIcon, DockerIcon } from "@/components/ui/icons"
 import { $alerts } from "@/lib/stores"
 import type { AlertInfo, AlertRecord } from "@/types"
 import { pb } from "./api"
@@ -92,6 +92,70 @@ export const alertInfo: Record<string, AlertInfo> = {
 		start: 20,
 		invert: true,
 	},
+	Swap: {
+		name: () => t`Swap Usage`,
+		unit: "%",
+		icon: MemoryStickIcon,
+		desc: () => t`Triggers when swap usage exceeds a threshold`,
+	},
+	Services: {
+		name: () => t`Failed Services`,
+		unit: "",
+		icon: ServerIcon,
+		desc: () => t`Triggers when number of failed services exceeds a threshold`,
+		max: 50,
+		start: 1,
+	},
+	DiskIO: {
+		name: () => t`Disk IO Utilization`,
+		unit: "%",
+		icon: HardDriveIcon,
+		desc: () => t`Triggers when disk IO utilization exceeds a threshold`,
+	},
+	CPUIOwait: {
+		name: () => t`CPU IOwait`,
+		unit: "%",
+		icon: CpuIcon,
+		desc: () => t`Triggers when CPU iowait exceeds a threshold`,
+	},
+	GPUMemory: {
+		name: () => t`GPU Memory`,
+		unit: "%",
+		icon: GpuIcon,
+		desc: () => t`Triggers when GPU memory usage exceeds a threshold`,
+	},
+	DockerStatus: {
+		name: () => t`Container Status`,
+		unit: "",
+		icon: DockerIcon,
+		desc: () => t`Triggers when a container stops running`,
+		singleDesc: () => t`Container not running`,
+		supportsTarget: true,
+	},
+	DockerHealth: {
+		name: () => t`Container Health`,
+		unit: "",
+		icon: DockerIcon,
+		desc: () => t`Triggers when a container health check fails`,
+		singleDesc: () => t`Container unhealthy`,
+		supportsTarget: true,
+	},
+	DockerCPU: {
+		name: () => t`Container CPU`,
+		unit: "%",
+		icon: DockerIcon,
+		desc: () => t`Triggers when container CPU usage exceeds a threshold`,
+		supportsTarget: true,
+	},
+	DockerMemory: {
+		name: () => t`Container Memory`,
+		unit: " MB",
+		icon: DockerIcon,
+		desc: () => t`Triggers when container memory usage exceeds a threshold`,
+		max: 16384,
+		start: 512,
+		supportsTarget: true,
+	},
 } as const
 
 /** Helper to manage user alerts */
@@ -100,7 +164,7 @@ export const alertManager = (() => {
 	let unsub: () => void
 
 	/** Fields to fetch from alerts collection */
-	const fields = "id,name,system,value,min,triggered"
+	const fields = "id,name,system,value,min,triggered,target"
 
 	/** Fetch alerts from collection */
 	async function fetchAlerts(): Promise<AlertRecord[]> {

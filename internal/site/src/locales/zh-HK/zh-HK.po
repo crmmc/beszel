@@ -423,6 +423,34 @@ msgstr "衝突"
 msgid "Connection is down"
 msgstr "連線中斷"
 
+#: src/lib/alerts.ts
+msgid "Container CPU"
+msgstr "容器 CPU"
+
+#: src/lib/alerts.ts
+msgid "Container Health"
+msgstr "容器健康狀態"
+
+#: src/lib/alerts.ts
+msgid "Container Memory"
+msgstr "容器記憶體"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Container name (empty = all containers)"
+msgstr "容器名稱（留空 = 所有容器）"
+
+#: src/lib/alerts.ts
+msgid "Container not running"
+msgstr "容器未運行"
+
+#: src/lib/alerts.ts
+msgid "Container Status"
+msgstr "容器狀態"
+
+#: src/lib/alerts.ts
+msgid "Container unhealthy"
+msgstr "容器不健康"
+
 #: src/components/routes/system.tsx
 msgid "Containers"
 msgstr "容器"
@@ -501,6 +529,10 @@ msgstr "處理器"
 #: src/components/routes/system/cpu-sheet.tsx
 msgid "CPU Cores"
 msgstr "CPU 核心"
+
+#: src/lib/alerts.ts
+msgid "CPU IOwait"
+msgstr "CPU IOwait"
 
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "CPU Peak"
@@ -606,6 +638,10 @@ msgstr "磁碟"
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Disk I/O"
 msgstr "磁碟 I/O"
+
+#: src/lib/alerts.ts
+msgid "Disk IO Utilization"
+msgstr "磁碟 IO 使用率"
 
 #: src/components/routes/settings/general.tsx
 msgid "Disk unit"
@@ -717,7 +753,6 @@ msgstr "輸入您的一次性密碼。"
 msgid "Ephemeral"
 msgstr "臨時"
 
-#: src/components/login/auth-form.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/config-yaml.tsx
 #: src/components/routes/settings/heartbeat.tsx
@@ -781,6 +816,10 @@ msgstr "失敗"
 #: src/components/routes/system/smart-table.tsx
 msgid "Failed Attributes:"
 msgstr "失敗屬性："
+
+#: src/lib/alerts.ts
+msgid "Failed Services"
+msgstr "失敗的服務"
 
 #: src/lib/api.ts
 msgid "Failed to authenticate"
@@ -858,11 +897,15 @@ msgstr "全域"
 
 #: src/components/routes/system.tsx
 msgid "GPU"
-msgstr ""
+msgstr "GPU"
 
 #: src/components/routes/system/charts/gpu-charts.tsx
 msgid "GPU Engines"
 msgstr "GPU 引擎"
+
+#: src/lib/alerts.ts
+msgid "GPU Memory"
+msgstr "GPU 顯存"
 
 #: src/components/routes/system/charts/gpu-charts.tsx
 msgid "GPU Power Draw"
@@ -1547,8 +1590,14 @@ msgid "Swap space used by the system"
 msgstr "系統使用的交換空間"
 
 #: src/components/routes/system/charts/memory-charts.tsx
+#: src/lib/alerts.ts
 msgid "Swap Usage"
 msgstr "交換使用"
+
+#: src/components/mode-toggle.tsx
+#: src/components/mode-toggle.tsx
+msgid "Switch theme"
+msgstr "切換主題"
 
 #: src/components/add-system.tsx
 #: src/components/alerts-history-columns.tsx
@@ -1659,8 +1708,8 @@ msgstr "發送到電子郵件"
 
 #: src/components/mode-toggle.tsx
 #: src/components/mode-toggle.tsx
-msgid "Toggle theme"
-msgstr "切換主題"
+#~ msgid "Toggle theme"
+#~ msgstr "切換主題"
 
 #: src/components/add-system.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
@@ -1697,7 +1746,7 @@ msgstr "每個介面的總傳送資料量"
 #: src/components/routes/system/disk-io-sheet.tsx
 msgctxt "Disk I/O"
 msgid "Total time spent on read/write (can exceed 100%)"
-msgstr ""
+msgstr "讀寫總耗時（可超過 100%）"
 
 #. placeholder {0}: data.length
 #: src/components/systemd-table/systemd-table.tsx
@@ -1725,6 +1774,14 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "當 5 分鐘平均負載超過閾值時觸發"
 
 #: src/lib/alerts.ts
+msgid "Triggers when a container health check fails"
+msgstr "當容器健康檢查失敗時觸發"
+
+#: src/lib/alerts.ts
+msgid "Triggers when a container stops running"
+msgstr "當容器停止運行時觸發"
+
+#: src/lib/alerts.ts
 msgid "Triggers when any sensor exceeds a threshold"
 msgstr "當任何傳感器超過閾值時觸發"
 
@@ -1737,8 +1794,28 @@ msgid "Triggers when combined up/down exceeds a threshold"
 msgstr "當組合的上/下超過閾值時觸發"
 
 #: src/lib/alerts.ts
+msgid "Triggers when container CPU usage exceeds a threshold"
+msgstr "當容器 CPU 使用率超過閾值時觸發"
+
+#: src/lib/alerts.ts
+msgid "Triggers when container memory usage exceeds a threshold"
+msgstr "當容器記憶體使用量超過閾值時觸發"
+
+#: src/lib/alerts.ts
+msgid "Triggers when CPU iowait exceeds a threshold"
+msgstr "當 CPU iowait 超過閾值時觸發"
+
+#: src/lib/alerts.ts
 msgid "Triggers when CPU usage exceeds a threshold"
 msgstr "當CPU使用率超過閾值時觸發"
+
+#: src/lib/alerts.ts
+msgid "Triggers when disk IO utilization exceeds a threshold"
+msgstr "當磁碟 IO 使用率超過閾值時觸發"
+
+#: src/lib/alerts.ts
+msgid "Triggers when GPU memory usage exceeds a threshold"
+msgstr "當 GPU 顯存使用率超過閾值時觸發"
 
 #: src/lib/alerts.ts
 msgid "Triggers when GPU usage exceeds a threshold"
@@ -1749,8 +1826,16 @@ msgid "Triggers when memory usage exceeds a threshold"
 msgstr "當記憶體使用率超過閾值時觸發"
 
 #: src/lib/alerts.ts
+msgid "Triggers when number of failed services exceeds a threshold"
+msgstr "當失敗服務數量超過閾值時觸發"
+
+#: src/lib/alerts.ts
 msgid "Triggers when status switches between up and down"
 msgstr "當狀態在上和下之間切換時觸發"
+
+#: src/lib/alerts.ts
+msgid "Triggers when swap usage exceeds a threshold"
+msgstr "當 SWAP 使用率超過閾值時觸發"
 
 #: src/lib/alerts.ts
 msgid "Triggers when usage of any disk exceeds a threshold"

@@ -15,7 +15,7 @@ type CachedAlertData struct {
 	Value     float64
 	Triggered bool
 	Min       uint8
-	// Created   types.DateTime
+	Target    string
 }
 
 func (a *CachedAlertData) PopulateFromRecord(record *core.Record) {
@@ -26,7 +26,7 @@ func (a *CachedAlertData) PopulateFromRecord(record *core.Record) {
 	a.Value = record.GetFloat("value")
 	a.Triggered = record.GetBool("triggered")
 	a.Min = uint8(record.GetInt("min"))
-	// a.Created = record.GetDateTime("created")
+	a.Target = record.GetString("target")
 }
 
 // AlertsCache provides an in-memory cache for system alerts.

@@ -14,7 +14,7 @@ import (
 )
 
 func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *system.CombinedData) error {
-	alerts := am.alertsCache.GetAlertsExcludingNames(systemRecord.Id, "Status")
+	alerts := am.alertsCache.GetAlertsExcludingNames(systemRecord.Id, "Status", "DockerStatus", "DockerHealth", "DockerCPU", "DockerMemory")
 	if len(alerts) == 0 {
 		return nil
 	}
@@ -67,6 +67,35 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 				continue
 			}
 			val = float64(data.Stats.Battery[0])
+		case "Swap":
+			if data.Stats.Swap == 0 {
+				continue
+			}
+			val = data.Stats.SwapUsed / data.Stats.Swap * 100
+		case "Services":
+			if len(data.Info.Services) < 2 {
+				continue
+			}
+			val = float64(data.Info.Services[1])
+			unit = ""
+		case "DiskIO":
+			val = data.Stats.DiskIoStats[2]
+		case "CPUIOwait":
+			if len(data.Stats.CpuBreakdown) < 3 {
+				continue
+			}
+			val = data.Stats.CpuBreakdown[2]
+		case "GPUMemory":
+			maxMemPct := 0.0
+			for _, gpu := range data.Stats.GPUData {
+				if gpu.MemoryTotal > 0 {
+					pct := gpu.MemoryUsed / gpu.MemoryTotal * 100
+					if pct > maxMemPct {
+						maxMemPct = pct
+					}
+				}
+			}
+			val = maxMemPct
 		}
 
 		triggered := alertData.Triggered
@@ -236,6 +265,31 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 				alert.val += maxUsage
 			case "Battery":
 				alert.val += float64(stats.Battery[0])
+			case "Swap":
+				if stats.Swap > 0 {
+					alert.val += stats.SwapUsed / stats.Swap * 100
+				}
+			case "Services":
+				if len(stats.Services) >= 2 {
+					alert.val += float64(stats.Services[1])
+				}
+			case "DiskIO":
+				alert.val += stats.DiskIoStats[2]
+			case "CPUIOwait":
+				if len(stats.CpuBreakdown) >= 3 {
+					alert.val += stats.CpuBreakdown[2]
+				}
+			case "GPUMemory":
+				maxMemPct := 0.0
+				for _, gpu := range stats.GPU {
+					if gpu.MemoryTotal > 0 {
+						pct := gpu.MemoryUsed / gpu.MemoryTotal * 100
+						if pct > maxMemPct {
+							maxMemPct = pct
+						}
+					}
+				}
+				alert.val += maxMemPct
 			default:
 				continue
 			}

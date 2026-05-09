@@ -22,6 +22,7 @@ func UpsertUserAlerts(e *core.RequestEvent) error {
 		Min       uint8    `json:"min"`
 		Value     float64  `json:"value"`
 		Name      string   `json:"name"`
+		Target    string   `json:"target"`
 		Systems   []string `json:"systems"`
 		Overwrite bool     `json:"overwrite"`
 	}{}
@@ -37,26 +38,31 @@ func UpsertUserAlerts(e *core.RequestEvent) error {
 
 	err = e.App.RunInTransaction(func(txApp core.App) error {
 		for _, systemId := range reqData.Systems {
-			// find existing matching alert
-			alertRecord, err := txApp.FindFirstRecordByFilter(alertsCollection,
-				"system={:system} && name={:name} && user={:user}",
-				dbx.Params{"system": systemId, "name": reqData.Name, "user": userID})
+			filter := "system={:system} && name={:name} && user={:user}"
+			params := dbx.Params{"system": systemId, "name": reqData.Name, "user": userID}
+			if reqData.Target != "" {
+				filter += " && target={:target}"
+				params["target"] = reqData.Target
+			} else {
+				filter += " && (target='' || target=null)"
+			}
+
+			alertRecord, err := txApp.FindFirstRecordByFilter(alertsCollection, filter, params)
 
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
 
-			// skip if alert already exists and overwrite is not set
 			if !reqData.Overwrite && alertRecord != nil {
 				continue
 			}
 
-			// create new alert if it doesn't exist
 			if alertRecord == nil {
 				alertRecord = core.NewRecord(alertsCollection)
 				alertRecord.Set("user", userID)
 				alertRecord.Set("system", systemId)
 				alertRecord.Set("name", reqData.Name)
+				alertRecord.Set("target", reqData.Target)
 			}
 
 			alertRecord.Set("value", reqData.Value)
@@ -83,6 +89,7 @@ func DeleteUserAlerts(e *core.RequestEvent) error {
 
 	reqData := struct {
 		AlertName string   `json:"name"`
+		Target    string   `json:"target"`
 		Systems   []string `json:"systems"`
 	}{}
 	err := e.BindBody(&reqData)
@@ -94,14 +101,19 @@ func DeleteUserAlerts(e *core.RequestEvent) error {
 
 	err = e.App.RunInTransaction(func(txApp core.App) error {
 		for _, systemId := range reqData.Systems {
-			// Find existing alert to delete
-			alertRecord, err := txApp.FindFirstRecordByFilter("alerts",
-				"system={:system} && name={:name} && user={:user}",
-				dbx.Params{"system": systemId, "name": reqData.AlertName, "user": userID})
+			filter := "system={:system} && name={:name} && user={:user}"
+			params := dbx.Params{"system": systemId, "name": reqData.AlertName, "user": userID}
+			if reqData.Target != "" {
+				filter += " && target={:target}"
+				params["target"] = reqData.Target
+			} else {
+				filter += " && (target='' || target=null)"
+			}
+
+			alertRecord, err := txApp.FindFirstRecordByFilter("alerts", filter, params)
 
 			if err != nil {
 				if errors.Is(err, sql.ErrNoRows) {
-					// alert doesn't exist, continue to next system
 					continue
 				}
 				return err

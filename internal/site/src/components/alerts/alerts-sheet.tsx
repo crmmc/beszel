@@ -38,12 +38,11 @@ const failedUpdateToast = (error: unknown) => {
 
 /** Create or update alerts for a given name and systems */
 const upsertAlerts = debounce(
-	async ({ name, value, min, systems }: { name: string; value: number; min: number; systems: string[] }) => {
+	async ({ name, value, min, systems, target }: { name: string; value: number; min: number; systems: string[]; target?: string }) => {
 		try {
 			await pb.send<{ success: boolean }>(endpoint, {
 				method: "POST",
-				// overwrite is always true because we've done filtering client side
-				body: { name, value, min, systems, overwrite: true },
+				body: { name, value, min, systems, overwrite: true, target: target || "" },
 			})
 		} catch (error) {
 			failedUpdateToast(error)
@@ -53,11 +52,11 @@ const upsertAlerts = debounce(
 )
 
 /** Delete alerts for a given name and systems */
-const deleteAlerts = debounce(async ({ name, systems }: { name: string; systems: string[] }) => {
+const deleteAlerts = debounce(async ({ name, systems, target }: { name: string; systems: string[]; target?: string }) => {
 	try {
 		await pb.send<{ success: boolean }>(endpoint, {
 			method: "DELETE",
-			body: { name, systems },
+			body: { name, systems, target: target || "" },
 		})
 	} catch (error) {
 		failedUpdateToast(error)
@@ -240,6 +239,7 @@ export function AlertContent({
 	const [checked, setChecked] = useState(global ? false : !!alert)
 	const [min, setMin] = useState(alert?.min || 10)
 	const [value, setValue] = useState(alert?.value || (singleDescription ? 0 : (alertData.start ?? 80)))
+	const [target, setTarget] = useState(alert?.target || "")
 
 	const Icon = alertData.icon
 
@@ -269,6 +269,7 @@ export function AlertContent({
 				value,
 				min,
 				systems,
+				target,
 			})
 	}
 
@@ -296,7 +297,7 @@ export function AlertContent({
 							sendUpsert(min, value)
 						} else {
 							// if unchecked, delete alert (unless global and overwriteExisting is false)
-							deleteAlerts({ name: alertKey, systems: getSystemIds() })
+							deleteAlerts({ name: alertKey, systems: getSystemIds(), target })
 							// when force deleting all alerts of a type, also remove them from initialAlertsState
 							if (overwriteExisting) {
 								for (const curAlerts of Object.values(initialAlertsState)) {
@@ -309,6 +310,26 @@ export function AlertContent({
 			</label>
 			{checked && (
 				<div className="grid sm:grid-cols-2 mt-1.5 gap-5 px-4 pb-5 tabular-nums text-muted-foreground">
+					{alertData.supportsTarget && (
+						<div className="col-span-full">
+							<p className="text-sm block h-6">
+								<Trans>
+									Container name (empty = all containers)
+								</Trans>
+							</p>
+							<Input
+								type="text"
+								placeholder="e.g. nginx"
+								value={target}
+								onChange={(e) => {
+									const newTarget = e.target.value.trim()
+									setTarget(newTarget)
+									sendUpsert(min, value)
+								}}
+								className="h-8"
+							/>
+						</div>
+					)}
 					<Suspense fallback={<div className="h-10" />}>
 						{!singleDescription && (
 							<div>
