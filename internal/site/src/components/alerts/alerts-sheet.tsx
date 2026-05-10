@@ -160,7 +160,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 						))}
 						<div className="flex items-center gap-2 mt-2 mb--1 text-sm font-semibold text-muted-foreground">
 							<DockerIcon className="h-4 w-4" />
-							<span>Docker</span>
+							<Trans>Docker</Trans>
 						</div>
 						{dockerAlertKeys.map((name) => (
 							<AlertContent
@@ -203,7 +203,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 						))}
 						<div className="flex items-center gap-2 mt-2 mb--1 text-sm font-semibold text-muted-foreground">
 							<DockerIcon className="h-4 w-4" />
-							<span>Docker</span>
+							<Trans>Docker</Trans>
 						</div>
 						{dockerAlertKeys.map((name) => (
 							<AlertContent

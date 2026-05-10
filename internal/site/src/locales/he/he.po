@@ -450,11 +450,15 @@ msgstr "Container Memory"
 #~ msgstr "Container name (empty = all containers)"
 
 #: src/lib/alerts.ts
-msgid "Container not running"
-msgstr "Container not running"
+#~ msgid "Container not running"
+#~ msgstr "Container not running"
 
 #: src/lib/alerts.ts
 msgid "Container State"
+msgstr ""
+
+#: src/lib/alerts.ts
+msgid "Container state changed"
 msgstr ""
 
 #: src/lib/alerts.ts
@@ -675,6 +679,11 @@ msgstr "שימוש בדיסק של {extraFsName}"
 msgctxt "Layout display options"
 msgid "Display"
 msgstr "תצוגה"
+
+#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Docker"
+msgstr ""
 
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Docker CPU Usage"
@@ -940,10 +949,13 @@ msgstr "שימוש GPU"
 msgid "Grid"
 msgstr "רשת"
 
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Health"
 msgstr "בריאות"
+
+#: src/lib/alerts.ts
+msgid "Healthy"
+msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Heartbeat"
@@ -1465,6 +1477,10 @@ msgstr "סובב token"
 msgid "Rows per page"
 msgstr "שורות לעמוד"
 
+#: src/lib/alerts.ts
+msgid "Running"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Runtime Metrics"
 msgstr "מדדי זמן ריצה"
@@ -1608,6 +1624,7 @@ msgstr "זמן התחלה"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
+#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1834,8 +1851,8 @@ msgstr "מופעל כאשר ממוצע העומס ל-5 דקות עולה על ס
 #~ msgstr "Triggers when a container stops running"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a container stops running or becomes unhealthy"
-msgstr ""
+#~ msgid "Triggers when a container stops running or becomes unhealthy"
+#~ msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when a systemd service stops running"
@@ -1856,6 +1873,10 @@ msgstr "מופעל כאשר השילוב של למעלה/למטה עולה על 
 #: src/lib/alerts.ts
 msgid "Triggers when container CPU usage exceeds a threshold"
 msgstr "Triggers when container CPU usage exceeds a threshold"
+
+#: src/lib/alerts.ts
+msgid "Triggers when container deviates from expected state"
+msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when container memory usage exceeds a threshold"

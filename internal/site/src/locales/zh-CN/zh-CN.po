@@ -123,7 +123,7 @@ msgstr "添加 {foo}"
 
 #: src/components/alerts/multi-alert-content.tsx
 msgid "Add Rule"
-msgstr ""
+msgstr "添加规则"
 
 #: src/components/routes/settings/notifications.tsx
 msgid "Add URL"
@@ -431,7 +431,7 @@ msgstr "连接已断开"
 #: src/lib/alerts.ts
 #: src/lib/alerts.ts
 msgid "Container"
-msgstr ""
+msgstr "容器"
 
 #: src/lib/alerts.ts
 msgid "Container CPU"
@@ -450,12 +450,16 @@ msgstr "容器内存"
 #~ msgstr "容器名称（留空 = 所有容器）"
 
 #: src/lib/alerts.ts
-msgid "Container not running"
-msgstr "容器未运行"
+#~ msgid "Container not running"
+#~ msgstr "容器未运行"
 
 #: src/lib/alerts.ts
 msgid "Container State"
-msgstr ""
+msgstr "容器状态"
+
+#: src/lib/alerts.ts
+msgid "Container state changed"
+msgstr "容器状态变更"
 
 #: src/lib/alerts.ts
 #~ msgid "Container Status"
@@ -676,6 +680,11 @@ msgctxt "Layout display options"
 msgid "Display"
 msgstr "显示"
 
+#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Docker"
+msgstr "Docker"
+
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Docker CPU Usage"
 msgstr "Docker CPU 使用"
@@ -740,7 +749,7 @@ msgstr "空电"
 
 #: src/components/alerts/multi-alert-content.tsx
 msgid "Empty = all"
-msgstr ""
+msgstr "留空 = 全部"
 
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -940,9 +949,12 @@ msgstr "GPU 使用率"
 msgid "Grid"
 msgstr "网格"
 
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Health"
+msgstr "健康"
+
+#: src/lib/alerts.ts
+msgid "Healthy"
 msgstr "健康"
 
 #: src/components/routes/settings/layout.tsx
@@ -1139,7 +1151,7 @@ msgstr "Docker 容器的内存使用率"
 #: src/components/alerts/multi-alert-content.tsx
 #: src/components/alerts/multi-alert-content.tsx
 msgid "Minutes"
-msgstr ""
+msgstr "分钟"
 
 #. Device model
 #: src/components/routes/system/smart-table.tsx
@@ -1465,6 +1477,10 @@ msgstr "轮换令牌"
 msgid "Rows per page"
 msgstr "每页行数"
 
+#: src/lib/alerts.ts
+msgid "Running"
+msgstr "运行中"
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Runtime Metrics"
 msgstr "运行时指标"
@@ -1548,7 +1564,7 @@ msgstr "序列号"
 
 #: src/lib/alerts.ts
 msgid "Service"
-msgstr ""
+msgstr "服务"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Service Details"
@@ -1556,11 +1572,11 @@ msgstr "服务详情"
 
 #: src/lib/alerts.ts
 msgid "Service not active"
-msgstr ""
+msgstr "服务未运行"
 
 #: src/lib/alerts.ts
 msgid "Service Status"
-msgstr ""
+msgstr "服务状态"
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -1608,6 +1624,7 @@ msgstr "开始时间"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
+#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1623,7 +1640,7 @@ msgstr "状态"
 
 #: src/lib/alerts.ts
 msgid "Stopped"
-msgstr ""
+msgstr "已停止"
 
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "Sub State"
@@ -1685,7 +1702,7 @@ msgstr "标签页"
 
 #: src/components/alerts/multi-alert-content.tsx
 msgid "Target"
-msgstr ""
+msgstr "目标"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Tasks"
@@ -1740,7 +1757,7 @@ msgstr "这将永久删除数据库中所有选定的记录。"
 
 #: src/components/alerts/multi-alert-content.tsx
 msgid "Threshold"
-msgstr ""
+msgstr "阈值"
 
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Throughput of {extraFsName}"
@@ -1834,12 +1851,12 @@ msgstr "当 5 分钟内的平均负载超过阈值时触发"
 #~ msgstr "当容器停止运行时触发"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a container stops running or becomes unhealthy"
-msgstr ""
+#~ msgid "Triggers when a container stops running or becomes unhealthy"
+#~ msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when a systemd service stops running"
-msgstr ""
+msgstr "当 systemd 服务停止运行时触发"
 
 #: src/lib/alerts.ts
 msgid "Triggers when any sensor exceeds a threshold"
@@ -1856,6 +1873,10 @@ msgstr "当网络的上/下行速度超过阈值时触发"
 #: src/lib/alerts.ts
 msgid "Triggers when container CPU usage exceeds a threshold"
 msgstr "当容器 CPU 使用率超过阈值时触发"
+
+#: src/lib/alerts.ts
+msgid "Triggers when container deviates from expected state"
+msgstr "当容器偏离期望状态时触发"
 
 #: src/lib/alerts.ts
 msgid "Triggers when container memory usage exceeds a threshold"
@@ -1909,7 +1930,7 @@ msgstr "类型"
 
 #: src/lib/alerts.ts
 msgid "Unhealthy"
-msgstr ""
+msgstr "不健康"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unit file"

@@ -450,11 +450,15 @@ msgstr "Container Memory"
 #~ msgstr "Container name (empty = all containers)"
 
 #: src/lib/alerts.ts
-msgid "Container not running"
-msgstr "Container not running"
+#~ msgid "Container not running"
+#~ msgstr "Container not running"
 
 #: src/lib/alerts.ts
 msgid "Container State"
+msgstr ""
+
+#: src/lib/alerts.ts
+msgid "Container state changed"
 msgstr ""
 
 #: src/lib/alerts.ts
@@ -674,6 +678,11 @@ msgstr "Utilizzo del disco di {extraFsName}"
 #: src/components/routes/system/info-bar.tsx
 msgctxt "Layout display options"
 msgid "Display"
+msgstr ""
+
+#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Docker"
 msgstr ""
 
 #: src/components/routes/system/charts/cpu-charts.tsx
@@ -940,10 +949,13 @@ msgstr "Utilizzo GPU"
 msgid "Grid"
 msgstr "Griglia"
 
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Health"
 msgstr "Stato"
+
+#: src/lib/alerts.ts
+msgid "Healthy"
+msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Heartbeat"
@@ -1465,6 +1477,10 @@ msgstr "Ruota token"
 msgid "Rows per page"
 msgstr "Righe per pagina"
 
+#: src/lib/alerts.ts
+msgid "Running"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Runtime Metrics"
 msgstr "Metriche di runtime"
@@ -1608,6 +1624,7 @@ msgstr "Ora di inizio"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
+#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1834,8 +1851,8 @@ msgstr "Si attiva quando la media di carico di 5 minuti supera una soglia"
 #~ msgstr "Triggers when a container stops running"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a container stops running or becomes unhealthy"
-msgstr ""
+#~ msgid "Triggers when a container stops running or becomes unhealthy"
+#~ msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when a systemd service stops running"
@@ -1856,6 +1873,10 @@ msgstr "Attiva quando il combinato up/down supera una soglia"
 #: src/lib/alerts.ts
 msgid "Triggers when container CPU usage exceeds a threshold"
 msgstr "Triggers when container CPU usage exceeds a threshold"
+
+#: src/lib/alerts.ts
+msgid "Triggers when container deviates from expected state"
+msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when container memory usage exceeds a threshold"

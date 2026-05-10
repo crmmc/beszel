@@ -23,31 +23,53 @@ func IsDockerAlert(name string) bool {
 	return ok
 }
 
-// containerSeverity returns the severity level of a container's state.
-// 0 = normal (running + healthy), 1 = unhealthy, 2 = stopped
-func containerSeverity(c *container.Stats) uint8 {
-	if c.Status != "running" {
-		return 2 // stopped
-	}
-	if c.Health != container.DockerHealthNone && c.Health != container.DockerHealthHealthy {
-		return 1 // unhealthy
-	}
-	return 0 // normal
-}
+// Expected container states (encoded in alert value field)
+const (
+	ExpectRunning   uint8 = 0 // backwards compatible with old DockerStatus
+	ExpectHealthy   uint8 = 1 // backwards compatible with old DockerHealth
+	ExpectStopped   uint8 = 2
+	ExpectUnhealthy uint8 = 3
+)
 
-// decodeDockerStateLevel returns the configured trigger level from alert value.
-// value=0: no health check, trigger on stopped (level 2)
-// value=1: health check enabled, trigger on unhealthy (level 1, also triggers on stopped)
-// value=2: health check enabled, trigger on stopped only (level 2)
-func decodeDockerStateLevel(value float64) uint8 {
-	switch uint8(value) {
-	case 1:
-		return 1 // unhealthy threshold
-	case 2:
-		return 2 // stopped only
-	default:
-		return 2 // no health check = stopped only
+// containerDeviation returns how far a container deviates from the expected state.
+// 0 = matches expected, 1 = minor deviation, 2 = major deviation
+func containerDeviation(c *container.Stats, expectedState uint8) uint8 {
+	isRunning := c.Status == "running"
+	isRestarting := c.Status == "restarting"
+	isHealthy := c.Health == container.DockerHealthHealthy
+	isUnhealthy := c.Health != container.DockerHealthNone && c.Health != container.DockerHealthHealthy
+
+	switch expectedState {
+	case ExpectRunning:
+		if !isRunning && !isRestarting {
+			return 2 // stopped = major
+		}
+		if isRestarting {
+			return 1 // restarting = minor
+		}
+	case ExpectHealthy:
+		if !isRunning {
+			return 2 // stopped = major
+		}
+		if isRestarting || isUnhealthy {
+			return 1 // unhealthy/restarting = minor
+		}
+	case ExpectStopped:
+		if isRunning && !isRestarting {
+			return 2 // running = major
+		}
+		if isRestarting {
+			return 1 // restarting = minor
+		}
+	case ExpectUnhealthy:
+		if !isRunning {
+			return 2 // stopped = major
+		}
+		if isRestarting || isHealthy {
+			return 1 // healthy/restarting = minor
+		}
 	}
+	return 0
 }
 
 func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
@@ -111,7 +133,7 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 
 		var matchCount uint8
 		var valSum float64
-		var maxSeverity uint8
+		var maxDeviation uint8
 
 		for _, stat := range containerStats {
 			statTime := stat.Created.Time().Add(-time.Second * 10)
@@ -142,9 +164,10 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 				switch alertData.Name {
 				case "DockerState":
 					matchCount++
-					sev := containerSeverity(c)
-					if sev > maxSeverity {
-						maxSeverity = sev
+					expectedState := uint8(alertData.Value)
+					dev := containerDeviation(c, expectedState)
+					if dev > maxDeviation {
+						maxDeviation = dev
 					}
 				case "DockerCPU":
 					matchCount++
@@ -172,11 +195,10 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		triggered := alertData.Triggered
 		switch alertData.Name {
 		case "DockerState":
-			configuredLevel := decodeDockerStateLevel(alertData.Value)
-			if maxSeverity >= configuredLevel && maxSeverity > triggered {
+			if maxDeviation > 0 && maxDeviation > triggered {
 				// Trigger or upgrade alert
-				go am.sendContainerAlert(alertData, systemRecord, maxSeverity)
-			} else if maxSeverity < configuredLevel && triggered > 0 {
+				go am.sendContainerAlert(alertData, systemRecord, maxDeviation)
+			} else if maxDeviation == 0 && triggered > 0 {
 				// Recovery
 				go am.sendContainerAlert(alertData, systemRecord, 0)
 			}
@@ -205,10 +227,12 @@ func (am *AlertManager) sendContainerAlert(alertData CachedAlertData, systemReco
 	case "DockerState":
 		if level == 0 {
 			subject = fmt.Sprintf("%s: container %s recovered", systemName, target)
-		} else if level == 1 {
-			subject = fmt.Sprintf("%s: container %s unhealthy", systemName, target)
 		} else {
-			subject = fmt.Sprintf("%s: container %s not running", systemName, target)
+			expectedState := uint8(alertData.Value)
+			subject = fmt.Sprintf("%s: container %s %s (expected %s)",
+				systemName, target,
+				containerStateDesc(level, expectedState),
+				expectedStateLabel(expectedState))
 		}
 	case "DockerCPU":
 		if level > 0 {
@@ -235,4 +259,44 @@ func (am *AlertManager) sendContainerAlert(alertData CachedAlertData, systemReco
 		Link:     am.hub.MakeLink("system", systemRecord.Id),
 		LinkText: "View " + systemName,
 	})
+}
+
+func containerStateDesc(level, expectedState uint8) string {
+	switch expectedState {
+	case ExpectRunning:
+		if level == 2 {
+			return "not running"
+		}
+		return "restarting"
+	case ExpectHealthy:
+		if level == 2 {
+			return "not running"
+		}
+		return "unhealthy"
+	case ExpectStopped:
+		if level == 2 {
+			return "running"
+		}
+		return "restarting"
+	case ExpectUnhealthy:
+		if level == 2 {
+			return "not running"
+		}
+		return "healthy"
+	}
+	return "state changed"
+}
+
+func expectedStateLabel(state uint8) string {
+	switch state {
+	case ExpectRunning:
+		return "running"
+	case ExpectHealthy:
+		return "healthy"
+	case ExpectStopped:
+		return "stopped"
+	case ExpectUnhealthy:
+		return "unhealthy"
+	}
+	return "unknown"
 }

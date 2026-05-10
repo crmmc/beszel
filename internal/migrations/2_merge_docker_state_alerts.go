@@ -3,6 +3,7 @@ package migrations
 import (
 	"github.com/pocketbase/pocketbase/core"
 	m "github.com/pocketbase/pocketbase/migrations"
+	"github.com/pocketbase/pocketbase/tools/types"
 )
 
 func init() {
@@ -12,7 +13,17 @@ func init() {
 			return err
 		}
 
-		// 1. Add DockerState and ServiceStatus to name select field (ServiceStatus already exists)
+		// Fix indexes config: migration 1 updated the actual index via raw SQL
+		// but didn't update the collection's indexes metadata. Fix it here.
+		// Drop the existing index first so PocketBase can recreate it from config.
+		_, _ = app.DB().NewQuery(`DROP INDEX IF EXISTS idx_alerts_user_system_name_target`).Execute()
+		_, _ = app.DB().NewQuery(`DROP INDEX IF EXISTS idx_MnhEt21L5r`).Execute()
+
+		collection.Indexes = types.JSONArray[string]{
+			"CREATE UNIQUE INDEX `idx_alerts_user_system_name_target` ON `alerts` (`user`, `system`, `name`, `target`)",
+		}
+
+		// 1. Add DockerState to name select field
 		nameField := collection.Fields.GetByName("name")
 		if selectField, ok := nameField.(*core.SelectField); ok {
 			selectField.Values = append(selectField.Values, "DockerState")

@@ -338,8 +338,6 @@ export interface AlertInfo {
 	targetPlaceholder?: string
 	fixedMin?: number
 	targetLabel?: () => string
-	/** Whether to show a health check toggle */
-	healthToggle?: boolean
 	/** Level options for severity selection */
 	levelOptions?: { value: number; label: () => string }[]
 }

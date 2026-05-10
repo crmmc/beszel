@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
 import { PlusIcon, XIcon } from "lucide-react"
-import { lazy, Suspense, useState } from "react"
+import { Suspense, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { getAlertsByName } from "@/lib/alerts"
@@ -10,10 +10,7 @@ import { $systems } from "@/lib/stores"
 import { debounce } from "@/lib/utils"
 import type { AlertContentProps } from "./alert-content"
 import type { AlertInfo, AlertRecord } from "@/types"
-import { Checkbox } from "@/components/ui/checkbox"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-
-const Slider = lazy(() => import("@/components/ui/slider"))
 
 const endpoint = "/api/beszel/user-alerts"
 const alertDebounce = 400
@@ -92,8 +89,9 @@ export default function MultiAlertContent({
 					{/* Column headers */}
 					<div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
 						<span className="flex-1 min-w-24">{alertData.targetLabel?.() ?? t`Target`}</span>
-						{!alertData.singleDesc && <span className="w-16 text-center">{t`Threshold`}</span>}
-						{!alertData.singleDesc && <span className="w-fit" />}
+						{alertData.levelOptions && <span className="w-[110px] text-center">{t`State`}</span>}
+						{!alertData.singleDesc && !alertData.levelOptions && <span className="w-16 text-center">{t`Threshold`}</span>}
+						{!alertData.singleDesc && !alertData.levelOptions && <span className="w-fit" />}
 						{alertData.fixedMin == null && <span className="w-14 text-center">{t`Minutes`}</span>}
 						<span className="w-8" />
 					</div>
@@ -139,13 +137,9 @@ function MultiAlertRule({
 	onCreated?: (rule: AlertRecord) => void
 }) {
 	const [target, setTarget] = useState(rule?.target || "")
-	// For healthToggle types: value encodes health+level (0=no health/stopped, 1=health/unhealthy, 2=health/stopped)
-	const initialValue = rule?.value ?? (alertData.start ?? (alertData.healthToggle ? 0 : alertData.levelOptions?.[0]?.value ?? 80))
+	const initialValue = rule?.value ?? (alertData.start ?? (alertData.levelOptions?.[0]?.value ?? 80))
 	const [value, setValue] = useState(initialValue)
 	const [min, setMin] = useState(rule?.min || (alertData.fixedMin ?? 10))
-
-	// Health toggle state: value > 0 means health is enabled
-	const healthEnabled = alertData.healthToggle ? value > 0 : false
 
 	const isBooleanType = !!alertData.singleDesc
 	const hasFixedMin = alertData.fixedMin != null
@@ -181,12 +175,6 @@ function MultiAlertRule({
 		}
 	}
 
-	function handleHealthToggle(checked: boolean) {
-		const newValue = checked ? 1 : 0
-		setValue(newValue)
-		sendUpsert(target, newValue, min)
-	}
-
 	function handleLevelChange(levelStr: string) {
 		const newValue = parseInt(levelStr, 10)
 		setValue(newValue)
@@ -204,13 +192,7 @@ function MultiAlertRule({
 				className="h-8 flex-1 min-w-24"
 				autoFocus={!rule}
 			/>
-			{alertData.healthToggle && (
-				<label className="flex items-center gap-1.5 text-xs whitespace-nowrap cursor-pointer">
-					<Checkbox checked={healthEnabled} onCheckedChange={handleHealthToggle} className="h-3.5 w-3.5" />
-					<Trans>Health</Trans>
-				</label>
-			)}
-			{hasLevelOptions && (!alertData.healthToggle || healthEnabled) && (
+			{hasLevelOptions && (
 				<Select value={String(value)} onValueChange={handleLevelChange}>
 					<SelectTrigger className="h-8 w-[110px] text-xs">
 						<SelectValue />

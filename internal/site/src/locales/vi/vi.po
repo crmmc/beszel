@@ -450,11 +450,15 @@ msgstr "Container Memory"
 #~ msgstr "Container name (empty = all containers)"
 
 #: src/lib/alerts.ts
-msgid "Container not running"
-msgstr "Container not running"
+#~ msgid "Container not running"
+#~ msgstr "Container not running"
 
 #: src/lib/alerts.ts
 msgid "Container State"
+msgstr ""
+
+#: src/lib/alerts.ts
+msgid "Container state changed"
 msgstr ""
 
 #: src/lib/alerts.ts
@@ -675,6 +679,11 @@ msgstr "Sử dụng đĩa của {extraFsName}"
 msgctxt "Layout display options"
 msgid "Display"
 msgstr "Hiển thị"
+
+#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Docker"
+msgstr ""
 
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Docker CPU Usage"
@@ -940,10 +949,13 @@ msgstr "Sử dụng GPU"
 msgid "Grid"
 msgstr "Lưới"
 
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Health"
 msgstr "Sức khỏe"
+
+#: src/lib/alerts.ts
+msgid "Healthy"
+msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Heartbeat"
@@ -1465,6 +1477,10 @@ msgstr "Xoay vòng token"
 msgid "Rows per page"
 msgstr "Số hàng mỗi trang"
 
+#: src/lib/alerts.ts
+msgid "Running"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Runtime Metrics"
 msgstr "Chỉ số thời gian chạy"
@@ -1608,6 +1624,7 @@ msgstr "Thời gian bắt đầu"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
+#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1834,8 +1851,8 @@ msgstr "Kích hoạt khi tải trung bình 5 phút vượt quá ngưỡng"
 #~ msgstr "Triggers when a container stops running"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a container stops running or becomes unhealthy"
-msgstr ""
+#~ msgid "Triggers when a container stops running or becomes unhealthy"
+#~ msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when a systemd service stops running"
@@ -1856,6 +1873,10 @@ msgstr "Kích hoạt khi kết hợp lên/xuống vượt quá ngưỡng"
 #: src/lib/alerts.ts
 msgid "Triggers when container CPU usage exceeds a threshold"
 msgstr "Triggers when container CPU usage exceeds a threshold"
+
+#: src/lib/alerts.ts
+msgid "Triggers when container deviates from expected state"
+msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when container memory usage exceeds a threshold"
