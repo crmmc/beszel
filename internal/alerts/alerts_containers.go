@@ -2,7 +2,6 @@ package alerts
 
 import (
 	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/henrygd/beszel/internal/entities/container"
@@ -36,7 +35,6 @@ const (
 func containerDeviation(c *container.Stats, expectedState uint8) uint8 {
 	isRunning := c.Status == "running"
 	isRestarting := c.Status == "restarting"
-	isHealthy := c.Health == container.DockerHealthHealthy
 	isUnhealthy := c.Health != container.DockerHealthNone && c.Health != container.DockerHealthHealthy
 
 	switch expectedState {
@@ -62,11 +60,11 @@ func containerDeviation(c *container.Stats, expectedState uint8) uint8 {
 			return 1 // restarting = minor
 		}
 	case ExpectUnhealthy:
-		if !isRunning {
+		if !isRunning && !isRestarting {
 			return 2 // stopped = major
 		}
-		if isRestarting || isHealthy {
-			return 1 // healthy/restarting = minor
+		if isRestarting || !isUnhealthy {
+			return 1 // healthy/no healthcheck/restarting = minor
 		}
 	}
 	return 0
@@ -84,16 +82,7 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		return nil
 	}
 
-	// Build index of containers that have specific (non-empty target) rules per alert type
-	specificTargets := make(map[string]map[string]struct{})
-	for _, a := range dockerAlerts {
-		if a.Target != "" {
-			if specificTargets[a.Name] == nil {
-				specificTargets[a.Name] = make(map[string]struct{})
-			}
-			specificTargets[a.Name][a.Target] = struct{}{}
-		}
-	}
+	specificTargets := newSpecificContainerTargets(dockerAlerts)
 
 	now := systemRecord.GetDateTime("updated").Time().UTC()
 
@@ -135,13 +124,14 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		var valSum float64
 		var maxDeviation uint8
 
-		type containerMetric struct {
-			sum   float64
-			count uint8
-		}
 		var perContainer map[string]*containerMetric
+		var statePerContainer map[string]*containerStateMetric
 
+		isEmptyTargetState := alertData.Target == "" && alertData.Name == "DockerState"
 		isEmptyTargetMetric := alertData.Target == "" && (alertData.Name == "DockerCPU" || alertData.Name == "DockerMemory")
+		if isEmptyTargetState {
+			statePerContainer = make(map[string]*containerStateMetric)
+		}
 		if isEmptyTargetMetric {
 			perContainer = make(map[string]*containerMetric)
 		}
@@ -164,21 +154,21 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 				}
 
 				// Skip containers that have a specific rule when this is an "all" rule
-				if alertData.Target == "" {
-					if targets, ok := specificTargets[alertData.Name]; ok {
-						if _, hasSpecific := targets[c.Name]; hasSpecific {
-							continue
-						}
-					}
+				if alertData.Target == "" && specificTargets.has(alertData, c.Name) {
+					continue
 				}
 
 				switch alertData.Name {
 				case "DockerState":
-					matchCount++
 					expectedState := uint8(alertData.Value)
 					dev := containerDeviation(c, expectedState)
-					if dev > maxDeviation {
-						maxDeviation = dev
+					if isEmptyTargetState {
+						recordContainerStateMetric(statePerContainer, c.Name, dev)
+					} else {
+						matchCount++
+						if dev > maxDeviation {
+							maxDeviation = dev
+						}
 					}
 				case "DockerCPU":
 					if isEmptyTargetMetric {
@@ -217,14 +207,18 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		triggered := alertData.Triggered
 		switch alertData.Name {
 		case "DockerState":
-			if matchCount == 0 {
-				continue
-			}
-			minCount := float32(min) / 1.2
-			if float32(matchCount) < minCount && min > 1 {
+			if isEmptyTargetState {
+				var hasEligibleState bool
+				maxDeviation, hasEligibleState = aggregateContainerStateDeviation(statePerContainer, min)
+				if !hasEligibleState {
+					continue
+				}
+			} else if !isDurationSatisfied(matchCount, min) {
 				continue
 			}
 			if maxDeviation > 0 && maxDeviation > triggered {
+				go am.sendContainerAlert(alertData, systemRecord, maxDeviation)
+			} else if maxDeviation > 0 && maxDeviation < triggered {
 				go am.sendContainerAlert(alertData, systemRecord, maxDeviation)
 			} else if maxDeviation == 0 && triggered > 0 {
 				go am.sendContainerAlert(alertData, systemRecord, 0)
@@ -234,10 +228,9 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 				if len(perContainer) == 0 {
 					continue
 				}
-				minCount := float32(min) / 1.2
 				anyExceeds := false
 				for _, m := range perContainer {
-					if min > 1 && float32(m.count) < minCount {
+					if !isDurationSatisfied(m.count, min) {
 						continue
 					}
 					if m.sum/float64(m.count) > alertData.Value {
@@ -251,11 +244,7 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 					go am.sendContainerAlert(alertData, systemRecord, 0)
 				}
 			} else {
-				if matchCount == 0 {
-					continue
-				}
-				minCount := float32(min) / 1.2
-				if float32(matchCount) < minCount && min > 1 {
+				if !isDurationSatisfied(matchCount, min) {
 					continue
 				}
 				avg := valSum / float64(matchCount)
@@ -268,90 +257,4 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		}
 	}
 	return nil
-}
-
-func (am *AlertManager) sendContainerAlert(alertData CachedAlertData, systemRecord *core.Record, level uint8) {
-	systemName := systemRecord.GetString("name")
-	target := alertData.Target
-	if target == "" {
-		target = "any container"
-	}
-
-	var subject string
-	switch alertData.Name {
-	case "DockerState":
-		if level == 0 {
-			subject = fmt.Sprintf("%s: container %s recovered", systemName, target)
-		} else {
-			expectedState := uint8(alertData.Value)
-			subject = fmt.Sprintf("%s: container %s %s (expected %s)",
-				systemName, target,
-				containerStateDesc(level, expectedState),
-				expectedStateLabel(expectedState))
-		}
-	case "DockerCPU":
-		if level > 0 {
-			subject = fmt.Sprintf("%s: container %s CPU above threshold", systemName, target)
-		} else {
-			subject = fmt.Sprintf("%s: container %s CPU below threshold", systemName, target)
-		}
-	case "DockerMemory":
-		if level > 0 {
-			subject = fmt.Sprintf("%s: container %s memory above threshold", systemName, target)
-		} else {
-			subject = fmt.Sprintf("%s: container %s memory below threshold", systemName, target)
-		}
-	}
-
-	if err := am.setAlertTriggered(alertData, level); err != nil {
-		return
-	}
-	am.SendAlert(AlertMessageData{
-		UserID:   alertData.UserID,
-		SystemID: systemRecord.Id,
-		Title:    subject,
-		Message:  subject,
-		Link:     am.hub.MakeLink("system", systemRecord.Id),
-		LinkText: "View " + systemName,
-	})
-}
-
-func containerStateDesc(level, expectedState uint8) string {
-	switch expectedState {
-	case ExpectRunning:
-		if level == 2 {
-			return "not running"
-		}
-		return "restarting"
-	case ExpectHealthy:
-		if level == 2 {
-			return "not running"
-		}
-		return "unhealthy"
-	case ExpectStopped:
-		if level == 2 {
-			return "running"
-		}
-		return "restarting"
-	case ExpectUnhealthy:
-		if level == 2 {
-			return "not running"
-		}
-		return "healthy"
-	}
-	return "state changed"
-}
-
-func expectedStateLabel(state uint8) string {
-	switch state {
-	case ExpectRunning:
-		return "running"
-	case ExpectHealthy:
-		return "healthy"
-	case ExpectStopped:
-		return "stopped"
-	case ExpectUnhealthy:
-		return "unhealthy"
-	}
-	return "unknown"
 }

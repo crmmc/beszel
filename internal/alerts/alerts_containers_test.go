@@ -138,6 +138,51 @@ func TestDockerCPUAlert(t *testing.T) {
 	assert.Greater(t, cpuAlert.GetInt("triggered"), 0, "web CPU 95% should trigger at threshold 80%")
 }
 
+func TestDockerAllRuleIgnoresSpecificTargetsFromOtherUsers(t *testing.T) {
+	hub, userA := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	userB, err := beszelTests.CreateUser(hub, "other@example.com", "password")
+	require.NoError(t, err)
+	_, err = beszelTests.CreateRecord(hub, "user_settings", map[string]any{
+		"user":     userB.Id,
+		"settings": `{"emails":[],"webhooks":[]}`,
+	})
+	require.NoError(t, err)
+
+	systems, err := beszelTests.CreateSystems(hub, 1, userA.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+	systemRecord.Set("users", []string{userA.Id, userB.Id})
+	require.NoError(t, hub.SaveNoValidate(systemRecord))
+
+	_, err = beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "DockerCPU", "system": systemRecord.Id, "user": userA.Id,
+		"value": 99, "min": 1, "target": "db",
+	})
+	require.NoError(t, err)
+	allAlert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "DockerCPU", "system": systemRecord.Id, "user": userB.Id,
+		"value": 80, "min": 1, "target": "",
+	})
+	require.NoError(t, err)
+
+	containers := []container.Stats{
+		{Name: "web", Cpu: 10, Status: "running"},
+		{Name: "db", Cpu: 95, Status: "running"},
+	}
+	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
+	systemRecord.Set("updated", time.Now().UTC())
+	require.NoError(t, hub.SaveNoValidate(systemRecord))
+
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	time.Sleep(20 * time.Millisecond)
+
+	allAlert = findAlert(t, hub, allAlert.Id)
+	assert.Greater(t, allAlert.GetInt("triggered"), 0, "other users' specific target rules must not exclude all-rule containers")
+}
+
 func TestDockerMemoryAlert(t *testing.T) {
 	hub, user := beszelTests.GetHubWithUser(t)
 	defer hub.Cleanup()
@@ -167,6 +212,46 @@ func TestDockerMemoryAlert(t *testing.T) {
 
 	memAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": memAlert.Id})
 	assert.Greater(t, memAlert.GetInt("triggered"), 0, "db memory 2048MB should trigger at threshold 1024MB")
+}
+
+func TestDockerStateSeverityDowngrade(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "DockerState", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 1, "target": "web",
+	})
+	require.NoError(t, err)
+
+	// First: container is stopped (severity 2)
+	containers := []container.Stats{
+		{Name: "web", Status: "exited", Health: container.DockerHealthNone},
+	}
+	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
+	setSystemUpdated(t, hub, systemRecord, time.Now())
+
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 2, alert.GetInt("triggered"), "stopped container should trigger severity 2")
+
+	// Second: container changes to restarting (severity 1 = downgrade from 2)
+	containers[0].Status = "restarting"
+	futureTime := time.Now().UTC().Add(90 * time.Second)
+	insertContainerStats(t, hub, systemRecord.Id, containers, 80*time.Second)
+	setSystemUpdated(t, hub, systemRecord, futureTime)
+	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 1, alert.GetInt("triggered"), "restarting container should downgrade to severity 1")
 }
 
 func TestDockerAlertNoMatchingContainer(t *testing.T) {
