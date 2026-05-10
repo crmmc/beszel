@@ -113,21 +113,21 @@ func TestSystemAlertsCacheRefreshReturnsLatestCopy(t *testing.T) {
 		"system":    system.Id,
 		"user":      user.Id,
 		"min":       1,
-		"triggered": false,
+		"triggered": 0,
 	})
 	require.NoError(t, err)
 
 	cache := alerts.NewAlertsCache(hub)
 	snapshot := cache.GetSystemAlerts(system.Id)[0]
-	assert.False(t, snapshot.Triggered)
+	assert.Equal(t, uint8(0), snapshot.Triggered)
 
-	alert.Set("triggered", true)
+	alert.Set("triggered", 1)
 	require.NoError(t, hub.Save(alert))
 
 	refreshed, ok := cache.Refresh(snapshot)
 	require.True(t, ok)
 	assert.Equal(t, snapshot.Id, refreshed.Id)
-	assert.True(t, refreshed.Triggered, "refresh should return the updated cached value rather than the stale snapshot")
+	assert.Equal(t, uint8(1), refreshed.Triggered, "refresh should return the updated cached value rather than the stale snapshot")
 
 	require.NoError(t, hub.Delete(alert))
 	_, ok = cache.Refresh(snapshot)

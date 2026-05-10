@@ -243,7 +243,7 @@ func (hb *Heartbeat) buildPayload() (*Payload, error) {
 		SELECT a.system, s.name as system_name, a.name, a.value
 		FROM alerts a
 		JOIN systems s ON a.system = s.id
-		WHERE a.triggered = true
+		WHERE a.triggered > 0
 	`).All(&triggeredAlerts)
 	if err != nil {
 		// Non-fatal: alerts info is supplementary.

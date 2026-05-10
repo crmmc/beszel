@@ -12,10 +12,10 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/use-toast"
-import { alertInfo, getAlertsByName, getFirstAlert } from "@/lib/alerts"
+import { alertInfo, alertManager, getAlertsByName, getFirstAlert } from "@/lib/alerts"
 import { pb } from "@/lib/api"
 import { $alerts, $systems } from "@/lib/stores"
-import type { AlertRecord, SystemRecord } from "@/types"
+import type { SystemRecord } from "@/types"
 import { AlertContent } from "./alert-content"
 export { AlertContent }
 export type { AlertContentProps } from "./alert-content"
@@ -81,12 +81,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 					})
 				),
 			])
-			// Optimistic update
-			const newSystemAlerts = new Map<string, AlertRecord>()
-			for (const alert of sourceAlerts.values()) {
-				newSystemAlerts.set(alert.id, { ...alert, system: system.id, triggered: false })
-			}
-			$alerts.setKey(system.id, newSystemAlerts)
+			await alertManager.refresh()
 			setCopyKey((k) => k + 1)
 		} catch (error) {
 			failedUpdateToast(error)

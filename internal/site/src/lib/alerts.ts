@@ -243,7 +243,7 @@ export const alertManager = (() => {
 
 		return (data: RecordSubscription<AlertRecord>) => {
 			const { record } = data
-			batch.set(`${record.system}${record.name}`, data)
+			batch.set(`${record.system}${record.name}${record.target || ""}`, data)
 			clearTimeout(timeout)
 			timeout = setTimeout(() => {
 				const groups = { create: [], update: [], delete: [] } as Record<string, AlertRecord[]>
@@ -270,7 +270,24 @@ export const alertManager = (() => {
 
 	async function refresh() {
 		const records = await fetchAlerts()
-		add(records)
+		// Full replace: build new state from server, then set all at once
+		const newState: Record<string, Map<string, AlertRecord>> = {}
+		for (const alert of records) {
+			const map = newState[alert.system] ?? new Map()
+			map.set(alert.id, alert)
+			newState[alert.system] = map
+		}
+		const current = $alerts.get()
+		// Clear systems that no longer have alerts
+		for (const systemId in current) {
+			if (!newState[systemId]) {
+				$alerts.setKey(systemId, new Map())
+			}
+		}
+		// Set new state
+		for (const systemId in newState) {
+			$alerts.setKey(systemId, newState[systemId])
+		}
 	}
 
 	return {

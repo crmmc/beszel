@@ -23,6 +23,7 @@ func init() {
 			selectField.Values = append(selectField.Values,
 				"Swap", "Services", "DiskIO", "CPUIOwait", "GPUMemory",
 				"DockerStatus", "DockerHealth", "DockerCPU", "DockerMemory",
+				"ServiceStatus",
 			)
 		}
 

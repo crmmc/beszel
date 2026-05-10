@@ -170,18 +170,18 @@ func TestSetAlertTriggered(t *testing.T) {
 	alert.PopulateFromRecord(alertRecord)
 
 	// Test triggering the alert
-	err := am.SetAlertTriggered(alert, true)
+	err := am.SetAlertTriggered(alert, 1)
 	assert.NoError(t, err)
 
 	updatedRecord, err := hub.FindRecordById("alerts", alert.Id)
 	assert.NoError(t, err)
-	assert.True(t, updatedRecord.GetBool("triggered"))
+	assert.Equal(t, 1, updatedRecord.GetInt("triggered"))
 
 	// Test un-triggering the alert
-	err = am.SetAlertTriggered(alert, false)
+	err = am.SetAlertTriggered(alert, 0)
 	assert.NoError(t, err)
 
 	updatedRecord, err = hub.FindRecordById("alerts", alert.Id)
 	assert.NoError(t, err)
-	assert.False(t, updatedRecord.GetBool("triggered"))
+	assert.Equal(t, 0, updatedRecord.GetInt("triggered"))
 }

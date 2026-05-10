@@ -135,6 +135,17 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		var valSum float64
 		var maxDeviation uint8
 
+		type containerMetric struct {
+			sum   float64
+			count uint8
+		}
+		var perContainer map[string]*containerMetric
+
+		isEmptyTargetMetric := alertData.Target == "" && (alertData.Name == "DockerCPU" || alertData.Name == "DockerMemory")
+		if isEmptyTargetMetric {
+			perContainer = make(map[string]*containerMetric)
+		}
+
 		for _, stat := range containerStats {
 			statTime := stat.Created.Time().Add(-time.Second * 10)
 			if statTime.Before(alertTime) {
@@ -170,11 +181,31 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 						maxDeviation = dev
 					}
 				case "DockerCPU":
-					matchCount++
-					valSum += c.Cpu
+					if isEmptyTargetMetric {
+						m := perContainer[c.Name]
+						if m == nil {
+							m = &containerMetric{}
+							perContainer[c.Name] = m
+						}
+						m.count++
+						m.sum += c.Cpu
+					} else {
+						matchCount++
+						valSum += c.Cpu
+					}
 				case "DockerMemory":
-					matchCount++
-					valSum += c.Mem
+					if isEmptyTargetMetric {
+						m := perContainer[c.Name]
+						if m == nil {
+							m = &containerMetric{}
+							perContainer[c.Name] = m
+						}
+						m.count++
+						m.sum += c.Mem
+					} else {
+						matchCount++
+						valSum += c.Mem
+					}
 				}
 
 				if alertData.Target != "" {
@@ -183,32 +214,56 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 			}
 		}
 
-		if matchCount == 0 {
-			continue
-		}
-
-		minCount := float32(min) / 1.2
-		if float32(matchCount) < minCount && min > 1 {
-			continue
-		}
-
 		triggered := alertData.Triggered
 		switch alertData.Name {
 		case "DockerState":
+			if matchCount == 0 {
+				continue
+			}
+			minCount := float32(min) / 1.2
+			if float32(matchCount) < minCount && min > 1 {
+				continue
+			}
 			if maxDeviation > 0 && maxDeviation > triggered {
-				// Trigger or upgrade alert
 				go am.sendContainerAlert(alertData, systemRecord, maxDeviation)
 			} else if maxDeviation == 0 && triggered > 0 {
-				// Recovery
 				go am.sendContainerAlert(alertData, systemRecord, 0)
 			}
 		case "DockerCPU", "DockerMemory":
-			avg := valSum / float64(matchCount)
-			threshold := alertData.Value
-			if triggered == 0 && avg > threshold {
-				go am.sendContainerAlert(alertData, systemRecord, 1)
-			} else if triggered > 0 && avg <= threshold {
-				go am.sendContainerAlert(alertData, systemRecord, 0)
+			if isEmptyTargetMetric {
+				if len(perContainer) == 0 {
+					continue
+				}
+				minCount := float32(min) / 1.2
+				anyExceeds := false
+				for _, m := range perContainer {
+					if min > 1 && float32(m.count) < minCount {
+						continue
+					}
+					if m.sum/float64(m.count) > alertData.Value {
+						anyExceeds = true
+						break
+					}
+				}
+				if triggered == 0 && anyExceeds {
+					go am.sendContainerAlert(alertData, systemRecord, 1)
+				} else if triggered > 0 && !anyExceeds {
+					go am.sendContainerAlert(alertData, systemRecord, 0)
+				}
+			} else {
+				if matchCount == 0 {
+					continue
+				}
+				minCount := float32(min) / 1.2
+				if float32(matchCount) < minCount && min > 1 {
+					continue
+				}
+				avg := valSum / float64(matchCount)
+				if triggered == 0 && avg > alertData.Value {
+					go am.sendContainerAlert(alertData, systemRecord, 1)
+				} else if triggered > 0 && avg <= alertData.Value {
+					go am.sendContainerAlert(alertData, systemRecord, 0)
+				}
 			}
 		}
 	}

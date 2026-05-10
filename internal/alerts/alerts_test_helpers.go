@@ -92,8 +92,8 @@ func (am *AlertManager) RestorePendingStatusAlerts() error {
 	return am.restorePendingStatusAlerts()
 }
 
-func (am *AlertManager) SetAlertTriggered(alert CachedAlertData, triggered bool) error {
-	return am.setAlertTriggered(alert, triggered)
+func (am *AlertManager) SetAlertTriggered(alert CachedAlertData, level uint8) error {
+	return am.setAlertTriggered(alert, level)
 }
 
 func IsInternalURL(rawURL string) (bool, error) {
