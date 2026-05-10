@@ -1,33 +1,13 @@
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
-import { PlusIcon, XIcon } from "lucide-react"
-import { Suspense, useState } from "react"
+import { PlusIcon } from "lucide-react"
+import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { getAlertsByName } from "@/lib/alerts"
-import { pb } from "@/lib/api"
+import { hasAlertByNameAndTarget } from "@/lib/alert-map"
 import { $systems } from "@/lib/stores"
-import { debounce } from "@/lib/utils"
 import type { AlertContentProps } from "./alert-content"
-import type { AlertInfo, AlertRecord } from "@/types"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-
-const endpoint = "/api/beszel/user-alerts"
-const alertDebounce = 400
-
-const upsertAlert = debounce(
-	async (params: { name: string; value: number; min: number; systems: string[]; target: string }) => {
-		await pb.send(endpoint, { method: "POST", body: { ...params, overwrite: true } })
-	},
-	alertDebounce
-)
-
-const deleteAlert = debounce(
-	async (params: { name: string; systems: string[]; target: string }) => {
-		await pb.send(endpoint, { method: "DELETE", body: params })
-	},
-	alertDebounce
-)
+import { MultiAlertRule, type RuleUpdate } from "./multi-alert-rule"
+import type { AlertRecord } from "@/types"
 
 export default function MultiAlertContent({
 	alertKey,
@@ -40,18 +20,24 @@ export default function MultiAlertContent({
 }: AlertContentProps & { alerts: AlertRecord[] }) {
 	const [localRules, setLocalRules] = useState<AlertRecord[]>(alerts)
 	const [adding, setAdding] = useState(false)
+	const [skippedCount, setSkippedCount] = useState(0)
 
 	const Icon = alertData.icon
 
-	function getSystemIds(): string[] {
+	function getSystemIds(target = ""): string[] {
 		if (!global) return [system.id]
 		const allSystems = $systems.get()
 		const systemIds: string[] = []
+		let skipped = 0
 		for (const s of allSystems) {
-			if (overwriteExisting || !getAlertsByName(initialAlertsState[s.id] ?? new Map(), alertKey).length) {
+			const systemAlerts = initialAlertsState[s.id] ?? new Map()
+			if (overwriteExisting || !hasAlertByNameAndTarget(systemAlerts, alertKey, target)) {
 				systemIds.push(s.id)
+			} else {
+				skipped++
 			}
 		}
+		setSkippedCount(skipped)
 		return systemIds
 	}
 
@@ -64,8 +50,13 @@ export default function MultiAlertContent({
 		setAdding(false)
 	}
 
-	function handleRuleDeleted(ruleId: string) {
+	function handleRuleDeleted(ruleId?: string) {
+		if (!ruleId) return
 		setLocalRules((prev) => prev.filter((r) => r.id !== ruleId))
+	}
+
+	function handleRuleUpdated(ruleId: string, update: RuleUpdate) {
+		setLocalRules((prev) => prev.map((r) => (r.id === ruleId ? { ...r, ...update } : r)))
 	}
 
 	const hasRules = localRules.length > 0 || adding
@@ -83,6 +74,11 @@ export default function MultiAlertContent({
 					<PlusIcon className="h-3.5 w-3.5" />
 					<Trans>Add Rule</Trans>
 				</Button>
+				{skippedCount > 0 && (
+					<span className="text-xs text-muted-foreground">
+						<Trans>{skippedCount} system(s) already have this rule</Trans>
+					</span>
+				)}
 			</div>
 			{hasRules && (
 				<div className="px-4 pb-4 grid gap-2">
@@ -90,7 +86,9 @@ export default function MultiAlertContent({
 					<div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
 						<span className="flex-1 min-w-24">{alertData.targetLabel?.() ?? t`Target`}</span>
 						{alertData.levelOptions && <span className="w-[110px] text-center">{t`State`}</span>}
-						{!alertData.singleDesc && !alertData.levelOptions && <span className="w-16 text-center">{t`Threshold`}</span>}
+						{!alertData.singleDesc && !alertData.levelOptions && (
+							<span className="w-16 text-center">{t`Threshold`}</span>
+						)}
 						{!alertData.singleDesc && !alertData.levelOptions && <span className="w-fit" />}
 						{alertData.fixedMin == null && <span className="w-14 text-center">{t`Minutes`}</span>}
 						<span className="w-8" />
@@ -103,6 +101,7 @@ export default function MultiAlertContent({
 							rule={rule}
 							getSystemIds={getSystemIds}
 							onDelete={handleRuleDeleted}
+							onUpdate={handleRuleUpdated}
 						/>
 					))}
 					{adding && (
@@ -117,138 +116,6 @@ export default function MultiAlertContent({
 					)}
 				</div>
 			)}
-		</div>
-	)
-}
-
-function MultiAlertRule({
-	alertKey,
-	alertData,
-	rule,
-	getSystemIds,
-	onDelete,
-	onCreated,
-}: {
-	alertKey: string
-	alertData: AlertInfo
-	rule: AlertRecord | null
-	getSystemIds: () => string[]
-	onDelete: (id?: string) => void
-	onCreated?: (rule: AlertRecord) => void
-}) {
-	const [target, setTarget] = useState(rule?.target || "")
-	const initialValue = rule?.value ?? (alertData.start ?? (alertData.levelOptions?.[0]?.value ?? 80))
-	const [value, setValue] = useState(initialValue)
-	const [min, setMin] = useState(rule?.min || (alertData.fixedMin ?? 10))
-
-	const isBooleanType = !!alertData.singleDesc
-	const hasFixedMin = alertData.fixedMin != null
-	const hasLevelOptions = !!alertData.levelOptions
-
-	function sendUpsert(newTarget: string, newValue: number, newMin: number) {
-		if (alertData.targetRequired && !newTarget.trim()) return
-		const systems = getSystemIds()
-		if (!systems.length) return
-		upsertAlert({ name: alertKey, value: newValue, min: newMin, systems, target: newTarget.trim() })
-	}
-
-	function handleDelete() {
-		if (rule) {
-			const systems = getSystemIds()
-			if (systems.length) {
-				deleteAlert({ name: alertKey, systems, target: rule.target || "" })
-			}
-			onDelete(rule.id)
-		} else {
-			onDelete()
-		}
-	}
-
-	function handleTargetBlur() {
-		const trimmed = target.trim()
-		if (alertData.targetRequired && !trimmed) return
-		if (!rule && onCreated) {
-			sendUpsert(trimmed, value, min)
-			onCreated({ id: `temp-${Date.now()}`, name: alertKey, system: "", target: trimmed, value, min, triggered: 0 } as AlertRecord)
-		} else {
-			sendUpsert(trimmed, value, min)
-		}
-	}
-
-	function handleLevelChange(levelStr: string) {
-		const newValue = parseInt(levelStr, 10)
-		setValue(newValue)
-		sendUpsert(target, newValue, min)
-	}
-
-	return (
-		<div className="flex items-center gap-2 p-2 rounded border border-muted-foreground/10 bg-muted/30">
-			<Input
-				type="text"
-				placeholder={alertData.targetPlaceholder || (alertData.targetRequired ? "e.g. nginx" : t`Empty = all`)}
-				value={target}
-				onChange={(e) => setTarget(e.target.value)}
-				onBlur={handleTargetBlur}
-				className="h-8 flex-1 min-w-24"
-				autoFocus={!rule}
-			/>
-			{hasLevelOptions && (
-				<Select value={String(value)} onValueChange={handleLevelChange}>
-					<SelectTrigger className="h-8 w-[110px] text-xs">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{alertData.levelOptions!.map((opt) => (
-							<SelectItem key={opt.value} value={String(opt.value)}>
-								{opt.label()}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			)}
-			{!isBooleanType && !hasLevelOptions && (
-				<Suspense fallback={null}>
-					<Input
-						type="number"
-						value={value}
-						onChange={(e) => {
-							let val = parseFloat(e.target.value)
-							if (!Number.isNaN(val)) {
-								if (alertData.max != null) val = Math.min(val, alertData.max)
-								if (alertData.min != null) val = Math.max(val, alertData.min)
-								setValue(val)
-								sendUpsert(target, val, min)
-							}
-						}}
-						step={alertData.step ?? 1}
-						min={alertData.min ?? 1}
-						max={alertData.max ?? 99}
-						className="w-16 h-8 text-center px-1"
-					/>
-					<span className="text-xs text-muted-foreground whitespace-nowrap">{alertData.unit}</span>
-				</Suspense>
-			)}
-			{!hasFixedMin && (
-				<Input
-					type="number"
-					value={min}
-					onChange={(e) => {
-						let val = parseInt(e.target.value, 10)
-						if (!Number.isNaN(val)) {
-							val = Math.max(1, Math.min(val, 60))
-							setMin(val)
-							sendUpsert(target, value, val)
-						}
-					}}
-					min={1}
-					max={60}
-					className="w-14 h-8 text-center px-1"
-					title={t`Minutes`}
-				/>
-			)}
-			<Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onMouseDown={(e) => e.preventDefault()} onClick={handleDelete}>
-				<XIcon className="h-3.5 w-3.5" />
-			</Button>
 		</div>
 	)
 }
