@@ -216,9 +216,7 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 			} else if !isDurationSatisfied(matchCount, min) {
 				continue
 			}
-			if maxDeviation > 0 && maxDeviation > triggered {
-				go am.sendContainerAlertSafe(alertData, systemRecord, maxDeviation)
-			} else if maxDeviation > 0 && maxDeviation < triggered {
+			if maxDeviation > 0 && maxDeviation != triggered {
 				go am.sendContainerAlertSafe(alertData, systemRecord, maxDeviation)
 			} else if maxDeviation == 0 && triggered > 0 {
 				go am.sendContainerAlertSafe(alertData, systemRecord, 0)
