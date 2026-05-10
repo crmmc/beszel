@@ -3,7 +3,7 @@ import { Plural, Trans } from "@lingui/react/macro"
 import { lazy, Suspense, useState } from "react"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
-import { getFirstAlert } from "@/lib/alerts"
+import { getFirstAlert, removeAlertsByName } from "@/lib/alert-map"
 import { pb } from "@/lib/api"
 import { $systems } from "@/lib/stores"
 import { cn, debounce } from "@/lib/utils"
@@ -27,7 +27,19 @@ const failedUpdateToast = async (error: unknown) => {
 
 /** Create or update alerts for a given name and systems */
 export const upsertAlerts = debounce(
-	async ({ name, value, min, systems, target }: { name: string; value: number; min: number; systems: string[]; target?: string }) => {
+	async ({
+		name,
+		value,
+		min,
+		systems,
+		target,
+	}: {
+		name: string
+		value: number
+		min: number
+		systems: string[]
+		target?: string
+	}) => {
 		try {
 			await pb.send<{ success: boolean }>(endpoint, {
 				method: "POST",
@@ -41,16 +53,19 @@ export const upsertAlerts = debounce(
 )
 
 /** Delete alerts for a given name and systems */
-export const deleteAlerts = debounce(async ({ name, systems, target }: { name: string; systems: string[]; target?: string }) => {
-	try {
-		await pb.send<{ success: boolean }>(endpoint, {
-			method: "DELETE",
-			body: { name, systems, target: target || "" },
-		})
-	} catch (error) {
-		failedUpdateToast(error)
-	}
-}, alertDebounce)
+export const deleteAlerts = debounce(
+	async ({ name, systems, target }: { name: string; systems: string[]; target?: string }) => {
+		try {
+			await pb.send<{ success: boolean }>(endpoint, {
+				method: "DELETE",
+				body: { name, systems, target: target || "" },
+			})
+		} catch (error) {
+			failedUpdateToast(error)
+		}
+	},
+	alertDebounce
+)
 
 export interface AlertContentProps {
 	alertKey: string
@@ -142,8 +157,11 @@ function SingleAlertContent({
 						} else {
 							deleteAlerts({ name: alertKey, systems: getSystemIds() })
 							if (overwriteExisting) {
-								for (const curAlerts of Object.values(initialAlertsState)) {
-									curAlerts.delete(alertKey)
+								// Intentionally mutate props to keep parent's alert state in sync
+								// when bulk-copying alerts (overwriteExisting=true).
+								// removeAlertsByName returns a new Map, so other references are unaffected.
+								for (const [systemId, curAlerts] of Object.entries(initialAlertsState)) {
+									initialAlertsState[systemId] = removeAlertsByName(curAlerts, alertKey)
 								}
 							}
 						}
