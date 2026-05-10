@@ -183,7 +183,7 @@ func resolveStatusAlerts(app core.App) error {
 		FROM alerts a
 		JOIN systems s ON a.system = s.id
 		WHERE a.name = 'Status' 
-		AND a.triggered = true
+		AND a.triggered != 0
 		AND s.status = 'up'
 	`).Column(&alertIds)
 	if err != nil {
@@ -195,7 +195,7 @@ func resolveStatusAlerts(app core.App) error {
 		if err != nil {
 			return err
 		}
-		alert.Set("triggered", false)
+		alert.Set("triggered", 0)
 		err = app.Save(alert)
 		if err != nil {
 			return err
@@ -219,7 +219,7 @@ func (am *AlertManager) restorePendingStatusAlerts() error {
 		FROM alerts a
 		JOIN systems s ON a.system = s.id
 		WHERE a.name = 'Status'
-		AND a.triggered = false
+		AND a.triggered = 0
 		AND s.status = 'down'
 	`).All(&pending)
 	if err != nil {
