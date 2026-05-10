@@ -217,11 +217,11 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 				continue
 			}
 			if maxDeviation > 0 && maxDeviation > triggered {
-				go am.sendContainerAlert(alertData, systemRecord, maxDeviation)
+				go am.sendContainerAlertSafe(alertData, systemRecord, maxDeviation)
 			} else if maxDeviation > 0 && maxDeviation < triggered {
-				go am.sendContainerAlert(alertData, systemRecord, maxDeviation)
+				go am.sendContainerAlertSafe(alertData, systemRecord, maxDeviation)
 			} else if maxDeviation == 0 && triggered > 0 {
-				go am.sendContainerAlert(alertData, systemRecord, 0)
+				go am.sendContainerAlertSafe(alertData, systemRecord, 0)
 			}
 		case "DockerCPU", "DockerMemory":
 			if isEmptyTargetMetric {
@@ -239,9 +239,9 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 					}
 				}
 				if triggered == 0 && anyExceeds {
-					go am.sendContainerAlert(alertData, systemRecord, 1)
+					go am.sendContainerAlertSafe(alertData, systemRecord, 1)
 				} else if triggered > 0 && !anyExceeds {
-					go am.sendContainerAlert(alertData, systemRecord, 0)
+					go am.sendContainerAlertSafe(alertData, systemRecord, 0)
 				}
 			} else {
 				if !isDurationSatisfied(matchCount, min) {
@@ -249,9 +249,9 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 				}
 				avg := valSum / float64(matchCount)
 				if triggered == 0 && avg > alertData.Value {
-					go am.sendContainerAlert(alertData, systemRecord, 1)
+					go am.sendContainerAlertSafe(alertData, systemRecord, 1)
 				} else if triggered > 0 && avg <= alertData.Value {
-					go am.sendContainerAlert(alertData, systemRecord, 0)
+					go am.sendContainerAlertSafe(alertData, systemRecord, 0)
 				}
 			}
 		}
