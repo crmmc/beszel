@@ -124,21 +124,19 @@ export const alertInfo: Record<string, AlertInfo> = {
 		icon: GpuIcon,
 		desc: () => t`Triggers when GPU memory usage exceeds a threshold`,
 	},
-	DockerStatus: {
-		name: () => t`Container Status`,
+	DockerState: {
+		name: () => t`Container State`,
 		unit: "",
 		icon: DockerIcon,
-		desc: () => t`Triggers when a container stops running`,
+		desc: () => t`Triggers when a container stops running or becomes unhealthy`,
 		singleDesc: () => t`Container not running`,
 		supportsTarget: true,
-	},
-	DockerHealth: {
-		name: () => t`Container Health`,
-		unit: "",
-		icon: DockerIcon,
-		desc: () => t`Triggers when a container health check fails`,
-		singleDesc: () => t`Container unhealthy`,
-		supportsTarget: true,
+		targetLabel: () => t`Container`,
+		healthToggle: true,
+		levelOptions: [
+			{ value: 1, label: () => t`Unhealthy` },
+			{ value: 2, label: () => t`Stopped` },
+		],
 	},
 	DockerCPU: {
 		name: () => t`Container CPU`,
@@ -146,6 +144,7 @@ export const alertInfo: Record<string, AlertInfo> = {
 		icon: DockerIcon,
 		desc: () => t`Triggers when container CPU usage exceeds a threshold`,
 		supportsTarget: true,
+		targetLabel: () => t`Container`,
 	},
 	DockerMemory: {
 		name: () => t`Container Memory`,
@@ -155,8 +154,46 @@ export const alertInfo: Record<string, AlertInfo> = {
 		max: 16384,
 		start: 512,
 		supportsTarget: true,
+		targetLabel: () => t`Container`,
+	},
+	ServiceStatus: {
+		name: () => t`Service Status`,
+		unit: "",
+		icon: ServerIcon,
+		desc: () => t`Triggers when a systemd service stops running`,
+		singleDesc: () => t`Service not active`,
+		supportsTarget: true,
+		targetRequired: true,
+		targetPlaceholder: "e.g. nginx",
+		fixedMin: 1,
+		targetLabel: () => t`Service`,
+		levelOptions: [
+			{ value: 0, label: () => t`Inactive` },
+			{ value: 2, label: () => t`Failed` },
+		],
 	},
 } as const
+
+/** Get all alerts of a given type for a system */
+export function getAlertsByName(systemAlerts: Map<string, AlertRecord>, name: string): AlertRecord[] {
+	const results: AlertRecord[] = []
+	for (const alert of systemAlerts.values()) {
+		if (alert.name === name) {
+			results.push(alert)
+		}
+	}
+	return results
+}
+
+/** Get the first alert of a given type (for non-target alert types) */
+export function getFirstAlert(systemAlerts: Map<string, AlertRecord>, name: string): AlertRecord | undefined {
+	for (const alert of systemAlerts.values()) {
+		if (alert.name === name) {
+			return alert
+		}
+	}
+	return undefined
+}
 
 /** Helper to manage user alerts */
 export const alertManager = (() => {
@@ -177,17 +214,17 @@ export const alertManager = (() => {
 			const systemId = alert.system
 			const systemAlerts = $alerts.get()[systemId] ?? new Map()
 			const newAlerts = new Map(systemAlerts)
-			newAlerts.set(alert.name, alert)
+			newAlerts.set(alert.id, alert)
 			$alerts.setKey(systemId, newAlerts)
 		}
 	}
 
-	function remove(alerts: Pick<AlertRecord, "name" | "system">[]) {
+	function remove(alerts: Pick<AlertRecord, "id" | "system">[]) {
 		for (const alert of alerts) {
 			const systemId = alert.system
 			const systemAlerts = $alerts.get()[systemId]
 			const newAlerts = new Map(systemAlerts)
-			newAlerts.delete(alert.name)
+			newAlerts.delete(alert.id)
 			$alerts.setKey(systemId, newAlerts)
 		}
 	}

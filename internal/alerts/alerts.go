@@ -76,7 +76,7 @@ type SystemAlertData struct {
 	unit         string
 	val          float64
 	threshold    float64
-	triggered    bool
+	triggered    uint8
 	time         time.Time
 	count        uint8
 	min          uint8
@@ -309,12 +309,13 @@ func (am *AlertManager) SendShoutrrrAlert(notificationUrl, title, message, link,
 	return nil
 }
 
-// setAlertTriggered updates the "triggered" status of an alert record in the database
-func (am *AlertManager) setAlertTriggered(alert CachedAlertData, triggered bool) error {
+// setAlertTriggered updates the "triggered" level of an alert record in the database.
+// level: 0 = not triggered, 1 = level 1 (unhealthy/inactive), 2 = level 2 (stopped/failed)
+func (am *AlertManager) setAlertTriggered(alert CachedAlertData, level uint8) error {
 	alertRecord, err := am.hub.FindRecordById("alerts", alert.Id)
 	if err != nil {
 		return err
 	}
-	alertRecord.Set("triggered", triggered)
+	alertRecord.Set("triggered", level)
 	return am.hub.Save(alertRecord)
 }

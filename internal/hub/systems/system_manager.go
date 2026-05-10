@@ -53,6 +53,7 @@ type hubLike interface {
 	core.App
 	GetSSHKey(dataDir string) (ssh.Signer, error)
 	HandleSystemAlerts(systemRecord *core.Record, data *system.CombinedData) error
+	HandleServiceAlerts(systemRecord *core.Record, data *system.CombinedData) error
 	HandleContainerAlerts(systemRecord *core.Record) error
 	HandleStatusAlerts(status string, systemRecord *core.Record) error
 	CancelPendingStatusAlerts(systemID string)
@@ -217,6 +218,9 @@ func (sm *SystemManager) onRecordAfterUpdateSuccess(e *core.RecordEvent) error {
 		if err := sm.hub.HandleSystemAlerts(e.Record, system.data); err != nil {
 			e.App.Logger().Error("Error handling system alerts", "err", err)
 		}
+		if err := sm.hub.HandleServiceAlerts(e.Record, system.data); err != nil {
+			e.App.Logger().Error("Error handling service alerts", "err", err)
+		}
 		if err := sm.hub.HandleContainerAlerts(e.Record); err != nil {
 			e.App.Logger().Error("Error handling container alerts", "err", err)
 		}
@@ -361,15 +365,15 @@ func (sm *SystemManager) createSSHClientConfig() error {
 // This is called when a system is paused or goes offline to prevent continued alerts.
 func deactivateAlerts(app core.App, systemID string) error {
 	// Note: Direct SQL updates don't trigger SSE, so we use the PocketBase API
-	// _, err := app.DB().NewQuery(fmt.Sprintf("UPDATE alerts SET triggered = false WHERE system = '%s'", systemID)).Execute()
+	// _, err := app.DB().NewQuery(fmt.Sprintf("UPDATE alerts SET triggered = 0 WHERE system = '%s'", systemID)).Execute()
 
-	alerts, err := app.FindRecordsByFilter("alerts", fmt.Sprintf("system = '%s' && triggered = 1", systemID), "", -1, 0)
+	alerts, err := app.FindRecordsByFilter("alerts", fmt.Sprintf("system = '%s' && triggered > 0", systemID), "", -1, 0)
 	if err != nil {
 		return err
 	}
 
 	for _, alert := range alerts {
-		alert.Set("triggered", false)
+		alert.Set("triggered", 0)
 		if err := app.SaveNoValidate(alert); err != nil {
 			return err
 		}

@@ -20,7 +20,7 @@ export const ActiveAlerts = () => {
 
 		for (const systemId of Object.keys(alerts)) {
 			for (const alert of alerts[systemId].values()) {
-				if (alert.triggered && alert.name in alertInfo) {
+				if (alert.triggered > 0 && alert.name in alertInfo) {
 					activeAlerts.push(alert)
 					alertsKey.push(`${alert.system}${alert.value}${alert.min}`)
 				}

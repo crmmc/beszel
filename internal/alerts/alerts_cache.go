@@ -13,7 +13,7 @@ type CachedAlertData struct {
 	UserID    string
 	Name      string
 	Value     float64
-	Triggered bool
+	Triggered uint8
 	Min       uint8
 	Target    string
 }
@@ -24,7 +24,7 @@ func (a *CachedAlertData) PopulateFromRecord(record *core.Record) {
 	a.UserID = record.GetString("user")
 	a.Name = record.GetString("name")
 	a.Value = record.GetFloat("value")
-	a.Triggered = record.GetBool("triggered")
+	a.Triggered = uint8(record.GetInt("triggered"))
 	a.Min = uint8(record.GetInt("min"))
 	a.Target = record.GetString("target")
 }

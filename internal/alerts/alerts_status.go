@@ -86,7 +86,7 @@ func (am *AlertManager) handleSystemUp(systemName string, alerts []CachedAlertDa
 		if am.cancelPendingAlert(alertData.Id) {
 			continue
 		}
-		if !alertData.Triggered {
+		if alertData.Triggered == 0 {
 			continue
 		}
 		if err := am.sendStatusAlert("up", systemName, alertData); err != nil {
@@ -130,7 +130,7 @@ func (am *AlertManager) processPendingAlert(alertID string) {
 
 	info := value.(*alertInfo)
 	refreshedAlertData, ok := am.alertsCache.Refresh(info.alertData)
-	if !ok || refreshedAlertData.Triggered {
+	if !ok || refreshedAlertData.Triggered > 0 {
 		return
 	}
 	if err := am.sendStatusAlert("down", info.systemName, refreshedAlertData); err != nil {
@@ -141,8 +141,11 @@ func (am *AlertManager) processPendingAlert(alertID string) {
 // sendStatusAlert sends a status alert ("up" or "down") to the users associated with the alert records.
 func (am *AlertManager) sendStatusAlert(alertStatus string, systemName string, alertData CachedAlertData) error {
 	// Update trigger state for alert record before sending alert
-	triggered := alertStatus == "down"
-	if err := am.setAlertTriggered(alertData, triggered); err != nil {
+	var level uint8
+	if alertStatus == "down" {
+		level = 1
+	}
+	if err := am.setAlertTriggered(alertData, level); err != nil {
 		return err
 	}
 

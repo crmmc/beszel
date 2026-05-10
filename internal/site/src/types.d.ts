@@ -228,7 +228,7 @@ export interface AlertRecord extends RecordModel {
 	id: string
 	system: string
 	name: string
-	triggered: boolean
+	triggered: number
 	value: number
 	min: number
 	target?: string
@@ -334,8 +334,17 @@ export interface AlertInfo {
 	singleDesc?: () => string
 	invert?: boolean
 	supportsTarget?: boolean
+	targetRequired?: boolean
+	targetPlaceholder?: string
+	fixedMin?: number
+	targetLabel?: () => string
+	/** Whether to show a health check toggle */
+	healthToggle?: boolean
+	/** Level options for severity selection */
+	levelOptions?: { value: number; label: () => string }[]
 }
 
+/** Map of system ID -> Map of record ID -> AlertRecord */
 export type AlertMap = Record<string, Map<string, AlertRecord>>
 
 export interface SmartData {

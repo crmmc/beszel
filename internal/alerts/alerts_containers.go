@@ -13,8 +13,7 @@ import (
 )
 
 var dockerAlertNames = map[string]struct{}{
-	"DockerStatus": {},
-	"DockerHealth": {},
+	"DockerState":  {},
 	"DockerCPU":    {},
 	"DockerMemory": {},
 }
@@ -22,6 +21,33 @@ var dockerAlertNames = map[string]struct{}{
 func IsDockerAlert(name string) bool {
 	_, ok := dockerAlertNames[name]
 	return ok
+}
+
+// containerSeverity returns the severity level of a container's state.
+// 0 = normal (running + healthy), 1 = unhealthy, 2 = stopped
+func containerSeverity(c *container.Stats) uint8 {
+	if c.Status != "running" {
+		return 2 // stopped
+	}
+	if c.Health != container.DockerHealthNone && c.Health != container.DockerHealthHealthy {
+		return 1 // unhealthy
+	}
+	return 0 // normal
+}
+
+// decodeDockerStateLevel returns the configured trigger level from alert value.
+// value=0: no health check, trigger on stopped (level 2)
+// value=1: health check enabled, trigger on unhealthy (level 1, also triggers on stopped)
+// value=2: health check enabled, trigger on stopped only (level 2)
+func decodeDockerStateLevel(value float64) uint8 {
+	switch uint8(value) {
+	case 1:
+		return 1 // unhealthy threshold
+	case 2:
+		return 2 // stopped only
+	default:
+		return 2 // no health check = stopped only
+	}
 }
 
 func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
@@ -34,6 +60,17 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 	}
 	if len(dockerAlerts) == 0 {
 		return nil
+	}
+
+	// Build index of containers that have specific (non-empty target) rules per alert type
+	specificTargets := make(map[string]map[string]struct{})
+	for _, a := range dockerAlerts {
+		if a.Target != "" {
+			if specificTargets[a.Name] == nil {
+				specificTargets[a.Name] = make(map[string]struct{})
+			}
+			specificTargets[a.Name][a.Target] = struct{}{}
+		}
 	}
 
 	now := systemRecord.GetDateTime("updated").Time().UTC()
@@ -74,7 +111,7 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 
 		var matchCount uint8
 		var valSum float64
-		var abnormalCount uint8
+		var maxSeverity uint8
 
 		for _, stat := range containerStats {
 			statTime := stat.Created.Time().Add(-time.Second * 10)
@@ -93,19 +130,21 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 					continue
 				}
 
+				// Skip containers that have a specific rule when this is an "all" rule
+				if alertData.Target == "" {
+					if targets, ok := specificTargets[alertData.Name]; ok {
+						if _, hasSpecific := targets[c.Name]; hasSpecific {
+							continue
+						}
+					}
+				}
+
 				switch alertData.Name {
-				case "DockerStatus":
+				case "DockerState":
 					matchCount++
-					if c.Status != "running" {
-						abnormalCount++
-					}
-				case "DockerHealth":
-					if c.Health == container.DockerHealthNone {
-						continue
-					}
-					matchCount++
-					if c.Health != container.DockerHealthHealthy {
-						abnormalCount++
+					sev := containerSeverity(c)
+					if sev > maxSeverity {
+						maxSeverity = sev
 					}
 				case "DockerCPU":
 					matchCount++
@@ -132,27 +171,29 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 
 		triggered := alertData.Triggered
 		switch alertData.Name {
-		case "DockerStatus", "DockerHealth":
-			allAbnormal := abnormalCount == matchCount
-			if !triggered && allAbnormal {
-				go am.sendContainerAlert(alertData, systemRecord, true)
-			} else if triggered && !allAbnormal {
-				go am.sendContainerAlert(alertData, systemRecord, false)
+		case "DockerState":
+			configuredLevel := decodeDockerStateLevel(alertData.Value)
+			if maxSeverity >= configuredLevel && maxSeverity > triggered {
+				// Trigger or upgrade alert
+				go am.sendContainerAlert(alertData, systemRecord, maxSeverity)
+			} else if maxSeverity < configuredLevel && triggered > 0 {
+				// Recovery
+				go am.sendContainerAlert(alertData, systemRecord, 0)
 			}
 		case "DockerCPU", "DockerMemory":
 			avg := valSum / float64(matchCount)
 			threshold := alertData.Value
-			if !triggered && avg > threshold {
-				go am.sendContainerAlert(alertData, systemRecord, true)
-			} else if triggered && avg <= threshold {
-				go am.sendContainerAlert(alertData, systemRecord, false)
+			if triggered == 0 && avg > threshold {
+				go am.sendContainerAlert(alertData, systemRecord, 1)
+			} else if triggered > 0 && avg <= threshold {
+				go am.sendContainerAlert(alertData, systemRecord, 0)
 			}
 		}
 	}
 	return nil
 }
 
-func (am *AlertManager) sendContainerAlert(alertData CachedAlertData, systemRecord *core.Record, triggered bool) {
+func (am *AlertManager) sendContainerAlert(alertData CachedAlertData, systemRecord *core.Record, level uint8) {
 	systemName := systemRecord.GetString("name")
 	target := alertData.Target
 	if target == "" {
@@ -161,33 +202,29 @@ func (am *AlertManager) sendContainerAlert(alertData CachedAlertData, systemReco
 
 	var subject string
 	switch alertData.Name {
-	case "DockerStatus":
-		if triggered {
-			subject = fmt.Sprintf("%s: container %s not running", systemName, target)
-		} else {
+	case "DockerState":
+		if level == 0 {
 			subject = fmt.Sprintf("%s: container %s recovered", systemName, target)
-		}
-	case "DockerHealth":
-		if triggered {
+		} else if level == 1 {
 			subject = fmt.Sprintf("%s: container %s unhealthy", systemName, target)
 		} else {
-			subject = fmt.Sprintf("%s: container %s healthy", systemName, target)
+			subject = fmt.Sprintf("%s: container %s not running", systemName, target)
 		}
 	case "DockerCPU":
-		if triggered {
+		if level > 0 {
 			subject = fmt.Sprintf("%s: container %s CPU above threshold", systemName, target)
 		} else {
 			subject = fmt.Sprintf("%s: container %s CPU below threshold", systemName, target)
 		}
 	case "DockerMemory":
-		if triggered {
+		if level > 0 {
 			subject = fmt.Sprintf("%s: container %s memory above threshold", systemName, target)
 		} else {
 			subject = fmt.Sprintf("%s: container %s memory below threshold", systemName, target)
 		}
 	}
 
-	if err := am.setAlertTriggered(alertData, triggered); err != nil {
+	if err := am.setAlertTriggered(alertData, level); err != nil {
 		return
 	}
 	am.SendAlert(AlertMessageData{

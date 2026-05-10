@@ -116,6 +116,10 @@ msgstr "Active state"
 msgid "Add {foo}"
 msgstr "Add {foo}"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Add Rule"
+msgstr "Add Rule"
+
 #: src/components/routes/settings/notifications.tsx
 msgid "Add URL"
 msgstr "Add URL"
@@ -195,12 +199,12 @@ msgid "Average CPU utilization of containers"
 msgstr "Average CPU utilization of containers"
 
 #. placeholder {0}: alertData.unit
-#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alert-content.tsx
 msgid "Average drops below <0>{value}{0}</0>"
 msgstr "Average drops below <0>{value}{0}</0>"
 
 #. placeholder {0}: alertData.unit
-#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alert-content.tsx
 msgid "Average exceeds <0>{value}{0}</0>"
 msgstr "Average exceeds <0>{value}{0}</0>"
 
@@ -419,32 +423,42 @@ msgid "Connection is down"
 msgstr "Connection is down"
 
 #: src/lib/alerts.ts
+#: src/lib/alerts.ts
+#: src/lib/alerts.ts
+msgid "Container"
+msgstr "Container"
+
+#: src/lib/alerts.ts
 msgid "Container CPU"
 msgstr "Container CPU"
 
 #: src/lib/alerts.ts
-msgid "Container Health"
-msgstr "Container Health"
+#~ msgid "Container Health"
+#~ msgstr "Container Health"
 
 #: src/lib/alerts.ts
 msgid "Container Memory"
 msgstr "Container Memory"
 
 #: src/components/alerts/alerts-sheet.tsx
-msgid "Container name (empty = all containers)"
-msgstr "Container name (empty = all containers)"
+#~ msgid "Container name (empty = all containers)"
+#~ msgstr "Container name (empty = all containers)"
 
 #: src/lib/alerts.ts
 msgid "Container not running"
 msgstr "Container not running"
 
 #: src/lib/alerts.ts
-msgid "Container Status"
-msgstr "Container Status"
+msgid "Container State"
+msgstr "Container State"
 
 #: src/lib/alerts.ts
-msgid "Container unhealthy"
-msgstr "Container unhealthy"
+#~ msgid "Container Status"
+#~ msgstr "Container Status"
+
+#: src/lib/alerts.ts
+#~ msgid "Container unhealthy"
+#~ msgstr "Container unhealthy"
 
 #: src/components/routes/system.tsx
 msgid "Containers"
@@ -719,6 +733,10 @@ msgstr "Email notifications"
 msgid "Empty"
 msgstr "Empty"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Empty = all"
+msgstr "Empty = all"
+
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "End Time"
@@ -805,6 +823,7 @@ msgid "Fahrenheit (°F)"
 msgstr "Fahrenheit (°F)"
 
 #: src/components/systems-table/systems-table-columns.tsx
+#: src/lib/alerts.ts
 msgid "Failed"
 msgstr "Failed"
 
@@ -834,6 +853,7 @@ msgstr "Failed to send heartbeat"
 msgid "Failed to send test notification"
 msgstr "Failed to send test notification"
 
+#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Failed to update alert"
 msgstr "Failed to update alert"
@@ -860,7 +880,7 @@ msgstr "Fingerprint"
 msgid "Firmware"
 msgstr "Firmware"
 
-#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alert-content.tsx
 msgid "For <0>{min}</0> {min, plural, one {minute} other {minutes}}"
 msgstr "For <0>{min}</0> {min, plural, one {minute} other {minutes}}"
 
@@ -915,6 +935,7 @@ msgstr "GPU Usage"
 msgid "Grid"
 msgstr "Grid"
 
+#: src/components/alerts/multi-alert-content.tsx
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Health"
 msgstr "Health"
@@ -979,6 +1000,7 @@ msgid "Image"
 msgstr "Image"
 
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/lib/alerts.ts
 msgid "Inactive"
 msgstr "Inactive"
 
@@ -1108,6 +1130,11 @@ msgstr "Memory Usage"
 #: src/components/routes/system/charts/memory-charts.tsx
 msgid "Memory usage of docker containers"
 msgstr "Memory usage of docker containers"
+
+#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Minutes"
+msgstr "Minutes"
 
 #. Device model
 #: src/components/routes/system/smart-table.tsx
@@ -1293,6 +1320,7 @@ msgstr "Persistence"
 msgid "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
 msgstr "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
 
+#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Please check logs for more details."
 msgstr "Please check logs for more details."
@@ -1513,9 +1541,21 @@ msgstr "Sent"
 msgid "Serial Number"
 msgstr "Serial Number"
 
+#: src/lib/alerts.ts
+msgid "Service"
+msgstr "Service"
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Service Details"
 msgstr "Service Details"
+
+#: src/lib/alerts.ts
+msgid "Service not active"
+msgstr "Service not active"
+
+#: src/lib/alerts.ts
+msgid "Service Status"
+msgstr "Service Status"
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -1576,6 +1616,10 @@ msgstr "State"
 msgid "Status"
 msgstr "Status"
 
+#: src/lib/alerts.ts
+msgid "Stopped"
+msgstr "Stopped"
+
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "Sub State"
 msgstr "Sub State"
@@ -1634,6 +1678,10 @@ msgctxt "Tabs system layout option"
 msgid "Tabs"
 msgstr "Tabs"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Target"
+msgstr "Target"
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Tasks"
 msgstr "Tasks"
@@ -1684,6 +1732,10 @@ msgstr "This action cannot be undone. This will permanently delete all current r
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "This will permanently delete all selected records from the database."
 msgstr "This will permanently delete all selected records from the database."
+
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Threshold"
+msgstr "Threshold"
 
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Throughput of {extraFsName}"
@@ -1769,12 +1821,20 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "Triggers when 5 minute load average exceeds a threshold"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a container health check fails"
-msgstr "Triggers when a container health check fails"
+#~ msgid "Triggers when a container health check fails"
+#~ msgstr "Triggers when a container health check fails"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a container stops running"
-msgstr "Triggers when a container stops running"
+#~ msgid "Triggers when a container stops running"
+#~ msgstr "Triggers when a container stops running"
+
+#: src/lib/alerts.ts
+msgid "Triggers when a container stops running or becomes unhealthy"
+msgstr "Triggers when a container stops running or becomes unhealthy"
+
+#: src/lib/alerts.ts
+msgid "Triggers when a systemd service stops running"
+msgstr "Triggers when a systemd service stops running"
 
 #: src/lib/alerts.ts
 msgid "Triggers when any sensor exceeds a threshold"
@@ -1841,6 +1901,10 @@ msgstr "Triggers when usage of any disk exceeds a threshold"
 #: src/components/routes/system/smart-table.tsx
 msgid "Type"
 msgstr "Type"
+
+#: src/lib/alerts.ts
+msgid "Unhealthy"
+msgstr "Unhealthy"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unit file"

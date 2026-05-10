@@ -121,6 +121,10 @@ msgstr "Status aktywny"
 msgid "Add {foo}"
 msgstr "Dodaj {foo}"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Add Rule"
+msgstr ""
+
 #: src/components/routes/settings/notifications.tsx
 msgid "Add URL"
 msgstr "Dodaj URL"
@@ -200,12 +204,12 @@ msgid "Average CPU utilization of containers"
 msgstr "Średnie wykorzystanie CPU przez kontenery"
 
 #. placeholder {0}: alertData.unit
-#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alert-content.tsx
 msgid "Average drops below <0>{value}{0}</0>"
 msgstr "Średnia spada poniżej <0>{value}{0}</0>"
 
 #. placeholder {0}: alertData.unit
-#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alert-content.tsx
 msgid "Average exceeds <0>{value}{0}</0>"
 msgstr "Średnia przekracza <0>{value}{0}</0>"
 
@@ -424,32 +428,42 @@ msgid "Connection is down"
 msgstr "Brak połączenia"
 
 #: src/lib/alerts.ts
+#: src/lib/alerts.ts
+#: src/lib/alerts.ts
+msgid "Container"
+msgstr ""
+
+#: src/lib/alerts.ts
 msgid "Container CPU"
 msgstr "Container CPU"
 
 #: src/lib/alerts.ts
-msgid "Container Health"
-msgstr "Container Health"
+#~ msgid "Container Health"
+#~ msgstr "Container Health"
 
 #: src/lib/alerts.ts
 msgid "Container Memory"
 msgstr "Container Memory"
 
 #: src/components/alerts/alerts-sheet.tsx
-msgid "Container name (empty = all containers)"
-msgstr "Container name (empty = all containers)"
+#~ msgid "Container name (empty = all containers)"
+#~ msgstr "Container name (empty = all containers)"
 
 #: src/lib/alerts.ts
 msgid "Container not running"
 msgstr "Container not running"
 
 #: src/lib/alerts.ts
-msgid "Container Status"
-msgstr "Container Status"
+msgid "Container State"
+msgstr ""
 
 #: src/lib/alerts.ts
-msgid "Container unhealthy"
-msgstr "Container unhealthy"
+#~ msgid "Container Status"
+#~ msgstr "Container Status"
+
+#: src/lib/alerts.ts
+#~ msgid "Container unhealthy"
+#~ msgstr "Container unhealthy"
 
 #: src/components/routes/system.tsx
 msgid "Containers"
@@ -724,6 +738,10 @@ msgstr "Powiadomienia e-mail"
 msgid "Empty"
 msgstr "Pusta"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Empty = all"
+msgstr ""
+
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "End Time"
@@ -810,6 +828,7 @@ msgid "Fahrenheit (°F)"
 msgstr ""
 
 #: src/components/systems-table/systems-table-columns.tsx
+#: src/lib/alerts.ts
 msgid "Failed"
 msgstr "Nieudane"
 
@@ -839,6 +858,7 @@ msgstr "Nie udało się wysłać heartbeat"
 msgid "Failed to send test notification"
 msgstr "Nie udało się wysłać powiadomienia testowego"
 
+#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Failed to update alert"
 msgstr "Nie udało się zaktualizować powiadomienia"
@@ -865,7 +885,7 @@ msgstr "Odcisk palca"
 msgid "Firmware"
 msgstr "Oprogramowanie sprzętowe"
 
-#: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/alert-content.tsx
 msgid "For <0>{min}</0> {min, plural, one {minute} other {minutes}}"
 msgstr "Na <0>{min}</0> {min, plural, one {minutę} other {minut}}"
 
@@ -920,6 +940,7 @@ msgstr "Użycie GPU"
 msgid "Grid"
 msgstr "Siatka"
 
+#: src/components/alerts/multi-alert-content.tsx
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Health"
 msgstr "Kondycja"
@@ -984,6 +1005,7 @@ msgid "Image"
 msgstr "Obraz"
 
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/lib/alerts.ts
 msgid "Inactive"
 msgstr "Nieaktywny"
 
@@ -1113,6 +1135,11 @@ msgstr "Użycie pamięci"
 #: src/components/routes/system/charts/memory-charts.tsx
 msgid "Memory usage of docker containers"
 msgstr "Użycie pamięci przez kontenery Docker."
+
+#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Minutes"
+msgstr ""
 
 #. Device model
 #: src/components/routes/system/smart-table.tsx
@@ -1298,6 +1325,7 @@ msgstr "Trwałość"
 msgid "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
 msgstr "Proszę <0>skonfigurować serwer SMTP</0>, aby zapewnić dostarczanie powiadomień."
 
+#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Please check logs for more details."
 msgstr "Sprawdź logi, aby uzyskać więcej informacji."
@@ -1518,9 +1546,21 @@ msgstr "Wysłane"
 msgid "Serial Number"
 msgstr "Numer seryjny"
 
+#: src/lib/alerts.ts
+msgid "Service"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Service Details"
 msgstr "Szczegóły usługi"
+
+#: src/lib/alerts.ts
+msgid "Service not active"
+msgstr ""
+
+#: src/lib/alerts.ts
+msgid "Service Status"
+msgstr ""
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -1581,6 +1621,10 @@ msgstr "Stan"
 msgid "Status"
 msgstr ""
 
+#: src/lib/alerts.ts
+msgid "Stopped"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "Sub State"
 msgstr "Stan podrzędny"
@@ -1639,6 +1683,10 @@ msgctxt "Tabs system layout option"
 msgid "Tabs"
 msgstr "Karty"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Target"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Tasks"
 msgstr "Zadania"
@@ -1689,6 +1737,10 @@ msgstr "Tej akcji nie można cofnąć. Spowoduje to trwałe usunięcie wszystkic
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "This will permanently delete all selected records from the database."
 msgstr "Spowoduje to trwałe usunięcie wszystkich zaznaczonych rekordów z bazy danych."
+
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Threshold"
+msgstr ""
 
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Throughput of {extraFsName}"
@@ -1774,12 +1826,20 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "Uruchamia się, gdy 5-minutowe średnie obciążenie systemu przekroczy ustawiony próg"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a container health check fails"
-msgstr "Triggers when a container health check fails"
+#~ msgid "Triggers when a container health check fails"
+#~ msgstr "Triggers when a container health check fails"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a container stops running"
-msgstr "Triggers when a container stops running"
+#~ msgid "Triggers when a container stops running"
+#~ msgstr "Triggers when a container stops running"
+
+#: src/lib/alerts.ts
+msgid "Triggers when a container stops running or becomes unhealthy"
+msgstr ""
+
+#: src/lib/alerts.ts
+msgid "Triggers when a systemd service stops running"
+msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when any sensor exceeds a threshold"
@@ -1846,6 +1906,10 @@ msgstr "Wyzwalane, gdy wykorzystanie któregokolwiek dysku przekroczy ustalony p
 #: src/components/routes/system/smart-table.tsx
 msgid "Type"
 msgstr "Typ"
+
+#: src/lib/alerts.ts
+msgid "Unhealthy"
+msgstr ""
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unit file"

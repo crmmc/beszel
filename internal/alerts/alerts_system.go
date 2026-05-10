@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/henrygd/beszel/internal/entities/system"
+	"github.com/henrygd/beszel/internal/entities/systemd"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -14,7 +15,7 @@ import (
 )
 
 func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *system.CombinedData) error {
-	alerts := am.alertsCache.GetAlertsExcludingNames(systemRecord.Id, "Status", "DockerStatus", "DockerHealth", "DockerCPU", "DockerMemory")
+	alerts := am.alertsCache.GetAlertsExcludingNames(systemRecord.Id, "Status", "ServiceStatus", "DockerState", "DockerCPU", "DockerMemory")
 	if len(alerts) == 0 {
 		return nil
 	}
@@ -108,11 +109,11 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 		// For normal alerts: IF not triggered and curValue <= threshold, OR triggered and curValue > threshold
 		// For low alerts (Battery): IF not triggered and curValue >= threshold, OR triggered and curValue < threshold
 		if lowAlert {
-			if (!triggered && val >= threshold) || (triggered && val < threshold) {
+			if (triggered == 0 && val >= threshold) || (triggered > 0 && val < threshold) {
 				continue
 			}
 		} else {
-			if (!triggered && val <= threshold) || (triggered && val > threshold) {
+			if (triggered == 0 && val <= threshold) || (triggered > 0 && val > threshold) {
 				continue
 			}
 		}
@@ -133,9 +134,17 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 		// send alert immediately if min is 1 - no need to sum up values.
 		if min == 1 {
 			if lowAlert {
-				alert.triggered = val < threshold
+				if val < threshold {
+					alert.triggered = 1
+				} else {
+					alert.triggered = 0
+				}
 			} else {
-				alert.triggered = val > threshold
+				if val > threshold {
+					alert.triggered = 1
+				} else {
+					alert.triggered = 0
+				}
 			}
 			go am.sendSystemAlert(alert)
 			continue
@@ -330,19 +339,19 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 			// Battery alert has inverted logic: trigger when value is BELOW threshold
 			lowAlert := isLowAlert(alert.name)
 			if lowAlert {
-				if !alert.triggered && alert.val < alert.threshold {
-					alert.triggered = true
+				if alert.triggered == 0 && alert.val < alert.threshold {
+					alert.triggered = 1
 					go am.sendSystemAlert(alert)
-				} else if alert.triggered && alert.val >= alert.threshold {
-					alert.triggered = false
+				} else if alert.triggered > 0 && alert.val >= alert.threshold {
+					alert.triggered = 0
 					go am.sendSystemAlert(alert)
 				}
 			} else {
-				if !alert.triggered && alert.val > alert.threshold {
-					alert.triggered = true
+				if alert.triggered == 0 && alert.val > alert.threshold {
+					alert.triggered = 1
 					go am.sendSystemAlert(alert)
-				} else if alert.triggered && alert.val <= alert.threshold {
-					alert.triggered = false
+				} else if alert.triggered > 0 && alert.val <= alert.threshold {
+					alert.triggered = 0
 					go am.sendSystemAlert(alert)
 				}
 			}
@@ -372,7 +381,7 @@ func (am *AlertManager) sendSystemAlert(alert SystemAlertData) {
 
 	var subject string
 	lowAlert := isLowAlert(alert.name)
-	if alert.triggered {
+	if alert.triggered > 0 {
 		if lowAlert {
 			subject = fmt.Sprintf("%s %s below threshold", systemName, titleAlertName)
 		} else {
@@ -410,4 +419,93 @@ func (am *AlertManager) sendSystemAlert(alert SystemAlertData) {
 
 func isLowAlert(name string) bool {
 	return name == "Battery"
+}
+
+func (am *AlertManager) HandleServiceAlerts(systemRecord *core.Record, data *system.CombinedData) error {
+	if len(data.SystemdServices) == 0 {
+		return nil
+	}
+	alerts := am.alertsCache.GetAlertsByName(systemRecord.Id, "ServiceStatus")
+	if len(alerts) == 0 {
+		return nil
+	}
+
+	// Build map of service name -> state for quick lookup
+	serviceStates := make(map[string]systemd.ServiceState, len(data.SystemdServices))
+	for _, svc := range data.SystemdServices {
+		serviceStates[svc.Name] = svc.State
+	}
+
+	for _, alertData := range alerts {
+		target := alertData.Target
+		if target == "" {
+			continue
+		}
+		state, exists := serviceStates[target]
+		if !exists {
+			continue
+		}
+
+		severity := serviceSeverity(state)
+		configuredLevel := decodeServiceLevel(alertData.Value)
+		triggered := alertData.Triggered
+
+		if severity >= configuredLevel && severity > triggered {
+			// Trigger or upgrade alert
+			go am.sendServiceAlert(alertData, systemRecord, severity)
+		} else if severity < configuredLevel && triggered > 0 {
+			// Recovery
+			go am.sendServiceAlert(alertData, systemRecord, 0)
+		}
+	}
+	return nil
+}
+
+// serviceSeverity returns the severity level of a systemd service state.
+// 0 = active/transitional, 1 = inactive, 2 = failed
+func serviceSeverity(state systemd.ServiceState) uint8 {
+	switch state {
+	case systemd.StatusFailed:
+		return 2
+	case systemd.StatusInactive:
+		return 1
+	default:
+		return 0 // active, activating, deactivating, reloading
+	}
+}
+
+// decodeServiceLevel returns the configured trigger level from alert value.
+// value=0 or 1: trigger on inactive (level 1, also triggers on failed)
+// value=2: trigger on failed only (level 2)
+func decodeServiceLevel(value float64) uint8 {
+	if uint8(value) == 2 {
+		return 2
+	}
+	return 1
+}
+
+func (am *AlertManager) sendServiceAlert(alertData CachedAlertData, systemRecord *core.Record, level uint8) {
+	systemName := systemRecord.GetString("name")
+	target := alertData.Target
+
+	var subject string
+	if level == 0 {
+		subject = fmt.Sprintf("%s: service %s recovered", systemName, target)
+	} else if level == 1 {
+		subject = fmt.Sprintf("%s: service %s not active", systemName, target)
+	} else {
+		subject = fmt.Sprintf("%s: service %s failed", systemName, target)
+	}
+
+	if err := am.setAlertTriggered(alertData, level); err != nil {
+		return
+	}
+	am.SendAlert(AlertMessageData{
+		UserID:   alertData.UserID,
+		SystemID: systemRecord.Id,
+		Title:    subject,
+		Message:  subject,
+		Link:     am.hub.MakeLink("system", systemRecord.Id),
+		LinkText: "View " + systemName,
+	})
 }
