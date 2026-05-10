@@ -33,6 +33,12 @@ func init() {
 			return err
 		}
 
+		// Normalize NULL targets to empty string for SQL equality comparison
+		_, err = app.DB().NewQuery(`UPDATE alerts SET target = '' WHERE target IS NULL`).Execute()
+		if err != nil {
+			return err
+		}
+
 		// 2. Migrate DockerStatus records → DockerState (value=0)
 		_, err = app.DB().NewQuery(`
 			UPDATE alerts SET name = 'DockerState', value = 0
