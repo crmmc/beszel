@@ -747,7 +747,7 @@ msgstr "E-posta bildirimleri"
 msgid "Empty"
 msgstr "Boş"
 
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Empty = all"
 msgstr ""
 
@@ -815,6 +815,11 @@ msgstr "<0>config.yml</0> içinde tanımlanmayan mevcut sistemler silinecektir. 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "Aktif olarak çıktı"
+
+#: src/components/active-alerts.tsx
+#: src/components/active-alerts.tsx
+msgid "Expected {levelLabel}"
+msgstr "Beklenen {levelLabel}"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
@@ -1149,7 +1154,7 @@ msgid "Memory usage of docker containers"
 msgstr "Docker konteynerlerinin bellek kullanımı"
 
 #: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Minutes"
 msgstr ""
 

@@ -747,7 +747,7 @@ msgstr "התראות אימייל"
 msgid "Empty"
 msgstr "ריק"
 
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Empty = all"
 msgstr ""
 
@@ -815,6 +815,11 @@ msgstr "מערכות קיימות שלא מוגדרות ב-<0>config.yml</0> י�
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "יצא פעיל"
+
+#: src/components/active-alerts.tsx
+#: src/components/active-alerts.tsx
+msgid "Expected {levelLabel}"
+msgstr "צפוי {levelLabel}"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
@@ -1149,7 +1154,7 @@ msgid "Memory usage of docker containers"
 msgstr "שימוש בזיכרון של קונטיינרים של Docker"
 
 #: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Minutes"
 msgstr ""
 

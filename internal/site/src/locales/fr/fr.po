@@ -747,7 +747,7 @@ msgstr "Notifications par email"
 msgid "Empty"
 msgstr "Vide"
 
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Empty = all"
 msgstr ""
 
@@ -815,6 +815,11 @@ msgstr "Les systèmes existants non définis dans <0>config.yml</0> seront suppr
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "Sorti actif"
+
+#: src/components/active-alerts.tsx
+#: src/components/active-alerts.tsx
+msgid "Expected {levelLabel}"
+msgstr "Attendu {levelLabel}"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
@@ -1149,7 +1154,7 @@ msgid "Memory usage of docker containers"
 msgstr "Utilisation de la mémoire des conteneurs Docker"
 
 #: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Minutes"
 msgstr ""
 

@@ -747,7 +747,7 @@ msgstr "이메일 알림"
 msgid "Empty"
 msgstr "빔"
 
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Empty = all"
 msgstr ""
 
@@ -815,6 +815,11 @@ msgstr "<0>config.yml</0>에 정의되지 않은 기존 시스템은 삭제됩�
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "활성 종료됨"
+
+#: src/components/active-alerts.tsx
+#: src/components/active-alerts.tsx
+msgid "Expected {levelLabel}"
+msgstr "예상 상태: {levelLabel}"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
@@ -1149,7 +1154,7 @@ msgid "Memory usage of docker containers"
 msgstr "Docker 컨테이너의 메모리 사용량"
 
 #: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Minutes"
 msgstr ""
 

@@ -747,7 +747,7 @@ msgstr "Emailová upozornění"
 msgid "Empty"
 msgstr "Prázdná"
 
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Empty = all"
 msgstr ""
 
@@ -815,6 +815,11 @@ msgstr "Stávající systémy, které nejsou definovány v <0>config.yml</0>, bu
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "Ukončeno aktivně"
+
+#: src/components/active-alerts.tsx
+#: src/components/active-alerts.tsx
+msgid "Expected {levelLabel}"
+msgstr "Očekáváno {levelLabel}"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
@@ -1149,7 +1154,7 @@ msgid "Memory usage of docker containers"
 msgstr "Využití paměti docker kontejnerů"
 
 #: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Minutes"
 msgstr ""
 

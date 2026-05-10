@@ -747,7 +747,7 @@ msgstr "Email-notifikationer"
 msgid "Empty"
 msgstr "Tom"
 
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Empty = all"
 msgstr ""
 
@@ -815,6 +815,11 @@ msgstr "Eksisterende systemer ikke defineret i <0>config.yml</0> vil blive slett
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "Afsluttet aktiv"
+
+#: src/components/active-alerts.tsx
+#: src/components/active-alerts.tsx
+msgid "Expected {levelLabel}"
+msgstr "Forventet {levelLabel}"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
@@ -1149,7 +1154,7 @@ msgid "Memory usage of docker containers"
 msgstr "Hukommelsesforbrug af dockercontainere"
 
 #: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-content.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Minutes"
 msgstr ""
 
