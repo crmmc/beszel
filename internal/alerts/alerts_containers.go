@@ -2,6 +2,7 @@ package alerts
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/henrygd/beszel/internal/entities/container"
@@ -17,6 +18,16 @@ var dockerAlertNames = map[string]struct{}{
 	"DockerMemory": {},
 }
 
+// containerStatLookbackBuffer extends the SQL lookback window to absorb slight
+// clock skew between the hub clock (used for `now`) and the `created` column
+// timestamp written by the DB itself.
+const containerStatLookbackBuffer = 90 * time.Second
+
+// containerStatCreatedSkew shifts the `created` timestamp slightly earlier when
+// determining whether a stat record falls inside the alert time range, giving
+// us a small grace period against per-record latency.
+const containerStatCreatedSkew = 10 * time.Second
+
 func IsDockerAlert(name string) bool {
 	_, ok := dockerAlertNames[name]
 	return ok
@@ -30,12 +41,43 @@ const (
 	ExpectUnhealthy uint8 = 3
 )
 
-// containerDeviation returns how far a container deviates from the expected state.
+// canonicalContainerState normalizes a Stats value to Docker's State enum.
+// New agents populate Stats.State directly. Older agents (and legacy records
+// from before the json:"s" tag existed) only have Stats.Status with display
+// strings like "Up 2 hours" produced by parseDockerStatus. We fall back to
+// prefix matching on those.
+func canonicalContainerState(c *container.Stats) string {
+	if c.State != "" {
+		return c.State
+	}
+	s := c.Status
+	if strings.HasPrefix(s, "Up") {
+		return "running"
+	}
+	if strings.HasPrefix(s, "Restarting") {
+		return "restarting"
+	}
+	if strings.HasPrefix(s, "Exited") {
+		return "exited"
+	}
+	if strings.HasPrefix(s, "Created") {
+		return "created"
+	}
+	if strings.HasPrefix(s, "Paused") {
+		return "paused"
+	}
+	if strings.HasPrefix(s, "Dead") {
+		return "dead"
+	}
+	return ""
+}
+
+// containerDeviationByState returns how far a container deviates from the expected state.
 // 0 = matches expected, 1 = minor deviation, 2 = major deviation
-func containerDeviation(c *container.Stats, expectedState uint8) uint8 {
-	isRunning := c.Status == "running"
-	isRestarting := c.Status == "restarting"
-	isUnhealthy := c.Health != container.DockerHealthNone && c.Health != container.DockerHealthHealthy
+func containerDeviationByState(state string, health container.DockerHealth, expectedState uint8) uint8 {
+	isRunning := state == "running"
+	isRestarting := state == "restarting"
+	isUnhealthy := health != container.DockerHealthNone && health != container.DockerHealthHealthy
 
 	switch expectedState {
 	case ExpectRunning:
@@ -68,6 +110,10 @@ func containerDeviation(c *container.Stats, expectedState uint8) uint8 {
 		}
 	}
 	return 0
+}
+
+func containerDeviation(c *container.Stats, expectedState uint8) uint8 {
+	return containerDeviationByState(canonicalContainerState(c), c.Health, expectedState)
 }
 
 func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
@@ -107,7 +153,7 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 			"system={:system} AND type='1m' AND created > {:created}",
 			dbx.Params{
 				"system":  systemRecord.Id,
-				"created": oldestTime.Add(-time.Second * 90),
+				"created": oldestTime.Add(-containerStatLookbackBuffer),
 			},
 		)).
 		OrderBy("created").
@@ -121,6 +167,8 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		alertTime := now.Add(-time.Duration(min) * time.Minute)
 
 		var matchCount uint8
+		var statSampleCount uint8
+		var missingTargetCount uint8
 		var valSum float64
 		var maxDeviation uint8
 
@@ -137,7 +185,7 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		}
 
 		for _, stat := range containerStats {
-			statTime := stat.Created.Time().Add(-time.Second * 10)
+			statTime := stat.Created.Time().Add(-containerStatCreatedSkew)
 			if statTime.Before(alertTime) {
 				continue
 			}
@@ -146,60 +194,108 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 			if err := json.Unmarshal(stat.Stats, &containers); err != nil {
 				continue
 			}
+			statSampleCount++
 
-			for i := range containers {
-				c := &containers[i]
-				if alertData.Target != "" && c.Name != alertData.Target {
-					continue
-				}
-
-				// Skip containers that have a specific rule when this is an "all" rule
-				if alertData.Target == "" && specificTargets.has(alertData, c.Name) {
-					continue
-				}
-
-				switch alertData.Name {
-				case "DockerState":
+			if alertData.Target != "" && alertData.Name == "DockerState" {
+				// Specific-target DockerState: a missing target in a sample means the
+				// container is not running (Docker API /containers/json only returns
+				// running containers). Treat absence as an "exited" data point.
+				found := false
+				for i := range containers {
+					c := &containers[i]
+					if c.Name != alertData.Target {
+						continue
+					}
+					found = true
+					// Skip legacy records with no state info
+					if c.Status == "" && c.State == "" {
+						break
+					}
+					matchCount++
 					expectedState := uint8(alertData.Value)
 					dev := containerDeviation(c, expectedState)
-					if isEmptyTargetState {
-						recordContainerStateMetric(statePerContainer, c.Name, dev)
-					} else {
-						matchCount++
-						if dev > maxDeviation {
-							maxDeviation = dev
-						}
+					if dev > maxDeviation {
+						maxDeviation = dev
 					}
-				case "DockerCPU":
-					if isEmptyTargetMetric {
-						m := perContainer[c.Name]
-						if m == nil {
-							m = &containerMetric{}
-							perContainer[c.Name] = m
-						}
-						m.count++
-						m.sum += c.Cpu
-					} else {
-						matchCount++
-						valSum += c.Cpu
-					}
-				case "DockerMemory":
-					if isEmptyTargetMetric {
-						m := perContainer[c.Name]
-						if m == nil {
-							m = &containerMetric{}
-							perContainer[c.Name] = m
-						}
-						m.count++
-						m.sum += c.Mem
-					} else {
-						matchCount++
-						valSum += c.Mem
+					break
+				}
+				if !found {
+					matchCount++
+					dev := containerDeviationByState("exited", container.DockerHealthNone, uint8(alertData.Value))
+					if dev > maxDeviation {
+						maxDeviation = dev
 					}
 				}
+			} else {
+				targetMatched := alertData.Target == ""
+				for i := range containers {
+					c := &containers[i]
+					if alertData.Target != "" && c.Name != alertData.Target {
+						continue
+					}
+					if alertData.Target != "" {
+						targetMatched = true
+					}
 
-				if alertData.Target != "" {
-					break
+					// Skip containers that have a specific rule when this is an "all" rule
+					if alertData.Target == "" && specificTargets.has(alertData, c.Name) {
+						continue
+					}
+
+					// Skip legacy container_stats records that lack the Status field.
+					// These were stored before the json:"s" / json:"h" tags were added,
+					// so unmarshal yields Status="" / Health=0 which would be misread
+					// as "stopped" → major deviation, causing spurious alerts during
+					// the first min-minute window after upgrade. CPU/Memory fields are
+					// always serialized so DockerCPU / DockerMemory remain unaffected.
+					if alertData.Name == "DockerState" && c.Status == "" && c.State == "" {
+						if alertData.Target != "" {
+							break
+						}
+						continue
+					}
+
+					switch alertData.Name {
+					case "DockerState":
+						expectedState := uint8(alertData.Value)
+						dev := containerDeviation(c, expectedState)
+						if isEmptyTargetState {
+							recordContainerStateMetric(statePerContainer, c.Name, dev)
+						}
+					case "DockerCPU":
+						if isEmptyTargetMetric {
+							m := perContainer[c.Name]
+							if m == nil {
+								m = &containerMetric{}
+								perContainer[c.Name] = m
+							}
+							m.count++
+							m.sum += c.Cpu
+						} else {
+							matchCount++
+							valSum += c.Cpu
+						}
+					case "DockerMemory":
+						if isEmptyTargetMetric {
+							m := perContainer[c.Name]
+							if m == nil {
+								m = &containerMetric{}
+								perContainer[c.Name] = m
+							}
+							m.count++
+							m.sum += c.Mem
+						} else {
+							matchCount++
+							valSum += c.Mem
+						}
+					}
+
+					if alertData.Target != "" {
+						break
+					}
+				}
+				if !targetMatched && (alertData.Name == "DockerCPU" || alertData.Name == "DockerMemory") {
+					missingTargetCount++
 				}
 			}
 		}
@@ -224,6 +320,9 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 		case "DockerCPU", "DockerMemory":
 			if isEmptyTargetMetric {
 				if len(perContainer) == 0 {
+					if triggered > 0 && isDurationSatisfied(statSampleCount, min) {
+						go am.sendContainerAlertSafe(alertData, systemRecord, 0)
+					}
 					continue
 				}
 				anyExceeds := false
@@ -242,6 +341,10 @@ func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
 					go am.sendContainerAlertSafe(alertData, systemRecord, 0)
 				}
 			} else {
+				if matchCount == 0 && triggered > 0 && isDurationSatisfied(missingTargetCount, min) {
+					go am.sendContainerAlertSafe(alertData, systemRecord, 0)
+					continue
+				}
 				if !isDurationSatisfied(matchCount, min) {
 					continue
 				}

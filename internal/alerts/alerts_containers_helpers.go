@@ -118,6 +118,8 @@ func (am *AlertManager) sendContainerAlert(alertData CachedAlertData, systemReco
 	}
 
 	if err := am.setAlertTriggered(alertData, level); err != nil {
+		am.hub.Logger().Error("Failed to update container alert triggered state",
+			"alert", alertData.Id, "name", alertData.Name, "level", level, "err", err)
 		return
 	}
 	am.SendAlert(AlertMessageData{
@@ -171,7 +173,10 @@ func expectedStateLabel(state uint8) string {
 }
 
 func (am *AlertManager) sendContainerAlertSafe(alertData CachedAlertData, systemRecord *core.Record, level uint8) {
-	key := alertData.Id
+	// Key on (alertId, level) so 0→1 and 1→2 transitions for the same alert
+	// don't deduplicate against each other while the first goroutine is still
+	// in flight. Same level repeated is the only thing we want to drop.
+	key := fmt.Sprintf("%s|%d", alertData.Id, level)
 	if _, loaded := am.containerAlertInFlight.LoadOrStore(key, struct{}{}); loaded {
 		return
 	}

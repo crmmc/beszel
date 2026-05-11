@@ -404,7 +404,8 @@ func (am *AlertManager) sendSystemAlert(alert SystemAlertData) {
 	body := fmt.Sprintf("%s averaged %.2f%s for the previous %v %s.", alert.descriptor, alert.val, alert.unit, alert.min, minutesLabel)
 
 	if err := am.setAlertTriggered(alert.alertData, alert.triggered); err != nil {
-		// app.Logger().Error("failed to save alert record", "err", err)
+		am.hub.Logger().Error("Failed to update system alert triggered state",
+			"alert", alert.alertData.Id, "name", alert.name, "level", alert.triggered, "err", err)
 		return
 	}
 	am.SendAlert(AlertMessageData{
@@ -450,8 +451,8 @@ func (am *AlertManager) HandleServiceAlerts(systemRecord *core.Record, data *sys
 		configuredLevel := decodeServiceLevel(alertData.Value)
 		triggered := alertData.Triggered
 
-		if severity >= configuredLevel && severity > triggered {
-			// Trigger or upgrade alert
+		if severity >= configuredLevel && severity != triggered {
+			// Trigger or upgrade/downgrade alert
 			go am.sendServiceAlert(alertData, systemRecord, severity)
 		} else if severity < configuredLevel && triggered > 0 {
 			// Recovery
@@ -498,6 +499,8 @@ func (am *AlertManager) sendServiceAlert(alertData CachedAlertData, systemRecord
 	}
 
 	if err := am.setAlertTriggered(alertData, level); err != nil {
+		am.hub.Logger().Error("Failed to update service alert triggered state",
+			"alert", alertData.Id, "target", target, "level", level, "err", err)
 		return
 	}
 	am.SendAlert(AlertMessageData{

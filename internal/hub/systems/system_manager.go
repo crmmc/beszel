@@ -3,6 +3,7 @@ package systems
 import (
 	"errors"
 	"fmt"
+	"sync/atomic"
 	"time"
 
 	"github.com/henrygd/beszel/internal/hub/ws"
@@ -32,7 +33,8 @@ const (
 	// interval int = 10_000 // Debug interval for faster updates
 
 	// sessionTimeout is the maximum time to wait for SSH connections
-	sessionTimeout = 4 * time.Second
+	sessionTimeout           = 4 * time.Second
+	initialAgentConnectDelay = 11 * time.Second
 )
 
 // errSystemExists is returned when attempting to add a system that already exists
@@ -45,6 +47,7 @@ type SystemManager struct {
 	systems       *store.Store[string, *System]         // Thread-safe store of active systems
 	sshConfig     *ssh.ClientConfig                     // SSH client configuration for system connections
 	smartFetchMap *expirymap.ExpiryMap[smartFetchState] // Stores last SMART fetch time/result; TTL is only for cleanup
+	stopping      atomic.Bool                           // True when the manager is shutting down
 }
 
 // hubLike defines the interface requirements for the hub dependency.
@@ -246,6 +249,9 @@ func (sm *SystemManager) onRecordAfterDeleteSuccess(e *core.RecordEvent) error {
 // It validates required fields, initializes the system context, and starts the update goroutine.
 // Returns error if a system with the same ID already exists.
 func (sm *SystemManager) AddSystem(sys *System) error {
+	if sm.stopping.Load() {
+		return errors.New("system manager stopping")
+	}
 	if sm.systems.Has(sys.Id) {
 		return errSystemExists
 	}

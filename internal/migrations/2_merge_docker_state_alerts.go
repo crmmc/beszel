@@ -49,7 +49,42 @@ func init() {
 		}
 
 		// 3. Migrate DockerHealth records → DockerState (value=1)
-		// Handle conflicts: if same (user, system, target) already has DockerState from step 2, delete the DockerHealth record
+		// Handle conflicts: if same (user, system, target) already has DockerState from step 2, delete the DockerHealth record.
+		// We surface the dropped IDs so operators can audit which Health rules were silently removed in favor of the more lenient
+		// Status (DockerState value=0) rule.
+		conflictRows := []struct {
+			Id     string `db:"id"`
+			User   string `db:"user"`
+			System string `db:"system"`
+			Target string `db:"target"`
+		}{}
+		err = app.DB().NewQuery(`
+			SELECT alerts.id, alerts.user, alerts.system, alerts.target
+			FROM alerts
+			WHERE alerts.name = 'DockerHealth'
+			AND EXISTS (
+				SELECT 1 FROM alerts AS a2
+				WHERE a2.name = 'DockerState'
+				AND a2.user = alerts.user
+				AND a2.system = alerts.system
+				AND a2.target = alerts.target
+			)
+		`).All(&conflictRows)
+		if err != nil {
+			return err
+		}
+		if len(conflictRows) > 0 {
+			ids := make([]string, 0, len(conflictRows))
+			for _, r := range conflictRows {
+				ids = append(ids, r.Id)
+			}
+			app.Logger().Warn(
+				"Dropping DockerHealth alerts that conflict with existing DockerState (kept the DockerStatus-derived rule)",
+				"count", len(conflictRows),
+				"ids", ids,
+			)
+		}
+
 		_, err = app.DB().NewQuery(`
 			DELETE FROM alerts WHERE name = 'DockerHealth'
 			AND EXISTS (

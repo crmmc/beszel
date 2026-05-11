@@ -11,6 +11,7 @@ import (
 	beszelTests "github.com/henrygd/beszel/internal/tests"
 
 	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -20,12 +21,13 @@ func insertContainerStats(t *testing.T, hub *beszelTests.TestHub, systemID strin
 	t.Helper()
 	now := time.Now().UTC()
 	statsJSON, _ := json.Marshal(containers)
-	record, err := beszelTests.CreateRecord(hub, "container_stats", map[string]any{
-		"system": systemID,
-		"type":   "1m",
-		"stats":  string(statsJSON),
-	})
+	collection, err := hub.FindCachedCollectionByNameOrId("container_stats")
 	require.NoError(t, err)
+	record := core.NewRecord(collection)
+	record.Set("system", systemID)
+	record.Set("type", "1m")
+	record.Set("stats", string(statsJSON))
+	require.NoError(t, hub.SaveNoValidate(record))
 	record.SetRaw("created", now.Add(createdOffset).Format(types.DefaultDateLayout))
 	require.NoError(t, hub.SaveNoValidate(record))
 }
@@ -47,8 +49,8 @@ func TestDockerStatusAlert(t *testing.T) {
 
 	// Insert container_stats with db container exited
 	containers := []container.Stats{
-		{Name: "web", Cpu: 10, Mem: 256, Status: "running", Health: container.DockerHealthHealthy},
-		{Name: "db", Cpu: 5, Mem: 512, Status: "exited", Health: container.DockerHealthNone},
+		{Name: "web", Cpu: 10, Mem: 256, State: "running", Status: "Up 2 hours", Health: container.DockerHealthHealthy},
+		{Name: "db", Cpu: 5, Mem: 512, State: "exited", Status: "Exited (0) 5 minutes ago", Health: container.DockerHealthNone},
 	}
 	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
 
@@ -63,7 +65,8 @@ func TestDockerStatusAlert(t *testing.T) {
 	assert.Greater(t, statusAlert.GetInt("triggered"), 0, "db container exited should trigger DockerState alert")
 
 	// Recover: db container running again — advance system time so old stat falls outside window
-	containers[1].Status = "running"
+	containers[1].State = "running"
+	containers[1].Status = "Up 2 hours"
 	futureTime := time.Now().UTC().Add(90 * time.Second)
 	insertContainerStats(t, hub, systemRecord.Id, containers, 80*time.Second)
 
@@ -91,8 +94,8 @@ func TestDockerHealthAlert(t *testing.T) {
 	require.NoError(t, err)
 
 	containers := []container.Stats{
-		{Name: "web", Cpu: 10, Mem: 256, Status: "running", Health: container.DockerHealthUnhealthy},
-		{Name: "db", Cpu: 5, Mem: 512, Status: "running", Health: container.DockerHealthHealthy},
+		{Name: "web", Cpu: 10, Mem: 256, State: "running", Status: "Up 2 hours", Health: container.DockerHealthUnhealthy},
+		{Name: "db", Cpu: 5, Mem: 512, State: "running", Status: "Up 2 hours", Health: container.DockerHealthHealthy},
 	}
 	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
 
@@ -122,8 +125,8 @@ func TestDockerCPUAlert(t *testing.T) {
 	require.NoError(t, err)
 
 	containers := []container.Stats{
-		{Name: "web", Cpu: 95, Mem: 256, Status: "running"},
-		{Name: "db", Cpu: 20, Mem: 512, Status: "running"},
+		{Name: "web", Cpu: 95, Mem: 256, State: "running", Status: "Up 2 hours"},
+		{Name: "db", Cpu: 20, Mem: 512, State: "running", Status: "Up 2 hours"},
 	}
 	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
 
@@ -168,8 +171,8 @@ func TestDockerAllRuleIgnoresSpecificTargetsFromOtherUsers(t *testing.T) {
 	require.NoError(t, err)
 
 	containers := []container.Stats{
-		{Name: "web", Cpu: 10, Status: "running"},
-		{Name: "db", Cpu: 95, Status: "running"},
+		{Name: "web", Cpu: 10, State: "running", Status: "Up 2 hours"},
+		{Name: "db", Cpu: 95, State: "running", Status: "Up 2 hours"},
 	}
 	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
 	systemRecord.Set("updated", time.Now().UTC())
@@ -198,8 +201,8 @@ func TestDockerMemoryAlert(t *testing.T) {
 	require.NoError(t, err)
 
 	containers := []container.Stats{
-		{Name: "web", Cpu: 10, Mem: 256, Status: "running"},
-		{Name: "db", Cpu: 5, Mem: 2048, Status: "running"},
+		{Name: "web", Cpu: 10, Mem: 256, State: "running", Status: "Up 2 hours"},
+		{Name: "db", Cpu: 5, Mem: 2048, State: "running", Status: "Up 2 hours"},
 	}
 	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
 
@@ -230,7 +233,7 @@ func TestDockerStateSeverityDowngrade(t *testing.T) {
 
 	// First: container is stopped (severity 2)
 	containers := []container.Stats{
-		{Name: "web", Status: "exited", Health: container.DockerHealthNone},
+		{Name: "web", State: "exited", Status: "Exited (0) 5 minutes ago", Health: container.DockerHealthNone},
 	}
 	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
 	setSystemUpdated(t, hub, systemRecord, time.Now())
@@ -243,7 +246,8 @@ func TestDockerStateSeverityDowngrade(t *testing.T) {
 	assert.Equal(t, 2, alert.GetInt("triggered"), "stopped container should trigger severity 2")
 
 	// Second: container changes to restarting (severity 1 = downgrade from 2)
-	containers[0].Status = "restarting"
+	containers[0].State = "restarting"
+	containers[0].Status = "Restarting (1) 5 minutes ago"
 	futureTime := time.Now().UTC().Add(90 * time.Second)
 	insertContainerStats(t, hub, systemRecord.Id, containers, 80*time.Second)
 	setSystemUpdated(t, hub, systemRecord, futureTime)
@@ -269,7 +273,7 @@ func TestDockerAlertNoMatchingContainer(t *testing.T) {
 	require.NoError(t, err)
 
 	containers := []container.Stats{
-		{Name: "web", Cpu: 95, Mem: 256, Status: "running"},
+		{Name: "web", Cpu: 95, Mem: 256, State: "running", Status: "Up 2 hours"},
 	}
 	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
 
@@ -282,4 +286,34 @@ func TestDockerAlertNoMatchingContainer(t *testing.T) {
 
 	alert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": alert.Id})
 	assert.Equal(t, 0, alert.GetInt("triggered"), "Should not trigger when target container doesn't exist")
+}
+
+func TestDockerStateAbsentTargetTriggers(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "DockerState", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 1, "target": "missing",
+	})
+	require.NoError(t, err)
+
+	containers := []container.Stats{
+		{Name: "web", State: "running", Status: "Up 2 hours"},
+	}
+	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
+
+	systemRecord.Set("updated", time.Now().UTC())
+	require.NoError(t, hub.SaveNoValidate(systemRecord))
+
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	time.Sleep(20 * time.Millisecond)
+
+	alert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": alert.Id})
+	assert.Equal(t, 2, alert.GetInt("triggered"), "absent target for ExpectRunning should be stopped/severity 2")
 }

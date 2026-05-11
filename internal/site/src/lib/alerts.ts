@@ -7,6 +7,8 @@ import type { AlertInfo, AlertRecord } from "@/types"
 import { pb } from "./api"
 import { ThermometerIcon, BatteryMediumIcon, HourglassIcon } from "@/components/ui/icons"
 
+export { getAlertsByName, getFirstAlert } from "./alert-map"
+
 /** Alert info for each alert type */
 export const alertInfo: Record<string, AlertInfo> = {
 	Status: {
@@ -174,27 +176,6 @@ export const alertInfo: Record<string, AlertInfo> = {
 		],
 	},
 } as const
-
-/** Get all alerts of a given type for a system */
-export function getAlertsByName(systemAlerts: Map<string, AlertRecord>, name: string): AlertRecord[] {
-	const results: AlertRecord[] = []
-	for (const alert of systemAlerts.values()) {
-		if (alert.name === name) {
-			results.push(alert)
-		}
-	}
-	return results
-}
-
-/** Get the first alert of a given type (for non-target alert types) */
-export function getFirstAlert(systemAlerts: Map<string, AlertRecord>, name: string): AlertRecord | undefined {
-	for (const alert of systemAlerts.values()) {
-		if (alert.name === name) {
-			return alert
-		}
-	}
-	return undefined
-}
 
 /** Helper to manage user alerts */
 export const alertManager = (() => {

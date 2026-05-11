@@ -14,6 +14,7 @@ import (
 	"github.com/henrygd/beszel/internal/hub/systems"
 	"github.com/henrygd/beszel/internal/tests"
 
+	"github.com/pocketbase/dbx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -477,4 +478,27 @@ func TestHasUser(t *testing.T) {
 		assert.True(t, sys.HasUser(hub, user1))
 		assert.True(t, sys.HasUser(hub, user2))
 	})
+}
+
+func TestCreateRecordsWritesEmptyContainerStatsSample(t *testing.T) {
+	hub, user := tests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systemRecords, err := tests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systemRecords[0]
+
+	sys, err := hub.GetSystemManager().GetSystemFromStore(systemRecord.Id)
+	require.NoError(t, err)
+
+	_, err = sys.CreateRecords(&system.CombinedData{
+		Info:       system.Info{},
+		Stats:      system.Stats{},
+		Containers: []*container.Stats{},
+	})
+	require.NoError(t, err)
+
+	count, err := hub.CountRecords("container_stats", dbx.HashExp{"system": systemRecord.Id})
+	require.NoError(t, err)
+	assert.EqualValues(t, 1, count, "empty Docker samples must still be recorded")
 }

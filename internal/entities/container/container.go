@@ -147,9 +147,14 @@ type Stats struct {
 
 	Health DockerHealth `json:"h,omitzero" cbor:"5,keyasint"`
 	Status string       `json:"s,omitempty" cbor:"6,keyasint"`
-	Id     string       `json:"-" cbor:"7,keyasint"`
-	Image  string       `json:"-" cbor:"8,keyasint"`
-	Ports  string       `json:"-" cbor:"10,keyasint"`
+	// State is Docker's canonical State enum ("running", "restarting",
+	// "exited", "created", "paused", "dead"). Stored separately from Status
+	// (which is the human-readable text like "Up 2 hours") so alerts can
+	// match on stable enum values rather than parsing display strings.
+	State string `json:"st,omitempty" cbor:"11,keyasint,omitzero"`
+	Id    string `json:"-" cbor:"7,keyasint"`
+	Image string `json:"-" cbor:"8,keyasint"`
+	Ports string `json:"-" cbor:"10,keyasint"`
 	// PrevCpu     [2]uint64    `json:"-"`
 	CpuSystem    uint64       `json:"-"`
 	CpuContainer uint64       `json:"-"`

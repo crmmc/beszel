@@ -79,14 +79,16 @@ func (sys *System) StartUpdater() {
 	} else {
 		// if the system does not have a websocket connection, wait before updating
 		// to allow the agent to connect via websocket (makes sure fingerprint is set).
-		time.Sleep(11 * time.Second)
+		if !sys.waitForInitialAgentConnection() || sys.manager.stopping.Load() {
+			return
+		}
 	}
 
 	// update immediately if system is not paused (only for ws connections)
 	// we'll wait a minute before connecting via SSH to prioritize ws connections
 	if sys.Status != paused && sys.ctx.Err() == nil {
-		if err := sys.update(); err != nil {
-			_ = sys.setDown(err)
+		if !sys.setDownOnUpdateError(sys.update()) {
+			return
 		}
 	}
 
@@ -99,19 +101,44 @@ func (sys *System) StartUpdater() {
 		case <-sys.ctx.Done():
 			return
 		case <-sys.updateTicker.C:
-			if err := sys.update(); err != nil {
-				_ = sys.setDown(err)
+			if !sys.setDownOnUpdateError(sys.update()) {
+				return
 			}
 		case <-downChan:
 			sys.WsConn = nil
 			downChan = nil
-			_ = sys.setDown(nil)
+			if sys.ctx.Err() == nil && !sys.manager.stopping.Load() {
+				_ = sys.setDown(nil)
+			}
 		case <-jitter:
 			sys.updateTicker.Reset(time.Duration(interval) * time.Millisecond)
-			if err := sys.update(); err != nil {
-				_ = sys.setDown(err)
+			if !sys.setDownOnUpdateError(sys.update()) {
+				return
 			}
 		}
+	}
+}
+
+func (sys *System) setDownOnUpdateError(err error) bool {
+	if err == nil {
+		return true
+	}
+	if sys.ctx.Err() != nil || sys.manager.stopping.Load() {
+		return false
+	}
+	_ = sys.setDown(err)
+	return true
+}
+
+func (sys *System) waitForInitialAgentConnection() bool {
+	timer := time.NewTimer(initialAgentConnectDelay)
+	defer timer.Stop()
+
+	select {
+	case <-sys.ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
 
@@ -209,21 +236,13 @@ func (sys *System) createRecords(data *system.CombinedData) (*core.Record, error
 		}
 
 		// add containers and container_stats records
-		if len(data.Containers) > 0 {
-			if data.Containers[0].Id != "" {
+		if data.Containers != nil {
+			if len(data.Containers) > 0 && data.Containers[0].Id != "" {
 				if err := createContainerRecords(txApp, data.Containers, sys.Id); err != nil {
 					return err
 				}
 			}
-			containerStatsCollection, err := txApp.FindCachedCollectionByNameOrId("container_stats")
-			if err != nil {
-				return err
-			}
-			containerStatsRecord := core.NewRecord(containerStatsCollection)
-			containerStatsRecord.Set("system", systemRecord.Id)
-			containerStatsRecord.Set("stats", data.Containers)
-			containerStatsRecord.Set("type", "1m")
-			if err := txApp.SaveNoValidate(containerStatsRecord); err != nil {
+			if err := createContainerStatsRecord(txApp, data.Containers, systemRecord.Id); err != nil {
 				return err
 			}
 		}
@@ -252,6 +271,18 @@ func (sys *System) createRecords(data *system.CombinedData) (*core.Record, error
 	})
 
 	return systemRecord, err
+}
+
+func createContainerStatsRecord(app core.App, data []*container.Stats, systemId string) error {
+	containerStatsCollection, err := app.FindCachedCollectionByNameOrId("container_stats")
+	if err != nil {
+		return err
+	}
+	containerStatsRecord := core.NewRecord(containerStatsCollection)
+	containerStatsRecord.Set("system", systemId)
+	containerStatsRecord.Set("stats", data)
+	containerStatsRecord.Set("type", "1m")
+	return app.SaveNoValidate(containerStatsRecord)
 }
 
 func createSystemDetailsRecord(app core.App, data *system.Details, systemId string) error {

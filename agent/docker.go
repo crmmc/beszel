@@ -508,6 +508,7 @@ func (dm *dockerManager) updateContainerStats(ctr *container.ApiInfo, cacheTimeM
 	}
 
 	stats.Id = ctr.IdShort
+	stats.State = ctr.State
 	stats.Status = statusText
 	stats.Health = health
 

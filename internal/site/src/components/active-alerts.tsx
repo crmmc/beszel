@@ -1,6 +1,6 @@
 import { alertInfo } from "@/lib/alerts"
 import { $alerts, $allSystemsById } from "@/lib/stores"
-import type { AlertRecord } from "@/types"
+import type { AlertInfo, AlertRecord } from "@/types"
 import { Plural, Trans } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
@@ -8,6 +8,40 @@ import { useMemo } from "react"
 import { $router, Link } from "./router"
 import { Alert, AlertTitle, AlertDescription } from "./ui/alert"
 import { Card, CardHeader, CardTitle, CardContent } from "./ui/card"
+
+function isStateAlert(alert: AlertRecord, info: AlertInfo) {
+	return alert.name === "Status" || !!info.singleDesc || !!info.levelOptions
+}
+
+function getLevelOptionLabel(alert: AlertRecord, info: AlertInfo) {
+	return info.levelOptions?.find((opt) => opt.value === alert.value)?.label()
+}
+
+function StateAlertDescription({ alert, info }: { alert: AlertRecord; info: AlertInfo }) {
+	if (alert.name === "Status") {
+		return <Trans>Connection is down</Trans>
+	}
+
+	const description = info.singleDesc?.()
+	const levelLabel = getLevelOptionLabel(alert, info)
+	if (description) {
+		return (
+			<>
+				{description}
+				{levelLabel && (
+					<>
+						{" - "}
+						<Trans>Expected {levelLabel}</Trans>
+					</>
+				)}
+			</>
+		)
+	}
+	if (levelLabel) {
+		return <Trans>Expected {levelLabel}</Trans>
+	}
+	return null
+}
 
 export const ActiveAlerts = () => {
 	const alerts = useStore($alerts)
@@ -22,7 +56,9 @@ export const ActiveAlerts = () => {
 			for (const alert of alerts[systemId].values()) {
 				if (alert.triggered > 0 && alert.name in alertInfo) {
 					activeAlerts.push(alert)
-					alertsKey.push(`${alert.system}${alert.value}${alert.min}`)
+					alertsKey.push(
+						`${alert.system}|${alert.name}|${alert.value}|${alert.min}|${alert.target || ""}|${alert.triggered}`
+					)
 				}
 			}
 		}
@@ -30,7 +66,6 @@ export const ActiveAlerts = () => {
 		return { activeAlerts, alertsKey }
 	}, [alerts])
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: alertsKey is inclusive
 	return useMemo(() => {
 		if (activeAlerts.length === 0) {
 			return null
@@ -49,6 +84,7 @@ export const ActiveAlerts = () => {
 						<div className="grid sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-3">
 							{activeAlerts.map((alert) => {
 								const info = alertInfo[alert.name as keyof typeof alertInfo]
+								const target = alert.target?.trim()
 								return (
 									<Alert
 										key={alert.id}
@@ -57,10 +93,11 @@ export const ActiveAlerts = () => {
 										<info.icon className="h-4 w-4" />
 										<AlertTitle>
 											{systems[alert.system]?.name} {info.name()}
+											{target ? ` ${target}` : ""}
 										</AlertTitle>
 										<AlertDescription>
-											{alert.name === "Status" ? (
-												<Trans>Connection is down</Trans>
+											{isStateAlert(alert, info) ? (
+												<StateAlertDescription alert={alert} info={info} />
 											) : info.invert ? (
 												<Trans>
 													Below {alert.value}

@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
 import { PlusIcon } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { hasAlertByNameAndTarget } from "@/lib/alert-map"
 import { $systems } from "@/lib/stores"
@@ -20,26 +20,51 @@ export default function MultiAlertContent({
 }: AlertContentProps & { alerts: AlertRecord[] }) {
 	const [localRules, setLocalRules] = useState<AlertRecord[]>(alerts)
 	const [adding, setAdding] = useState(false)
-	const [skippedCount, setSkippedCount] = useState(0)
+
+	// Keep localRules in sync with the alerts prop. Without this, external
+	// changes (subscription updates, parent refreshes) wouldn't propagate
+	// because useState only honors the initial value on mount.
+	useEffect(() => {
+		setLocalRules(alerts)
+	}, [alerts])
 
 	const Icon = alertData.icon
 
+	// Pure helper: returns the system ids that should receive an upsert for the
+	// given target. Must not setState — it gets called from input change handlers
+	// and triggering a re-render mid-input causes thrash.
 	function getSystemIds(target = ""): string[] {
 		if (!global) return [system.id]
 		const allSystems = $systems.get()
 		const systemIds: string[] = []
-		let skipped = 0
 		for (const s of allSystems) {
 			const systemAlerts = initialAlertsState[s.id] ?? new Map()
 			if (overwriteExisting || !hasAlertByNameAndTarget(systemAlerts, alertKey, target)) {
 				systemIds.push(s.id)
-			} else {
-				skipped++
 			}
 		}
-		setSkippedCount(skipped)
 		return systemIds
 	}
+
+	// Total skipped (system, target) pairs across all currently displayed rules
+	// in global mode. Derived from observable state so we never need to setState
+	// from inside getSystemIds. Recomputes when localRules change (e.g. on
+	// add/delete/target rename) which is when the count can actually shift.
+	const skippedCount = useMemo(() => {
+		if (!global || overwriteExisting) return 0
+		const allSystems = $systems.get()
+		const targets = Array.from(new Set(localRules.map((r) => r.target || "")))
+		let total = 0
+		for (const target of targets) {
+			for (const s of allSystems) {
+				const systemAlerts = initialAlertsState[s.id] ?? new Map()
+				if (hasAlertByNameAndTarget(systemAlerts, alertKey, target)) {
+					total++
+				}
+			}
+		}
+		return total
+	}, [global, overwriteExisting, localRules, alertKey, initialAlertsState])
 
 	function handleAddRule() {
 		setAdding(true)

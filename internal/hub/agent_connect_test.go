@@ -25,6 +25,21 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
+const (
+	agentConnectWaitTimeout  = 2 * time.Second
+	agentConnectPollInterval = 20 * time.Millisecond
+)
+
+type systemStatusWait struct {
+	SystemID string
+	Expected string
+}
+
+type fingerprintRecordWait struct {
+	Token       string
+	Fingerprint string
+}
+
 // Helper function to create a test hub without import cycle
 func createTestHub(t testing.TB) (*Hub, *pbtests.TestApp, error) {
 	testDataDir := t.TempDir()
@@ -67,6 +82,44 @@ func createTestRecord(app core.App, collection string, data map[string]any) (*co
 	}
 
 	return record, app.Save(record)
+}
+
+func waitForSystemStatus(t testing.TB, app core.App, wait systemStatusWait) string {
+	t.Helper()
+	deadline := time.Now().Add(agentConnectWaitTimeout)
+	var status string
+	for time.Now().Before(deadline) {
+		record, err := app.FindRecordById("systems", wait.SystemID)
+		require.NoError(t, err)
+		status = record.GetString("status")
+		if status == wait.Expected {
+			return status
+		}
+		time.Sleep(agentConnectPollInterval)
+	}
+	require.Equal(t, wait.Expected, status, "System status should match expected value")
+	return status
+}
+
+func waitForFingerprintRecord(t testing.TB, app core.App, wait fingerprintRecordWait) *core.Record {
+	t.Helper()
+	deadline := time.Now().Add(agentConnectWaitTimeout)
+	var records []*core.Record
+	var err error
+	params := map[string]any{
+		"token":       wait.Token,
+		"fingerprint": wait.Fingerprint,
+	}
+	for time.Now().Before(deadline) {
+		records, err = app.FindRecordsByFilter("fingerprints", "token = {:token} && fingerprint = {:fingerprint}", "", -1, 0, params)
+		require.NoError(t, err)
+		if len(records) == 1 {
+			return records[0]
+		}
+		time.Sleep(agentConnectPollInterval)
+	}
+	require.Len(t, records, 1, "Should have exactly one fingerprint record for this token+fingerprint combination")
+	return records[0]
 }
 
 // Helper function to create a test user
@@ -978,11 +1031,10 @@ func TestAgentWebSocketIntegration(t *testing.T) {
 				}
 			}
 
-			// Verify system status
-			updatedSystemRecord, err := testApp.FindRecordById("systems", systemRecord.Id)
-			require.NoError(t, err)
-			status := updatedSystemRecord.GetString("status")
-			assert.Equal(t, tc.expectSystemStatus, status, "System status should match expected value")
+			status := waitForSystemStatus(t, testApp, systemStatusWait{
+				SystemID: systemRecord.Id,
+				Expected: tc.expectSystemStatus,
+			})
 
 			t.Logf("%s - System status: %s, Fingerprint: %s", tc.description, status, finalFingerprint)
 		})
@@ -1158,26 +1210,20 @@ func TestMultipleSystemsWithSameUniversalToken(t *testing.T) {
 					assert.Equal(t, systemCount, systemsAfterCount, "Total system count should remain the same")
 				}
 
-				time.Sleep(20 * time.Millisecond)
-
-				// Verify that a fingerprint record exists for this fingerprint
-				fingerprints, err := testApp.FindRecordsByFilter("fingerprints", "token = {:token} && fingerprint = {:fingerprint}", "", -1, 0, map[string]any{
-					"token":       universalToken,
-					"fingerprint": tc.agentFingerprint,
+				fingerprint := waitForFingerprintRecord(t, testApp, fingerprintRecordWait{
+					Token:       universalToken,
+					Fingerprint: tc.agentFingerprint,
 				})
-				require.NoError(t, err)
-				require.Len(t, fingerprints, 1, "Should have exactly one fingerprint record for this token+fingerprint combination")
 
-				fingerprint := fingerprints[0]
 				assert.Equal(t, universalToken, fingerprint.GetString("token"), "Fingerprint should have the universal token")
 				assert.Equal(t, tc.agentFingerprint, fingerprint.GetString("fingerprint"), "Fingerprint should match agent's fingerprint")
 
 				// Verify system status
 				systemId := fingerprint.GetString("system")
-				system, err := testApp.FindRecordById("systems", systemId)
-				require.NoError(t, err)
-				status := system.GetString("status")
-				assert.Equal(t, tc.expectSystemStatus, status, "System status should match expected value")
+				status := waitForSystemStatus(t, testApp, systemStatusWait{
+					SystemID: systemId,
+					Expected: tc.expectSystemStatus,
+				})
 
 				t.Logf("%s - System ID: %s, Status: %s, New System: %v", tc.description, systemId, status, tc.expectNewSystem)
 			}

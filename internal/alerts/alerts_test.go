@@ -146,6 +146,7 @@ func TestAlertsHistory(t *testing.T) {
 func TestSetAlertTriggered(t *testing.T) {
 	hub, _ := beszelTests.NewTestHub(t.TempDir())
 	defer hub.Cleanup()
+	hub.DisableSystemUpdater = true
 
 	hub.StartHub()
 

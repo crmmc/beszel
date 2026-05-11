@@ -9,7 +9,7 @@ import (
 
 // On triggered alert record delete, set matching alert history record to resolved
 func resolveHistoryOnAlertDelete(e *core.RecordEvent) error {
-	if !e.Record.GetBool("triggered") {
+	if e.Record.GetInt("triggered") == 0 {
 		return e.Next()
 	}
 	_ = resolveAlertHistoryRecord(e.App, e.Record.Id)
@@ -21,22 +21,26 @@ func updateHistoryOnAlertUpdate(e *core.RecordEvent) error {
 	original := e.Record.Original()
 	new := e.Record
 
-	originalTriggered := original.GetBool("triggered")
-	newTriggered := new.GetBool("triggered")
+	originalTriggered := original.GetInt("triggered")
+	newTriggered := new.GetInt("triggered")
 
-	// no need to update alert history if triggered state has not changed
+	// no need to update alert history if triggered level has not changed
 	if originalTriggered == newTriggered {
 		return e.Next()
 	}
 
-	// if new state is triggered, create new alert history record
-	if newTriggered {
-		_, _ = createAlertHistoryRecord(e.App, new)
-		return e.Next()
+	// Any time the level changes (including 1↔2 upgrades/downgrades), close the
+	// currently open history record (if the alert was triggered before).
+	if originalTriggered > 0 {
+		_ = resolveAlertHistoryRecord(e.App, new.Id)
 	}
 
-	// if new state is not triggered, check for matching alert history record and set it to resolved
-	_ = resolveAlertHistoryRecord(e.App, new.Id)
+	// If the alert is still (or newly) triggered, open a new history record so
+	// each distinct level period gets its own row with its own resolved time.
+	if newTriggered > 0 {
+		_, _ = createAlertHistoryRecord(e.App, new)
+	}
+
 	return e.Next()
 }
 

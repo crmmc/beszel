@@ -57,6 +57,7 @@ func TestIsInternalURL(t *testing.T) {
 func TestUserAlertsApi(t *testing.T) {
 	hub, _ := beszelTests.NewTestHub(t.TempDir())
 	defer hub.Cleanup()
+	hub.DisableSystemUpdater = true
 
 	hub.StartHub()
 

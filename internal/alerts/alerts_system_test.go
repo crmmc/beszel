@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/henrygd/beszel/internal/entities/system"
+	"github.com/henrygd/beszel/internal/entities/systemd"
 	beszelTests "github.com/henrygd/beszel/internal/tests"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -215,4 +216,35 @@ func TestSystemAlertsTwoMin(t *testing.T) {
 	testMultiMinuteSystemAlert(t, "LoadAvg5", 4, 2, setLoadAvgAlertValue, [3]float64{0, 2, 0}, [3]float64{0, 4.1, 0}, [3]float64{0, 3.5, 0})
 	testMultiMinuteSystemAlert(t, "LoadAvg15", 4, 2, setLoadAvgAlertValue, [3]float64{0, 0, 2}, [3]float64{0, 0, 4.1}, [3]float64{0, 0, 3.5})
 	testMultiMinuteSystemAlert(t, "Battery", 20, 2, setBatteryAlertValue, [2]uint8{21, 0}, [2]uint8{19, 0}, [2]uint8{25, 1})
+}
+
+func TestServiceStatusSeverityDowngradeAndUpgrade(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 1, "target": "nginx", "triggered": 2,
+	})
+	require.NoError(t, err)
+
+	data := &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 1, alert.GetInt("triggered"), "inactive should downgrade a failed service alert")
+
+	data.SystemdServices[0].State = systemd.StatusFailed
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 2, alert.GetInt("triggered"), "failed should upgrade an inactive service alert")
 }

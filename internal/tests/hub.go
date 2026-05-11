@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/henrygd/beszel/internal/hub"
+	"github.com/henrygd/beszel/internal/hub/systems"
 
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tests"
@@ -21,6 +22,7 @@ type TestHub struct {
 	core.App
 	*tests.TestApp
 	*hub.Hub
+	DisableSystemUpdater bool
 }
 
 // NewTestHub creates and initializes a test application instance.
@@ -107,7 +109,15 @@ func CreateRecord(app core.App, collectionName string, fields map[string]any) (*
 	record := core.NewRecord(collection)
 	record.Load(fields)
 
-	return record, app.Save(record)
+	if err := app.Save(record); err != nil {
+		return nil, err
+	}
+	stopCreatedSystemUpdater(app, collectionName, record.Id)
+	return record, nil
+}
+
+type systemManagerAccessor interface {
+	GetSystemManager() *systems.SystemManager
 }
 
 func ClearCollection(t testing.TB, app core.App, collectionName string) error {
@@ -140,15 +150,36 @@ func CreateSystems(app core.App, count int, userId string, status string) ([]*co
 		if err != nil {
 			return nil, err
 		}
+		stopCreatedSystemUpdater(app, "systems", system.Id)
 		systems = append(systems, system)
 	}
 	return systems, nil
+}
+
+func stopCreatedSystemUpdater(app core.App, collectionName string, systemID string) {
+	if collectionName != "systems" {
+		return
+	}
+	testHub, ok := app.(*TestHub)
+	if !ok || !testHub.DisableSystemUpdater {
+		return
+	}
+	accessor, ok := app.(systemManagerAccessor)
+	if !ok {
+		return
+	}
+	system, err := accessor.GetSystemManager().GetSystemFromStore(systemID)
+	if err != nil {
+		return
+	}
+	system.StopUpdater()
 }
 
 // GetHubWithUser creates a test hub with a test user and user settings
 func GetHubWithUser(t *testing.T) (*TestHub, *core.Record) {
 	hub, err := NewTestHub(t.TempDir())
 	assert.NoError(t, err)
+	hub.DisableSystemUpdater = true
 	hub.StartHub()
 
 	// Manually initialize the system manager to bind event hooks

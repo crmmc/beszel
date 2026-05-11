@@ -1,6 +1,8 @@
 package alerts
 
 import (
+	"math"
+
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/store"
@@ -18,14 +20,28 @@ type CachedAlertData struct {
 	Target    string
 }
 
+// clampUint8 clamps an int value to the [0, math.MaxUint8] range so casting to
+// uint8 doesn't silently wrap (e.g. record.GetInt returning 300 wrapping to 44).
+// Inputs outside this range indicate a caller bug or stale data — clamp instead
+// of truncating so the cached value remains monotone with respect to intent.
+func clampUint8(v int) uint8 {
+	if v < 0 {
+		return 0
+	}
+	if v > math.MaxUint8 {
+		return math.MaxUint8
+	}
+	return uint8(v)
+}
+
 func (a *CachedAlertData) PopulateFromRecord(record *core.Record) {
 	a.Id = record.Id
 	a.SystemID = record.GetString("system")
 	a.UserID = record.GetString("user")
 	a.Name = record.GetString("name")
 	a.Value = record.GetFloat("value")
-	a.Triggered = uint8(record.GetInt("triggered"))
-	a.Min = uint8(record.GetInt("min"))
+	a.Triggered = clampUint8(record.GetInt("triggered"))
+	a.Min = clampUint8(record.GetInt("min"))
 	a.Target = record.GetString("target")
 }
 
