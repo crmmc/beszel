@@ -100,14 +100,6 @@ export const alertInfo: Record<string, AlertInfo> = {
 		icon: MemoryStickIcon,
 		desc: () => t`Triggers when swap usage exceeds a threshold`,
 	},
-	Services: {
-		name: () => t`Failed Services`,
-		unit: "",
-		icon: ServerIcon,
-		desc: () => t`Triggers when number of failed services exceeds a threshold`,
-		max: 50,
-		start: 1,
-	},
 	DiskIO: {
 		name: () => t`Disk IO Utilization`,
 		unit: "%",

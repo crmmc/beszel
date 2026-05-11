@@ -80,8 +80,9 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 				return setToken(nextSystemToken)
 			}
 			// if system exists,get the token from the fingerprint record
-			if (tokenMap.has(system.id)) {
-				return setToken(tokenMap.get(system.id)!)
+			const cachedToken = tokenMap.get(system.id)
+			if (cachedToken !== undefined) {
+				return setToken(cachedToken)
 			}
 			const { token } = await pb.collection("fingerprints").getFirstListItem(`system = "${system.id}"`, {
 				fields: "token",
@@ -91,11 +92,14 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 		})()
 	}, [system?.id, nextSystemToken])
 
-	async function handleSubmit(e: SubmitEvent) {
+	async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
 		e.preventDefault()
-		const formData = new FormData(e.target as HTMLFormElement)
-		const data = Object.fromEntries(formData) as Record<string, any>
-		data.users = pb.authStore.record!.id
+		const formData = new FormData(e.currentTarget)
+		const userId = pb.authStore.record?.id
+		if (!userId) {
+			throw new Error("Cannot save system without an authenticated user")
+		}
+		const data = { ...Object.fromEntries(formData), users: userId }
 		try {
 			setOpen(false)
 			if (system) {
@@ -175,7 +179,7 @@ export const SystemDialog = ({ setOpen, system }: { setOpen: (open: boolean) => 
 						</Trans>
 					</DialogDescription>
 				</TabsContent>
-				<form onSubmit={handleSubmit as any}>
+				<form onSubmit={handleSubmit}>
 					<div className="grid xs:grid-cols-[auto_1fr] gap-y-3 gap-x-4 items-center mt-1 mb-4">
 						<Label htmlFor="name" className="xs:text-end">
 							<Trans>Name</Trans>
@@ -284,7 +288,7 @@ interface CopyButtonProps {
 	text: string
 	onClick: () => void
 	dropdownItems: DropdownItem[]
-	icon?: React.ReactElement<any>
+	icon?: React.ReactNode
 }
 
 const CopyButton = memo((props: CopyButtonProps) => {

@@ -61,7 +61,6 @@ type SystemAlertStats struct {
 	SwapUsed     float64                       `json:"su"`
 	DiskIoStats  [6]float64                    `json:"dios"`
 	CpuBreakdown []float64                     `json:"cpub"`
-	Services     []uint16                      `json:"sv"`
 }
 
 type SystemAlertGPUData struct {

@@ -58,9 +58,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 		try {
 			const currentTargetAlerts = $alerts.get()[system.id] ?? new Map()
 			// Collect source alert name+target combos
-			const sourceKeys = new Set(
-				Array.from(sourceAlerts.values()).map((a) => `${a.name}|${a.target || ""}`)
-			)
+			const sourceKeys = new Set(Array.from(sourceAlerts.values()).map((a) => `${a.name}|${a.target || ""}`))
 			// Delete alerts present on target but absent from source
 			const alertsToDelete = Array.from(currentTargetAlerts.values()).filter(
 				(a) => !sourceKeys.has(`${a.name}|${a.target || ""}`)
@@ -219,4 +217,3 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 		</>
 	)
 })
-

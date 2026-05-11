@@ -225,10 +225,6 @@ func (sys *System) createRecords(data *system.CombinedData) (*core.Record, error
 		}
 		systemStatsRecord := core.NewRecord(systemStatsCollection)
 		systemStatsRecord.Set("system", systemRecord.Id)
-		// Copy services data from Info to Stats for historical aggregation
-		if len(data.Info.Services) >= 2 {
-			data.Stats.Services = [2]uint16{data.Info.Services[0], data.Info.Services[1]}
-		}
 		systemStatsRecord.Set("stats", data.Stats)
 		systemStatsRecord.Set("type", "1m")
 		if err := txApp.SaveNoValidate(systemStatsRecord); err != nil {

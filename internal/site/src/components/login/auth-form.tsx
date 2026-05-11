@@ -53,6 +53,14 @@ const getAuthProviderIcon = (provider: AuthProviderInfo) => {
 	return prependBasePath(`/_/images/oauth2/${name}.svg`)
 }
 
+function getMfaId(err: unknown) {
+	if (typeof err !== "object" || err === null || !("response" in err)) {
+		return undefined
+	}
+	const { response } = err as { response?: { mfaId?: unknown } }
+	return typeof response?.mfaId === "string" ? response.mfaId : undefined
+}
+
 export function UserAuthForm({
 	className,
 	isFirstRun,
@@ -77,7 +85,7 @@ export function UserAuthForm({
 			let email = ""
 			try {
 				const formData = new FormData(e.target as HTMLFormElement)
-				const data = Object.fromEntries(formData) as Record<string, any>
+				const data = Object.fromEntries(formData)
 				const Schema = isFirstRun ? RegisterSchema : LoginSchema
 				const result = v.safeParse(Schema, data)
 				if (!result.success) {
@@ -108,8 +116,8 @@ export function UserAuthForm({
 					await pb.collection("users").authWithPassword(email, password)
 				}
 				$authenticated.set(true)
-			} catch (err: any) {
-				const mfaId = err?.response?.mfaId
+			} catch (err: unknown) {
+				const mfaId = getMfaId(err)
 				if (!mfaId) {
 					showLoginFaliedToast()
 					throw err

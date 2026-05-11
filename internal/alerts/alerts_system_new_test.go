@@ -140,43 +140,6 @@ func TestSwapAlertSkipsWhenNoSwap(t *testing.T) {
 	assert.False(t, swapAlert.GetBool("triggered"), "Should not trigger when Swap=0")
 }
 
-func TestServicesAlert(t *testing.T) {
-	hub, user := beszelTests.GetHubWithUser(t)
-	defer hub.Cleanup()
-
-	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
-	require.NoError(t, err)
-	systemRecord := systems[0]
-
-	servicesAlert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
-		"name": "Services", "system": systemRecord.Id, "user": user.Id, "value": 2, "min": 1,
-	})
-	require.NoError(t, err)
-
-	// 3 failed services (above threshold of 2)
-	combinedData := &system.CombinedData{
-		Stats: system.Stats{},
-		Info:  system.Info{AgentVersion: "0.12.0", Services: []uint16{10, 3}},
-	}
-	systemRecord.Set("updated", time.Now().UTC())
-	require.NoError(t, hub.SaveNoValidate(systemRecord))
-
-	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleSystemAlerts(systemRecord, combinedData))
-	time.Sleep(20 * time.Millisecond)
-
-	servicesAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": servicesAlert.Id})
-	assert.True(t, servicesAlert.GetBool("triggered"), "3 failed services should trigger at threshold 2")
-
-	// 1 failed service (below threshold) — recover
-	combinedData.Info.Services = []uint16{10, 1}
-	require.NoError(t, am.HandleSystemAlerts(systemRecord, combinedData))
-	time.Sleep(20 * time.Millisecond)
-
-	servicesAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": servicesAlert.Id})
-	assert.False(t, servicesAlert.GetBool("triggered"), "1 failed service should recover at threshold 2")
-}
-
 func TestDiskIOAlert(t *testing.T) {
 	hub, user := beszelTests.GetHubWithUser(t)
 	defer hub.Cleanup()

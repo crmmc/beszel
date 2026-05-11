@@ -1,8 +1,8 @@
-# Beszel 新增 9 个告警指标 Implementation Plan
+# Beszel 新增 8 个告警指标 Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** 为 Beszel 新增 9 个告警指标（5 个系统级 + 4 个 Docker 容器级），全部支持 `min`（分钟数）时间窗口聚合。
+**Goal:** 为 Beszel 新增 8 个告警指标（4 个系统级 + 4 个 Docker 容器级），全部支持 `min`（分钟数）时间窗口聚合。
 
 **Architecture:** 阶段 1 扩展现有 `SystemAlertStats` 结构体和 `HandleSystemAlerts` switch，复用 `system_stats` 历史聚合。阶段 2 新增 `alerts_containers.go`，查询 `container_stats` 表实现 Docker 告警，通过 `CachedAlertData.Target` 字段支持按容器名称过滤。
 
@@ -14,17 +14,15 @@
 
 | 文件 | 职责 |
 |------|------|
-| `internal/entities/system/system.go` | `Stats` 加 `Services` 字段（供 system_stats 历史聚合） |
 | `internal/entities/container/container.go` | `Stats` 加 Health/Status JSON 标签（供 container_stats 历史聚合） |
-| `internal/hub/systems/system.go` | `createRecords` 复制 `Info.Services` → `Stats.Services` |
 | `internal/alerts/alerts.go` | `SystemAlertStats` / `SystemAlertGPUData` 结构体扩展 |
-| `internal/alerts/alerts_system.go` | 5 个新 system alert case |
+| `internal/alerts/alerts_system.go` | 4 个新 system alert case |
 | `internal/alerts/alerts_containers.go` | **新增** — Docker 容器告警处理 |
 | `internal/alerts/alerts_cache.go` | `CachedAlertData` 加 `Target` 字段 |
 | `internal/alerts/alerts_api.go` | API 支持 `target` 参数 |
 | `internal/hub/systems/system_manager.go` | 调用 `HandleContainerAlerts` |
 | `internal/migrations/1_add_alert_target_and_types.go` | **新增** — DB schema 迁移 |
-| `internal/site/src/lib/alerts.ts` | 9 条新 alertInfo 配置 |
+| `internal/site/src/lib/alerts.ts` | 8 条新 alertInfo 配置 |
 | `internal/site/src/types.d.ts` | `AlertInfo` 加 `supportsTarget`；`AlertRecord` 加 `target` |
 | `internal/site/src/components/alerts/alerts-sheet.tsx` | Docker 告警 target 输入框 |
 
@@ -61,7 +59,7 @@ func init() {
 		nameField := collection.Fields.GetByName("name")
 		if selectField, ok := nameField.(*core.SelectField); ok {
 			selectField.Values = append(selectField.Values,
-				"Swap", "Services", "DiskIO", "CPUIOwait", "GPUMemory",
+				"Swap", "DiskIO", "CPUIOwait", "GPUMemory",
 				"DockerStatus", "DockerHealth", "DockerCPU", "DockerMemory",
 			)
 		}
@@ -134,7 +132,6 @@ type SystemAlertStats struct {
 	SwapUsed     float64                       `json:"su"`
 	DiskIoStats  [6]float64                    `json:"dios"`
 	CpuBreakdown []float64                     `json:"cpub"`
-	Services     []uint16                      `json:"sv"`
 }
 ```
 
@@ -190,22 +187,12 @@ git commit -m "feat(alerts): extend SystemAlertStats and CachedAlertData for new
 
 ---
 
-## Task 3: Entity 层变更 — Stats.Services 和 container JSON 标签
+## Task 3: Entity 层变更 — container JSON 标签
 
 **Files:**
-- Modify: `internal/entities/system/system.go:13-53` (Stats struct)
 - Modify: `internal/entities/container/container.go:148-149` (Health/Status JSON tags)
-- Modify: `internal/hub/systems/system.go:186-225` (createRecords)
 
-- [ ] **Step 1: 在 system.Stats 结构体末尾添加 Services 字段**
-
-在 `internal/entities/system/system.go` 的 `Stats` struct 中，`MaxDiskIoStats` 之后添加：
-
-```go
-	Services       [2]uint16            `json:"sv,omitzero" cbor:"36,keyasint,omitzero"` // [totalServices, numFailedServices]
-```
-
-- [ ] **Step 2: 为 container.Stats 的 Health 和 Status 添加 JSON 标签**
+- [ ] **Step 1: 为 container.Stats 的 Health 和 Status 添加 JSON 标签**
 
 在 `internal/entities/container/container.go` 中，修改 `Health` 和 `Status` 字段：
 
@@ -216,43 +203,32 @@ git commit -m "feat(alerts): extend SystemAlertStats and CachedAlertData for new
 
 注意：这会使新写入的 `container_stats` 记录包含 health/status 数据。旧记录不受影响（反序列化时为零值）。
 
-- [ ] **Step 3: 在 createRecords 中复制 Info.Services 到 Stats.Services**
-
-在 `internal/hub/systems/system.go` 的 `createRecords` 函数中，`systemStatsRecord.Set("stats", data.Stats)` 之前添加：
-
-```go
-		// Copy services data from Info to Stats for historical aggregation
-		if len(data.Info.Services) >= 2 {
-			data.Stats.Services = [2]uint16{data.Info.Services[0], data.Info.Services[1]}
-		}
-```
-
-- [ ] **Step 4: 验证编译通过**
+- [ ] **Step 2: 验证编译通过**
 
 Run: `cd /Users/easyops/coding/beszel && go build ./...`
 Expected: 编译成功
 
-- [ ] **Step 5: 运行现有测试**
+- [ ] **Step 3: 运行现有测试**
 
 Run: `cd /Users/easyops/coding/beszel && go test ./internal/... -count=1 2>&1 | tail -20`
 Expected: 所有测试通过
 
-- [ ] **Step 6: Commit**
+- [ ] **Step 4: Commit**
 
 ```bash
-git add internal/entities/system/system.go internal/entities/container/container.go internal/hub/systems/system.go
-git commit -m "feat(alerts): add Stats.Services field and container Health/Status JSON tags"
+git add internal/entities/container/container.go
+git commit -m "feat(alerts): add container Health and Status JSON tags"
 ```
 
 ---
 
-## Task 4: 实现 5 个系统级告警 case
+## Task 4: 实现 4 个系统级告警 case
 
 **Files:**
 - Modify: `internal/alerts/alerts_system.go:31-70` (switch block)
 - Modify: `internal/alerts/alerts_system.go:185-238` (aggregation switch block)
 
-- [ ] **Step 1: 在 HandleSystemAlerts 的第一个 switch 中新增 5 个 case**
+- [ ] **Step 1: 在 HandleSystemAlerts 的第一个 switch 中新增 4 个 case**
 
 在 `alerts_system.go` 的 switch（约 line 31-70）中，`case "Battery":` 之后添加：
 
@@ -262,12 +238,6 @@ git commit -m "feat(alerts): add Stats.Services field and container Health/Statu
 				continue
 			}
 			val = data.Stats.SwapUsed / data.Stats.Swap * 100
-		case "Services":
-			if len(data.Info.Services) < 2 {
-				continue
-			}
-			val = float64(data.Info.Services[1])
-			unit = ""
 		case "DiskIO":
 			val = data.Stats.DiskIoStats[2]
 		case "CPUIOwait":
@@ -288,7 +258,7 @@ git commit -m "feat(alerts): add Stats.Services field and container Health/Statu
 			val = maxMemPct
 ```
 
-- [ ] **Step 2: 在历史聚合 switch 中新增 5 个 case**
+- [ ] **Step 2: 在历史聚合 switch 中新增 4 个 case**
 
 在 `alerts_system.go` 的第二个 switch（约 line 185-238，`case "Battery":` 之后）添加：
 
@@ -296,10 +266,6 @@ git commit -m "feat(alerts): add Stats.Services field and container Health/Statu
 			case "Swap":
 				if stats.Swap > 0 {
 					alert.val += stats.SwapUsed / stats.Swap * 100
-				}
-			case "Services":
-				if len(stats.Services) >= 2 {
-					alert.val += float64(stats.Services[1])
 				}
 			case "DiskIO":
 				alert.val += stats.DiskIoStats[2]
@@ -342,7 +308,7 @@ Expected: 所有现有测试通过
 
 ```bash
 git add internal/alerts/alerts_system.go
-git commit -m "feat(alerts): add Swap, Services, DiskIO, CPUIOwait, GPUMemory system alerts"
+git commit -m "feat(alerts): add Swap, DiskIO, CPUIOwait, GPUMemory system alerts"
 ```
 
 ---
@@ -801,7 +767,7 @@ export interface AlertRecord extends RecordModel {
 }
 ```
 
-- [ ] **Step 3: 在 alerts.ts 中新增 9 条 alertInfo**
+- [ ] **Step 3: 在 alerts.ts 中新增 8 条 alertInfo**
 
 在 `alertInfo` 对象的 `Battery` 之后添加（需要导入新图标）：
 
@@ -820,14 +786,6 @@ import { SwapIcon, ServiceIcon, DiskIOIcon, DockerIcon } from "@/components/ui/i
 		unit: "%",
 		icon: MemoryStickIcon,
 		desc: () => t`Triggers when swap usage exceeds a threshold`,
-	},
-	Services: {
-		name: () => t`Failed Services`,
-		unit: "",
-		icon: ServerIcon,
-		desc: () => t`Triggers when number of failed services exceeds a threshold`,
-		max: 50,
-		start: 1,
 	},
 	DiskIO: {
 		name: () => t`Disk IO Utilization`,

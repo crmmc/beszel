@@ -52,6 +52,7 @@
 			"suspicious": {
 				"useAwait": "error",
 				"noEvolvingTypes": "error",
+				"noUnknownAtRules": "off",
 				"noArrayIndexKey": "off"
 			}
 		}

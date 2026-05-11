@@ -73,12 +73,6 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 				continue
 			}
 			val = data.Stats.SwapUsed / data.Stats.Swap * 100
-		case "Services":
-			if len(data.Info.Services) < 2 {
-				continue
-			}
-			val = float64(data.Info.Services[1])
-			unit = ""
 		case "DiskIO":
 			val = data.Stats.DiskIoStats[2]
 		case "CPUIOwait":
@@ -277,10 +271,6 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 			case "Swap":
 				if stats.Swap > 0 {
 					alert.val += stats.SwapUsed / stats.Swap * 100
-				}
-			case "Services":
-				if len(stats.Services) >= 2 {
-					alert.val += float64(stats.Services[1])
 				}
 			case "DiskIO":
 				alert.val += stats.DiskIoStats[2]

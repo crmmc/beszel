@@ -21,7 +21,7 @@ func init() {
 		nameField := collection.Fields.GetByName("name")
 		if selectField, ok := nameField.(*core.SelectField); ok {
 			selectField.Values = append(selectField.Values,
-				"Swap", "Services", "DiskIO", "CPUIOwait", "GPUMemory",
+				"Swap", "DiskIO", "CPUIOwait", "GPUMemory",
 				"DockerStatus", "DockerHealth", "DockerCPU", "DockerMemory",
 				"ServiceStatus",
 			)
