@@ -878,6 +878,7 @@ msgstr "Error al enviar la notificación de prueba"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Error al actualizar la alerta"
 
@@ -1348,6 +1349,7 @@ msgstr "Por favor, <0>configura un servidor SMTP</0> para asegurar que las alert
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Por favor, revisa los registros para más detalles."
 

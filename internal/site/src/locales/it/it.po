@@ -878,6 +878,7 @@ msgstr "Invio della notifica di test fallito"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Aggiornamento dell'avviso fallito"
 
@@ -1348,6 +1349,7 @@ msgstr "Si prega di <0>configurare un server SMTP</0> per garantire la consegna 
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Si prega di controllare i log per maggiori dettagli."
 

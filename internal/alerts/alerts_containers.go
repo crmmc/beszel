@@ -88,11 +88,11 @@ func containerDeviationByState(state string, health container.DockerHealth, expe
 			return 1 // restarting = minor
 		}
 	case ExpectHealthy:
-		if !isRunning {
-			return 2 // stopped = major
-		}
 		if isRestarting || isUnhealthy {
 			return 1 // unhealthy/restarting = minor
+		}
+		if !isRunning {
+			return 2 // stopped = major
 		}
 	case ExpectStopped:
 		if isRunning && !isRestarting {

@@ -878,6 +878,7 @@ msgstr "Test bildirimi gönderilemedi"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Uyarı güncellenemedi"
 
@@ -1348,6 +1349,7 @@ msgstr "Uyarıların teslim edilmesini sağlamak için lütfen bir SMTP sunucusu
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Daha fazla ayrıntı için lütfen günlükleri kontrol edin."
 

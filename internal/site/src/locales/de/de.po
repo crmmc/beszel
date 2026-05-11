@@ -878,6 +878,7 @@ msgstr "Testbenachrichtigung konnte nicht gesendet werden"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Warnung konnte nicht aktualisiert werden"
 
@@ -1348,6 +1349,7 @@ msgstr "Bitte <0>konfiguriere einen SMTP-Server</0>, um sicherzustellen, dass Wa
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Bitte überprüfe die Protokolle für weitere Details."
 

@@ -878,6 +878,7 @@ msgstr "Не вдалося надіслати тестове сповіщенн
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Не вдалося оновити сповіщення"
 
@@ -1348,6 +1349,7 @@ msgstr "Будь ласка, <0>налаштуйте SMTP сервер</0>, що
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Будь ласка, перевірте журнали для отримання додаткової інформації."
 

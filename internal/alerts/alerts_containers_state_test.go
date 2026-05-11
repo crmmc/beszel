@@ -31,6 +31,34 @@ func setSystemUpdated(t *testing.T, hub *beszelTests.TestHub, systemRecord *core
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
 }
 
+func TestDockerStateExpectHealthyRestartingIsMinor(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "DockerState", "system": systemRecord.Id, "user": user.Id,
+		"value": 1, "min": 1, "target": "web",
+	})
+	require.NoError(t, err)
+
+	containers := []container.Stats{
+		{Name: "web", State: "restarting", Status: "Restarting (1) 5 seconds ago", Health: container.DockerHealthStarting},
+	}
+	insertContainerStats(t, hub, systemRecord.Id, containers, -30*time.Second)
+	setSystemUpdated(t, hub, systemRecord, time.Now())
+
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 1, alert.GetInt("triggered"), "restarting should be a minor deviation for DockerState(ExpectHealthy)")
+}
+
 func TestDockerUnhealthyRequiresHealthcheckFailure(t *testing.T) {
 	hub, user := beszelTests.GetHubWithUser(t)
 	defer hub.Cleanup()

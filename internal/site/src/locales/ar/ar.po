@@ -878,6 +878,7 @@ msgstr "فشل في إرسال إشعار الاختبار"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "فشل في تحديث التنبيه"
 
@@ -1348,6 +1349,7 @@ msgstr "يرجى <0>تكوين خادم SMTP</0> لضمان تسليم التن�
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "يرجى التحقق من السجلات لمزيد من التفاصيل."
 

@@ -878,6 +878,7 @@ msgstr "Pošiljanje testnega obvestila ni uspelo"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Opozorila ni bilo mogoče posodobiti"
 
@@ -1348,6 +1349,7 @@ msgstr "<0>Nastavite strežnik SMTP</0>, da zagotovite dostavo opozoril."
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Za več podrobnosti preverite dnevnike."
 

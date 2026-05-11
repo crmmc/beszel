@@ -878,6 +878,7 @@ msgstr "테스트 알림 전송 실패"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "알림 수정 실패"
 
@@ -1348,6 +1349,7 @@ msgstr "알림이 전달되도록 <0>SMTP 서버를 구성</0>하세요."
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "자세한 내용은 로그를 확인하세요."
 

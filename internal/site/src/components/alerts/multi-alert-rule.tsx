@@ -11,15 +11,51 @@ import type { AlertInfo, AlertRecord } from "@/types"
 const endpoint = "/api/beszel/user-alerts"
 const alertDebounce = 400
 
+const failedUpdateToast = async (error: unknown) => {
+	console.error(error)
+	const { toast } = await import("@/components/ui/use-toast")
+	toast({
+		title: t`Failed to update alert`,
+		description: t`Please check logs for more details.`,
+		variant: "destructive",
+	})
+}
+
+async function upsertAlertNow(params: { name: string; value: number; min: number; systems: string[]; target: string }) {
+	try {
+		await pb.send(endpoint, { method: "POST", body: { ...params, overwrite: true } })
+	} catch (error) {
+		await failedUpdateToast(error)
+		throw error
+	}
+}
+
+async function deleteAlertNow(params: { name: string; systems: string[]; target: string }) {
+	try {
+		await pb.send(endpoint, { method: "DELETE", body: params })
+	} catch (error) {
+		await failedUpdateToast(error)
+		throw error
+	}
+}
+
 const upsertAlert = debounce(
 	async (params: { name: string; value: number; min: number; systems: string[]; target: string }) => {
-		await pb.send(endpoint, { method: "POST", body: { ...params, overwrite: true } })
+		try {
+			await upsertAlertNow(params)
+		} catch {
+			// failedUpdateToast already surfaced the error.
+		}
 	},
 	alertDebounce
 )
 
 const deleteAlert = debounce(async (params: { name: string; systems: string[]; target: string }) => {
-	await pb.send(endpoint, { method: "DELETE", body: params })
+	try {
+		await deleteAlertNow(params)
+	} catch {
+		// failedUpdateToast already surfaced the error.
+	}
 }, alertDebounce)
 
 async function renameAlertTarget(params: {
@@ -33,22 +69,15 @@ async function renameAlertTarget(params: {
 	// POST first (with overwrite) so the new-target rule exists before we drop
 	// the old one. If POST throws, the old rule is still intact and the user
 	// can retry; this avoids losing the alert configuration on transient errors.
-	await pb.send(endpoint, {
-		method: "POST",
-		body: {
-			name: params.name,
-			value: params.value,
-			min: params.min,
-			systems: params.systems,
-			target: params.newTarget,
-			overwrite: true,
-		},
+	await upsertAlertNow({
+		name: params.name,
+		value: params.value,
+		min: params.min,
+		systems: params.systems,
+		target: params.newTarget,
 	})
 	// Only delete the old target after the new one was safely created.
-	await pb.send(endpoint, {
-		method: "DELETE",
-		body: { name: params.name, systems: params.systems, target: params.oldTarget },
-	})
+	await deleteAlertNow({ name: params.name, systems: params.systems, target: params.oldTarget })
 }
 
 export type RuleUpdate = Pick<AlertRecord, "target" | "value" | "min">
@@ -114,7 +143,9 @@ export function MultiAlertRule({
 		const trimmed = target.trim()
 		if (alertData.targetRequired && !trimmed) return
 		if (!rule && onCreated) {
-			sendUpsert(trimmed, value, min)
+			const systems = getSystemIds(trimmed)
+			if (!systems.length) return
+			await upsertAlertNow({ name: alertKey, value, min, systems, target: trimmed })
 			onCreated({
 				id: `temp-${Date.now()}`,
 				name: alertKey,

@@ -878,6 +878,7 @@ msgstr "Неуспешно изпрати тестова нотификация"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Неуспешно обнови тревога"
 
@@ -1348,6 +1349,7 @@ msgstr "Моля <0>конфигурурай SMTP сървър</0> за да с�
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Моля провери log-овете за повече информация."
 

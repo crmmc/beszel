@@ -878,6 +878,7 @@ msgstr "Teszt értesítés elküldése sikertelen"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Nem sikerült frissíteni a riasztást"
 
@@ -1348,6 +1349,7 @@ msgstr "Kérjük, <0>konfigurálj egy SMTP szervert</0> az értesítések kézbe
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Kérjük, ellenőrizd a naplókat a további részletekért."
 

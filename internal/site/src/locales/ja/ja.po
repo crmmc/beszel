@@ -878,6 +878,7 @@ msgstr "テスト通知の送信に失敗しました"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "アラートの更新に失敗しました"
 
@@ -1348,6 +1349,7 @@ msgstr "アラートが配信されるように<0>SMTPサーバーを設定</0>�
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "詳細についてはログを確認してください。"
 

@@ -878,6 +878,7 @@ msgstr "发送测试通知失败"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "更新警报失败"
 
@@ -1348,6 +1349,7 @@ msgstr "请<0>配置 SMTP 服务器</0>以确保警报被传递。"
 
 #: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "请检查日志以获取更多详细信息。"
 
