@@ -46,10 +46,6 @@ msgstr "{count, plural, one {{countString} ura} two {{countString} uri} few {{co
 msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
 msgstr "{count, plural, one {{countString} minuta} few {{countString} minuti} many {{countString} minut} other {{countString} minut}}"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "{skippedCount} system(s) already have this rule"
-msgstr ""
-
 #: src/components/routes/system/info-bar.tsx
 msgid "{threads, plural, one {# thread} other {# threads}}"
 msgstr "{threads, plural, one {# nit} two {# niti} few {# niti} other {# niti}}"
@@ -105,6 +101,7 @@ msgstr "Dejanja"
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/lib/alerts.ts
 msgid "Active"
 msgstr "Aktivno"
 
@@ -159,6 +156,10 @@ msgstr "Po nastavitvi okoljskih spremenljivk ponovno zaženite vozlišče Beszel
 msgid "Agent"
 msgstr ""
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Alert configuration saved"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/layout.tsx
@@ -186,6 +187,10 @@ msgstr "Vsi kontejnerji"
 #: src/components/systems-table/systems-table.tsx
 msgid "All Systems"
 msgstr "Vsi sistemi"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Apply global changes to systems that already have matching alert rules."
+msgstr ""
 
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Are you sure you want to delete {name}?"
@@ -324,6 +329,7 @@ msgstr "Lahko zažene"
 msgid "Can stop"
 msgstr "Lahko ustavi"
 
+#: src/components/alerts/alert-button.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -627,6 +633,14 @@ msgstr "Podrobnost"
 msgid "Device"
 msgstr "Naprava"
 
+#: src/components/alerts/alert-button.tsx
+msgid "Discard changes"
+msgstr ""
+
+#: src/components/alerts/alert-button.tsx
+msgid "Discard unsaved changes?"
+msgstr ""
+
 #. Context: Battery state
 #: src/lib/i18n.ts
 msgid "Discharging"
@@ -805,6 +819,10 @@ msgstr "Izhod aktivno"
 msgid "Expected {levelLabel}"
 msgstr "Pričakovano {levelLabel}"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Expected State"
+msgstr ""
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
 msgstr "Poteče po eni uri ali ob ponovnem zagonu huba."
@@ -852,9 +870,7 @@ msgstr "Slanje srčnega utripa (heartbeat) ni uspelo"
 msgid "Failed to send test notification"
 msgstr "Pošiljanje testnega obvestila ni uspelo"
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Opozorila ni bilo mogoče posodobiti"
 
@@ -1202,6 +1218,10 @@ msgstr "Za to napravo ni na voljo atributov S.M.A.R.T."
 msgid "No systems found."
 msgstr "Ne najdem sistema."
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "No unsaved changes"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
@@ -1323,9 +1343,7 @@ msgstr "Vztrajnost"
 msgid "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
 msgstr "<0>Nastavite strežnik SMTP</0>, da zagotovite dostavo opozoril."
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Za več podrobnosti preverite dnevnike."
 
@@ -1488,6 +1506,10 @@ msgstr "Shrani {foo}"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "Shranite naslov s tipko enter ali vejico. Pustite prazno, da onemogočite e-poštna obvestila."
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Save configuration"
+msgstr ""
+
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -1496,6 +1518,10 @@ msgstr "Shrani nastavitve"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "Shranjeno v bazi podatkov in ne poteče, dokler ga ne onemogočite."
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Saving..."
+msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Schedule"
@@ -1558,11 +1584,11 @@ msgid "Service Details"
 msgstr "Podrobnosti storitve"
 
 #: src/lib/alerts.ts
-msgid "Service not active"
+msgid "Service State"
 msgstr ""
 
 #: src/lib/alerts.ts
-msgid "Service Status"
+msgid "Service state changed"
 msgstr ""
 
 #: src/components/routes/system.tsx
@@ -1596,6 +1622,10 @@ msgstr "Nastavitve so shranjene"
 msgid "Sign in"
 msgstr "Prijavite se"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
+msgstr ""
+
 #: src/components/command-palette.tsx
 msgid "SMTP settings"
 msgstr "SMTP nastavitve"
@@ -1611,7 +1641,6 @@ msgstr "Čas začetka"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1825,7 +1854,7 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "Sproži se, ko 5-minutna povprečna obremenitev preseže prag"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a systemd service stops running"
+msgid "Triggers when a systemd service deviates from expected state"
 msgstr ""
 
 #: src/lib/alerts.ts
@@ -1921,6 +1950,10 @@ msgstr "Neznana"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "Neomejeno"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Unsaved alert configuration changes"
+msgstr ""
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -2063,6 +2096,10 @@ msgstr "YAML nastavitev"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "Da"
+
+#: src/components/alerts/alert-button.tsx
+msgid "Your alert configuration changes have not been saved."
+msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

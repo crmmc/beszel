@@ -1,71 +1,13 @@
-import { t } from "@lingui/core/macro"
 import { Plural, Trans } from "@lingui/react/macro"
-import { lazy, Suspense, useState } from "react"
+import { lazy, Suspense, useEffect, useState } from "react"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
-import { getFirstAlert, removeAlertsByName } from "@/lib/alert-map"
-import { pb } from "@/lib/api"
-import { $systems } from "@/lib/stores"
-import { cn, debounce } from "@/lib/utils"
+import type { AlertDraftInput, AlertTargetRename } from "@/lib/alert-drafts"
+import { cn } from "@/lib/utils"
 import type { AlertInfo, AlertRecord, SystemRecord } from "@/types"
 
 const Slider = lazy(() => import("@/components/ui/slider"))
 const MultiAlertContent = lazy(() => import("./multi-alert-content"))
-
-const endpoint = "/api/beszel/user-alerts"
-const alertDebounce = 400
-
-const failedUpdateToast = async (error: unknown) => {
-	console.error(error)
-	const { toast } = await import("@/components/ui/use-toast")
-	toast({
-		title: t`Failed to update alert`,
-		description: t`Please check logs for more details.`,
-		variant: "destructive",
-	})
-}
-
-/** Create or update alerts for a given name and systems */
-export const upsertAlerts = debounce(
-	async ({
-		name,
-		value,
-		min,
-		systems,
-		target,
-	}: {
-		name: string
-		value: number
-		min: number
-		systems: string[]
-		target?: string
-	}) => {
-		try {
-			await pb.send<{ success: boolean }>(endpoint, {
-				method: "POST",
-				body: { name, value, min, systems, overwrite: true, target: target || "" },
-			})
-		} catch (error) {
-			failedUpdateToast(error)
-		}
-	},
-	alertDebounce
-)
-
-/** Delete alerts for a given name and systems */
-export const deleteAlerts = debounce(
-	async ({ name, systems, target }: { name: string; systems: string[]; target?: string }) => {
-		try {
-			await pb.send<{ success: boolean }>(endpoint, {
-				method: "DELETE",
-				body: { name, systems, target: target || "" },
-			})
-		} catch (error) {
-			failedUpdateToast(error)
-		}
-	},
-	alertDebounce
-)
 
 export interface AlertContentProps {
 	alertKey: string
@@ -76,6 +18,14 @@ export interface AlertContentProps {
 	global?: boolean
 	overwriteExisting?: boolean
 	initialAlertsState?: Record<string, Map<string, AlertRecord>>
+	draft: AlertDraftHandlers
+}
+
+export interface AlertDraftHandlers {
+	getSystemIds: (name: string, target?: string) => string[]
+	onUpsert: (alert: AlertDraftInput) => void
+	onDelete: (name: string, target?: string) => void
+	onRenameTarget: (alert: AlertTargetRename) => void
 }
 
 export function AlertContent(props: AlertContentProps) {
@@ -89,15 +39,7 @@ export function AlertContent(props: AlertContentProps) {
 	return <SingleAlertContent {...props} />
 }
 
-function SingleAlertContent({
-	alertKey,
-	data: alertData,
-	system,
-	alert,
-	global = false,
-	overwriteExisting = false,
-	initialAlertsState = {},
-}: AlertContentProps) {
+function SingleAlertContent({ alertKey, data: alertData, alert, global = false, draft }: AlertContentProps) {
 	const { name } = alertData
 
 	const singleDescription = alertData.singleDesc?.()
@@ -108,29 +50,15 @@ function SingleAlertContent({
 
 	const Icon = alertData.icon
 
-	function getSystemIds(): string[] {
-		if (!global) {
-			return [system.id]
-		}
-		const allSystems = $systems.get()
-		const systemIds: string[] = []
-		for (const s of allSystems) {
-			if (overwriteExisting || !getFirstAlert(initialAlertsState[s.id] ?? new Map(), alertKey)) {
-				systemIds.push(s.id)
-			}
-		}
-		return systemIds
-	}
+	useEffect(() => {
+		if (global) return
+		setChecked(!!alert)
+		setMin(alert?.min || 10)
+		setValue(alert?.value || (singleDescription ? 0 : (alertData.start ?? 80)))
+	}, [alert, alertData.start, global, singleDescription])
 
 	function sendUpsert(min: number, value: number) {
-		const systems = getSystemIds()
-		systems.length &&
-			upsertAlerts({
-				name: alertKey,
-				value,
-				min,
-				systems,
-			})
+		draft.onUpsert({ name: alertKey, value, min })
 	}
 
 	return (
@@ -155,15 +83,7 @@ function SingleAlertContent({
 						if (newChecked) {
 							sendUpsert(min, value)
 						} else {
-							deleteAlerts({ name: alertKey, systems: getSystemIds() })
-							if (overwriteExisting) {
-								// Intentionally mutate props to keep parent's alert state in sync
-								// when bulk-copying alerts (overwriteExisting=true).
-								// removeAlertsByName returns a new Map, so other references are unaffected.
-								for (const [systemId, curAlerts] of Object.entries(initialAlertsState)) {
-									initialAlertsState[systemId] = removeAlertsByName(curAlerts, alertKey)
-								}
-							}
+							draft.onDelete(alertKey)
 						}
 					}}
 				/>

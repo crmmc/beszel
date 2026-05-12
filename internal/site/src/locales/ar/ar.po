@@ -46,10 +46,6 @@ msgstr "{count, plural, one {{countString} ساعة} other {{countString} ساع
 msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
 msgstr "{count, plural, one {{countString} دقيقة} few {{countString} دقائق} many {{countString} دقيقة} other {{countString} دقيقة}}"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "{skippedCount} system(s) already have this rule"
-msgstr ""
-
 #: src/components/routes/system/info-bar.tsx
 msgid "{threads, plural, one {# thread} other {# threads}}"
 msgstr "{threads, plural, one {# خيط} other {# خيط}}"
@@ -105,6 +101,7 @@ msgstr "إجراءات"
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/lib/alerts.ts
 msgid "Active"
 msgstr "نشط"
 
@@ -159,6 +156,10 @@ msgstr "بعد تعيين متغيرات البيئة، أعد تشغيل مرك
 msgid "Agent"
 msgstr "وكيل"
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Alert configuration saved"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/layout.tsx
@@ -186,6 +187,10 @@ msgstr "جميع الحاويات"
 #: src/components/systems-table/systems-table.tsx
 msgid "All Systems"
 msgstr "جميع الأنظمة"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Apply global changes to systems that already have matching alert rules."
+msgstr ""
 
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Are you sure you want to delete {name}?"
@@ -324,6 +329,7 @@ msgstr "يمكن البدء"
 msgid "Can stop"
 msgstr "يمكن الإيقاف"
 
+#: src/components/alerts/alert-button.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -627,6 +633,14 @@ msgstr "التفاصيل"
 msgid "Device"
 msgstr "الجهاز"
 
+#: src/components/alerts/alert-button.tsx
+msgid "Discard changes"
+msgstr ""
+
+#: src/components/alerts/alert-button.tsx
+msgid "Discard unsaved changes?"
+msgstr ""
+
 #. Context: Battery state
 #: src/lib/i18n.ts
 msgid "Discharging"
@@ -805,6 +819,10 @@ msgstr "خرج نشطًا"
 msgid "Expected {levelLabel}"
 msgstr "متوقع {levelLabel}"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Expected State"
+msgstr ""
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
 msgstr "ينتهي بعد ساعة واحدة أو عند إعادة تشغيل المحور."
@@ -852,9 +870,7 @@ msgstr "فشل في إرسال نبضة القلب"
 msgid "Failed to send test notification"
 msgstr "فشل في إرسال إشعار الاختبار"
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "فشل في تحديث التنبيه"
 
@@ -1202,6 +1218,10 @@ msgstr "لا توجد سمات S.M.A.R.T. متاحة لهذا الجهاز."
 msgid "No systems found."
 msgstr "لم يتم العثور على أنظمة."
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "No unsaved changes"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
@@ -1323,9 +1343,7 @@ msgstr "الاستمرارية"
 msgid "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
 msgstr "يرجى <0>تكوين خادم SMTP</0> لضمان تسليم التنبيهات."
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "يرجى التحقق من السجلات لمزيد من التفاصيل."
 
@@ -1488,6 +1506,10 @@ msgstr "حفظ {foo}"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "احفظ العنوان باستخدام مفتاح الإدخال أو الفاصلة. اتركه فارغًا لتعطيل إشعارات البريد الإشباكي."
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Save configuration"
+msgstr ""
+
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -1496,6 +1518,10 @@ msgstr "حفظ الإعدادات"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "محفوظ في قاعدة البيانات ولا ينتهي حتى تقوم بتعطيله."
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Saving..."
+msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Schedule"
@@ -1558,11 +1584,11 @@ msgid "Service Details"
 msgstr "تفاصيل الخدمة"
 
 #: src/lib/alerts.ts
-msgid "Service not active"
+msgid "Service State"
 msgstr ""
 
 #: src/lib/alerts.ts
-msgid "Service Status"
+msgid "Service state changed"
 msgstr ""
 
 #: src/components/routes/system.tsx
@@ -1596,6 +1622,10 @@ msgstr "تم حفظ الإعدادات"
 msgid "Sign in"
 msgstr "تسجيل الدخول"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
+msgstr ""
+
 #: src/components/command-palette.tsx
 msgid "SMTP settings"
 msgstr "إعدادات SMTP"
@@ -1611,7 +1641,6 @@ msgstr "وقت البدء"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1825,7 +1854,7 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "يتم التفعيل عندما يتجاوز متوسط التحميل لمدة 5 دقائق عتبة معينة"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a systemd service stops running"
+msgid "Triggers when a systemd service deviates from expected state"
 msgstr ""
 
 #: src/lib/alerts.ts
@@ -1921,6 +1950,10 @@ msgstr "غير معروفة"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "غير محدود"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Unsaved alert configuration changes"
+msgstr ""
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -2063,6 +2096,10 @@ msgstr "تكوين YAML"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "نعم"
+
+#: src/components/alerts/alert-button.tsx
+msgid "Your alert configuration changes have not been saved."
+msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

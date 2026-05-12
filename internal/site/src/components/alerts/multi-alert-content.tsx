@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro"
-import { Trans } from "@lingui/react/macro"
+import { Plural, Trans } from "@lingui/react/macro"
 import { PlusIcon } from "lucide-react"
 import { useEffect, useMemo, useState } from "react"
 import { Button } from "@/components/ui/button"
@@ -12,11 +12,11 @@ import type { AlertRecord } from "@/types"
 export default function MultiAlertContent({
 	alertKey,
 	data: alertData,
-	system,
 	alerts = [],
 	global = false,
 	overwriteExisting = false,
 	initialAlertsState = {},
+	draft,
 }: AlertContentProps & { alerts: AlertRecord[] }) {
 	const [localRules, setLocalRules] = useState<AlertRecord[]>(alerts)
 	const [adding, setAdding] = useState(false)
@@ -34,16 +34,7 @@ export default function MultiAlertContent({
 	// given target. Must not setState — it gets called from input change handlers
 	// and triggering a re-render mid-input causes thrash.
 	function getSystemIds(target = ""): string[] {
-		if (!global) return [system.id]
-		const allSystems = $systems.get()
-		const systemIds: string[] = []
-		for (const s of allSystems) {
-			const systemAlerts = initialAlertsState[s.id] ?? new Map()
-			if (overwriteExisting || !hasAlertByNameAndTarget(systemAlerts, alertKey, target)) {
-				systemIds.push(s.id)
-			}
-		}
-		return systemIds
+		return draft.getSystemIds(alertKey, target)
 	}
 
 	// Total skipped (system, target) pairs across all currently displayed rules
@@ -101,7 +92,14 @@ export default function MultiAlertContent({
 				</Button>
 				{skippedCount > 0 && (
 					<span className="text-xs text-muted-foreground">
-						<Trans>{skippedCount} system(s) already have this rule</Trans>
+						<Trans>
+							Skipped{" "}
+							<Plural
+								value={skippedCount}
+								one="# system that already has this rule"
+								other="# systems that already have this rule"
+							/>
+						</Trans>
 					</span>
 				)}
 			</div>
@@ -110,7 +108,7 @@ export default function MultiAlertContent({
 					{/* Column headers */}
 					<div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
 						<span className="flex-1 min-w-24">{alertData.targetLabel?.() ?? t`Target`}</span>
-						{alertData.levelOptions && <span className="w-[110px] text-center">{t`State`}</span>}
+						{alertData.levelOptions && <span className="w-[110px] text-center">{t`Expected State`}</span>}
 						{!alertData.singleDesc && !alertData.levelOptions && (
 							<span className="w-16 text-center">{t`Threshold`}</span>
 						)}
@@ -125,6 +123,7 @@ export default function MultiAlertContent({
 							alertData={alertData}
 							rule={rule}
 							getSystemIds={getSystemIds}
+							draft={draft}
 							onDelete={handleRuleDeleted}
 							onUpdate={handleRuleUpdated}
 						/>
@@ -135,6 +134,7 @@ export default function MultiAlertContent({
 							alertData={alertData}
 							rule={null}
 							getSystemIds={getSystemIds}
+							draft={draft}
 							onDelete={() => setAdding(false)}
 							onCreated={handleRuleCreated}
 						/>

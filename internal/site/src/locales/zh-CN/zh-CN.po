@@ -46,10 +46,6 @@ msgstr "{count, plural, one {{countString} 小时} other {{countString} 小时}}
 msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
 msgstr "{count, plural, one {{countString} 分钟} few {{countString} 分钟} many {{countString} 分钟} other {{countString} 分钟}}"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "{skippedCount} system(s) already have this rule"
-msgstr ""
-
 #: src/components/routes/system/info-bar.tsx
 msgid "{threads, plural, one {# thread} other {# threads}}"
 msgstr "{threads, plural, one {# 线程} other {# 线程}}"
@@ -105,6 +101,7 @@ msgstr "操作"
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/lib/alerts.ts
 msgid "Active"
 msgstr "活跃"
 
@@ -159,6 +156,10 @@ msgstr "设置环境变量后，重新启动您的 Beszel hub 以使更改生效
 msgid "Agent"
 msgstr "客户端"
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Alert configuration saved"
+msgstr "告警配置已保存"
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/layout.tsx
@@ -186,6 +187,10 @@ msgstr "所有容器"
 #: src/components/systems-table/systems-table.tsx
 msgid "All Systems"
 msgstr "所有客户端"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Apply global changes to systems that already have matching alert rules."
+msgstr "将全局更改应用到已有匹配告警规则的系统。"
 
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Are you sure you want to delete {name}?"
@@ -324,6 +329,7 @@ msgstr "可启动"
 msgid "Can stop"
 msgstr "可停止"
 
+#: src/components/alerts/alert-button.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -627,6 +633,14 @@ msgstr "详情"
 msgid "Device"
 msgstr "设备"
 
+#: src/components/alerts/alert-button.tsx
+msgid "Discard changes"
+msgstr "放弃更改"
+
+#: src/components/alerts/alert-button.tsx
+msgid "Discard unsaved changes?"
+msgstr "放弃未保存的更改？"
+
 #. Context: Battery state
 #: src/lib/i18n.ts
 msgid "Discharging"
@@ -805,6 +819,10 @@ msgstr "退出活动状态"
 msgid "Expected {levelLabel}"
 msgstr "状态：{levelLabel}"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Expected State"
+msgstr "期望状态"
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
 msgstr "一小时后或重新启动集线器时过期。"
@@ -852,9 +870,7 @@ msgstr "发送 heartbeat 失败"
 msgid "Failed to send test notification"
 msgstr "发送测试通知失败"
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "更新警报失败"
 
@@ -1202,6 +1218,10 @@ msgstr "此设备没有可用的 S.M.A.R.T. 属性。"
 msgid "No systems found."
 msgstr "未找到系统。"
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "No unsaved changes"
+msgstr "没有未保存的更改"
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
@@ -1323,9 +1343,7 @@ msgstr "持久性"
 msgid "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
 msgstr "请<0>配置 SMTP 服务器</0>以确保警报被传递。"
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "请检查日志以获取更多详细信息。"
 
@@ -1488,6 +1506,10 @@ msgstr "保存 {foo}"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "使用回车键或逗号保存地址。留空以禁用电子邮件通知。"
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Save configuration"
+msgstr "保存配置"
+
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -1496,6 +1518,10 @@ msgstr "保存设置"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "保存在数据库中，在您禁用之前不会过期。"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Saving..."
+msgstr "正在保存..."
 
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Schedule"
@@ -1558,12 +1584,12 @@ msgid "Service Details"
 msgstr "服务详情"
 
 #: src/lib/alerts.ts
-msgid "Service not active"
-msgstr "服务未运行"
+msgid "Service State"
+msgstr "服务状态"
 
 #: src/lib/alerts.ts
-msgid "Service Status"
-msgstr "服务状态"
+msgid "Service state changed"
+msgstr "服务状态变化"
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -1596,6 +1622,10 @@ msgstr "设置已保存"
 msgid "Sign in"
 msgstr "登录"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
+msgstr "已跳过 {skippedCount, plural, one {# 个已有此规则的系统} other {# 个已有此规则的系统}}"
+
 #: src/components/command-palette.tsx
 msgid "SMTP settings"
 msgstr "SMTP 设置"
@@ -1611,7 +1641,6 @@ msgstr "开始时间"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1825,8 +1854,8 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "当 5 分钟内的平均负载超过阈值时触发"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a systemd service stops running"
-msgstr "当 systemd 服务停止运行时触发"
+msgid "Triggers when a systemd service deviates from expected state"
+msgstr "当 systemd 服务偏离期望状态时触发"
 
 #: src/lib/alerts.ts
 msgid "Triggers when any sensor exceeds a threshold"
@@ -1921,6 +1950,10 @@ msgstr "未知"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "无限制"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Unsaved alert configuration changes"
+msgstr "告警配置有未保存的更改"
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -2063,6 +2096,10 @@ msgstr "YAML 配置"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "是"
+
+#: src/components/alerts/alert-button.tsx
+msgid "Your alert configuration changes have not been saved."
+msgstr "你的告警配置更改尚未保存。"
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

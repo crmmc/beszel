@@ -46,10 +46,6 @@ msgstr "{count, plural, one {{countString} heure} other {{countString} heures}}"
 msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
 msgstr "{count, plural, one {{countString} minute} other {{countString} minutes}}"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "{skippedCount} system(s) already have this rule"
-msgstr ""
-
 #: src/components/routes/system/info-bar.tsx
 msgid "{threads, plural, one {# thread} other {# threads}}"
 msgstr "{threads, plural, one {# fil} other {# fils}}"
@@ -105,6 +101,7 @@ msgstr ""
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/lib/alerts.ts
 msgid "Active"
 msgstr ""
 
@@ -159,6 +156,10 @@ msgstr "Après avoir défini les variables d'environnement, redémarrez votre hu
 msgid "Agent"
 msgstr ""
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Alert configuration saved"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/layout.tsx
@@ -186,6 +187,10 @@ msgstr "Tous les conteneurs"
 #: src/components/systems-table/systems-table.tsx
 msgid "All Systems"
 msgstr "Tous les systèmes"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Apply global changes to systems that already have matching alert rules."
+msgstr ""
 
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Are you sure you want to delete {name}?"
@@ -324,6 +329,7 @@ msgstr "Peut démarrer"
 msgid "Can stop"
 msgstr "Peut arrêter"
 
+#: src/components/alerts/alert-button.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -627,6 +633,14 @@ msgstr "Détail"
 msgid "Device"
 msgstr "Appareil"
 
+#: src/components/alerts/alert-button.tsx
+msgid "Discard changes"
+msgstr ""
+
+#: src/components/alerts/alert-button.tsx
+msgid "Discard unsaved changes?"
+msgstr ""
+
 #. Context: Battery state
 #: src/lib/i18n.ts
 msgid "Discharging"
@@ -805,6 +819,10 @@ msgstr "Sorti actif"
 msgid "Expected {levelLabel}"
 msgstr "Attendu {levelLabel}"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Expected State"
+msgstr ""
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
 msgstr "Expire après une heure ou au redémarrage du hub."
@@ -852,9 +870,7 @@ msgstr "Échec de l'envoi du battement de cœur (heartbeat)"
 msgid "Failed to send test notification"
 msgstr "Échec de l'envoi de la notification de test"
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "Échec de la mise à jour de l'alerte"
 
@@ -1202,6 +1218,10 @@ msgstr "Aucun attribut S.M.A.R.T. disponible pour cet appareil."
 msgid "No systems found."
 msgstr "Aucun système trouvé."
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "No unsaved changes"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
@@ -1323,9 +1343,7 @@ msgstr "Persistance"
 msgid "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
 msgstr "Veuillez <0>configurer un serveur SMTP</0> pour garantir la livraison des alertes."
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "Veuillez vérifier les journaux pour plus de détails."
 
@@ -1488,6 +1506,10 @@ msgstr "Enregistrer {foo}"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "Enregistrez l'adresse en utilisant la touche Entrée ou la virgule. Laissez vide pour désactiver les notifications par email."
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Save configuration"
+msgstr ""
+
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -1496,6 +1518,10 @@ msgstr "Enregistrer les paramètres"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "Enregistré dans la base de données et n'expire pas tant que vous ne le désactivez pas."
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Saving..."
+msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Schedule"
@@ -1558,11 +1584,11 @@ msgid "Service Details"
 msgstr "Détails du service"
 
 #: src/lib/alerts.ts
-msgid "Service not active"
+msgid "Service State"
 msgstr ""
 
 #: src/lib/alerts.ts
-msgid "Service Status"
+msgid "Service state changed"
 msgstr ""
 
 #: src/components/routes/system.tsx
@@ -1596,6 +1622,10 @@ msgstr "Paramètres enregistrés"
 msgid "Sign in"
 msgstr "Se connecter"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
+msgstr ""
+
 #: src/components/command-palette.tsx
 msgid "SMTP settings"
 msgstr "Paramètres SMTP"
@@ -1611,7 +1641,6 @@ msgstr "Heure de début"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1825,7 +1854,7 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "Se déclenche lorsque la charge moyenne sur 5 minutes dépasse un seuil"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a systemd service stops running"
+msgid "Triggers when a systemd service deviates from expected state"
 msgstr ""
 
 #: src/lib/alerts.ts
@@ -1921,6 +1950,10 @@ msgstr "Inconnue"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "Illimité"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Unsaved alert configuration changes"
+msgstr ""
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -2063,6 +2096,10 @@ msgstr "Configuration YAML"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "Oui"
+
+#: src/components/alerts/alert-button.tsx
+msgid "Your alert configuration changes have not been saved."
+msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

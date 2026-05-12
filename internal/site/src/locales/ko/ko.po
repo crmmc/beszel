@@ -46,10 +46,6 @@ msgstr "{count, plural, one {{countString} 시간} other {{countString} 시간}}
 msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
 msgstr "{count, plural, one {{countString} 분} few {{countString} 분} many {{countString} 분} other {{countString} 분}}"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "{skippedCount} system(s) already have this rule"
-msgstr ""
-
 #: src/components/routes/system/info-bar.tsx
 msgid "{threads, plural, one {# thread} other {# threads}}"
 msgstr "{threads, plural, one {# 스레드} other {# 스레드}}"
@@ -105,6 +101,7 @@ msgstr "작업"
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/lib/alerts.ts
 msgid "Active"
 msgstr "활성"
 
@@ -159,6 +156,10 @@ msgstr "환경 변수를 설정한 후, 변경 사항을 적용하려면 Beszel 
 msgid "Agent"
 msgstr "에이전트"
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Alert configuration saved"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/layout.tsx
@@ -186,6 +187,10 @@ msgstr "모든 컨테이너"
 #: src/components/systems-table/systems-table.tsx
 msgid "All Systems"
 msgstr "모든 시스템"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Apply global changes to systems that already have matching alert rules."
+msgstr ""
 
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Are you sure you want to delete {name}?"
@@ -324,6 +329,7 @@ msgstr "시작 가능"
 msgid "Can stop"
 msgstr "중지 가능"
 
+#: src/components/alerts/alert-button.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -627,6 +633,14 @@ msgstr "세부사항"
 msgid "Device"
 msgstr "장치"
 
+#: src/components/alerts/alert-button.tsx
+msgid "Discard changes"
+msgstr ""
+
+#: src/components/alerts/alert-button.tsx
+msgid "Discard unsaved changes?"
+msgstr ""
+
 #. Context: Battery state
 #: src/lib/i18n.ts
 msgid "Discharging"
@@ -805,6 +819,10 @@ msgstr "활성 종료됨"
 msgid "Expected {levelLabel}"
 msgstr "예상 상태: {levelLabel}"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Expected State"
+msgstr ""
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
 msgstr "한 시간 후 또는 허브 재시작 시 만료됩니다."
@@ -852,9 +870,7 @@ msgstr "하트비트 전송 실패"
 msgid "Failed to send test notification"
 msgstr "테스트 알림 전송 실패"
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Failed to update alert"
 msgstr "알림 수정 실패"
 
@@ -1202,6 +1218,10 @@ msgstr "이 장치에 사용할 수 있는 S.M.A.R.T. 속성이 없습니다."
 msgid "No systems found."
 msgstr "시스템을 찾을 수 없습니다."
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "No unsaved changes"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
@@ -1323,9 +1343,7 @@ msgstr "지속성"
 msgid "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
 msgstr "알림이 전달되도록 <0>SMTP 서버를 구성</0>하세요."
 
-#: src/components/alerts/alert-content.tsx
 #: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/multi-alert-rule.tsx
 msgid "Please check logs for more details."
 msgstr "자세한 내용은 로그를 확인하세요."
 
@@ -1488,6 +1506,10 @@ msgstr "{foo} 저장"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "Enter 키 또는 쉼표를 사용하여 주소를 저장하세요. 이메일 알림을 비활성화하려면 비워 두세요."
 
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Save configuration"
+msgstr ""
+
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -1496,6 +1518,10 @@ msgstr "설정 저장"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "데이터베이스에 저장되며 비활성화할 때까지 만료되지 않습니다."
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Saving..."
+msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Schedule"
@@ -1558,11 +1584,11 @@ msgid "Service Details"
 msgstr "서비스 세부 정보"
 
 #: src/lib/alerts.ts
-msgid "Service not active"
+msgid "Service State"
 msgstr ""
 
 #: src/lib/alerts.ts
-msgid "Service Status"
+msgid "Service state changed"
 msgstr ""
 
 #: src/components/routes/system.tsx
@@ -1596,6 +1622,10 @@ msgstr "설정이 저장되었습니다."
 msgid "Sign in"
 msgstr "로그인"
 
+#: src/components/alerts/multi-alert-content.tsx
+msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
+msgstr ""
+
 #: src/components/command-palette.tsx
 msgid "SMTP settings"
 msgstr "SMTP 설정"
@@ -1611,7 +1641,6 @@ msgstr "시작 시간"
 
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
@@ -1825,7 +1854,7 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "5분 부하 평균이 임계값을 초과하면 트리거됩니다."
 
 #: src/lib/alerts.ts
-msgid "Triggers when a systemd service stops running"
+msgid "Triggers when a systemd service deviates from expected state"
 msgstr ""
 
 #: src/lib/alerts.ts
@@ -1921,6 +1950,10 @@ msgstr "알 수 없음"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "무제한"
+
+#: src/components/alerts/alerts-sheet.tsx
+msgid "Unsaved alert configuration changes"
+msgstr ""
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -2063,6 +2096,10 @@ msgstr "YAML 구성"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "예"
+
+#: src/components/alerts/alert-button.tsx
+msgid "Your alert configuration changes have not been saved."
+msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

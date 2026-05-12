@@ -412,6 +412,12 @@ func isLowAlert(name string) bool {
 	return name == "Battery"
 }
 
+const (
+	serviceDeviationRecovered uint8 = 0
+	serviceDeviationMinor     uint8 = 1
+	serviceDeviationMajor     uint8 = 2
+)
+
 func (am *AlertManager) HandleServiceAlerts(systemRecord *core.Record, data *system.CombinedData) error {
 	if len(data.SystemdServices) == 0 {
 		return nil
@@ -437,68 +443,120 @@ func (am *AlertManager) HandleServiceAlerts(systemRecord *core.Record, data *sys
 			continue
 		}
 
-		severity := serviceSeverity(state)
-		configuredLevel := decodeServiceLevel(alertData.Value)
+		expectedState, err := expectedServiceState(alertData.Value)
+		if err != nil {
+			return err
+		}
+		deviation := serviceDeviation(state, expectedState)
 		triggered := alertData.Triggered
 
-		if severity >= configuredLevel && severity != triggered {
+		if deviation > serviceDeviationRecovered && deviation != triggered {
 			// Trigger or upgrade/downgrade alert
-			go am.sendServiceAlert(alertData, systemRecord, severity)
-		} else if severity < configuredLevel && triggered > 0 {
+			go am.sendServiceAlert(serviceAlertEvent{
+				alertData:     alertData,
+				systemRecord:  systemRecord,
+				level:         deviation,
+				state:         state,
+				expectedState: expectedState,
+			})
+		} else if deviation == serviceDeviationRecovered && triggered > 0 {
 			// Recovery
-			go am.sendServiceAlert(alertData, systemRecord, 0)
+			go am.sendServiceAlert(serviceAlertEvent{
+				alertData:     alertData,
+				systemRecord:  systemRecord,
+				level:         serviceDeviationRecovered,
+				state:         state,
+				expectedState: expectedState,
+			})
 		}
 	}
 	return nil
 }
 
-// serviceSeverity returns the severity level of a systemd service state.
-// 0 = active/transitional, 1 = inactive, 2 = failed
-func serviceSeverity(state systemd.ServiceState) uint8 {
+type serviceAlertEvent struct {
+	alertData     CachedAlertData
+	systemRecord  *core.Record
+	level         uint8
+	state         systemd.ServiceState
+	expectedState systemd.ServiceState
+}
+
+func expectedServiceState(value float64) (systemd.ServiceState, error) {
+	state := systemd.ServiceState(uint8(value))
 	switch state {
-	case systemd.StatusFailed:
-		return 2
-	case systemd.StatusInactive:
-		return 1
+	case systemd.StatusActive, systemd.StatusInactive, systemd.StatusFailed:
+		return state, nil
 	default:
-		return 0 // active, activating, deactivating, reloading
+		return systemd.StatusActive, fmt.Errorf("invalid ServiceStatus alert value: %.0f", value)
 	}
 }
 
-// decodeServiceLevel returns the configured trigger level from alert value.
-// value=0 or 1: trigger on inactive (level 1, also triggers on failed)
-// value=2: trigger on failed only (level 2)
-func decodeServiceLevel(value float64) uint8 {
-	if uint8(value) == 2 {
-		return 2
+func serviceDeviation(state, expectedState systemd.ServiceState) uint8 {
+	if state == expectedState {
+		return serviceDeviationRecovered
 	}
-	return 1
+	if isServiceTransition(state) {
+		return serviceDeviationMinor
+	}
+	switch state {
+	case systemd.StatusFailed, systemd.StatusActive:
+		return serviceDeviationMajor
+	default:
+		return serviceDeviationMinor
+	}
 }
 
-func (am *AlertManager) sendServiceAlert(alertData CachedAlertData, systemRecord *core.Record, level uint8) {
-	systemName := systemRecord.GetString("name")
-	target := alertData.Target
+func isServiceTransition(state systemd.ServiceState) bool {
+	switch state {
+	case systemd.StatusActivating, systemd.StatusDeactivating, systemd.StatusReloading:
+		return true
+	default:
+		return false
+	}
+}
+
+func (am *AlertManager) sendServiceAlert(event serviceAlertEvent) {
+	systemName := event.systemRecord.GetString("name")
+	target := event.alertData.Target
 
 	var subject string
-	if level == 0 {
+	if event.level == serviceDeviationRecovered {
 		subject = fmt.Sprintf("%s: service %s recovered", systemName, target)
-	} else if level == 1 {
-		subject = fmt.Sprintf("%s: service %s not active", systemName, target)
 	} else {
-		subject = fmt.Sprintf("%s: service %s failed", systemName, target)
+		subject = fmt.Sprintf("%s: service %s %s (expected %s)",
+			systemName, target, serviceStateLabel(event.state), serviceStateLabel(event.expectedState))
 	}
 
-	if err := am.setAlertTriggered(alertData, level); err != nil {
+	if err := am.setAlertTriggered(event.alertData, event.level); err != nil {
 		am.hub.Logger().Error("Failed to update service alert triggered state",
-			"alert", alertData.Id, "target", target, "level", level, "err", err)
+			"alert", event.alertData.Id, "target", target, "level", event.level, "err", err)
 		return
 	}
 	am.SendAlert(AlertMessageData{
-		UserID:   alertData.UserID,
-		SystemID: systemRecord.Id,
+		UserID:   event.alertData.UserID,
+		SystemID: event.systemRecord.Id,
 		Title:    subject,
 		Message:  subject,
-		Link:     am.hub.MakeLink("system", systemRecord.Id),
+		Link:     am.hub.MakeLink("system", event.systemRecord.Id),
 		LinkText: "View " + systemName,
 	})
+}
+
+func serviceStateLabel(state systemd.ServiceState) string {
+	switch state {
+	case systemd.StatusActive:
+		return "active"
+	case systemd.StatusInactive:
+		return "inactive"
+	case systemd.StatusFailed:
+		return "failed"
+	case systemd.StatusActivating:
+		return "activating"
+	case systemd.StatusDeactivating:
+		return "deactivating"
+	case systemd.StatusReloading:
+		return "reloading"
+	default:
+		return "unknown"
+	}
 }

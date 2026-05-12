@@ -260,6 +260,69 @@ func TestUserAlertsApi(t *testing.T) {
 			},
 		},
 		{
+			Name:   "POST batch applies deletes and upserts",
+			Method: http.MethodPost,
+			URL:    "/api/beszel/user-alerts/batch",
+			Headers: map[string]string{
+				"Authorization": user1Token,
+			},
+			ExpectedStatus:  200,
+			ExpectedContent: []string{"\"deleted\":1", "\"success\":true", "\"upserts\":2"},
+			TestAppFactory:  testAppFactory,
+			Body: jsonReader(map[string]any{
+				"upserts": []map[string]any{
+					{
+						"name":      "CPU",
+						"value":     55,
+						"min":       6,
+						"systems":   []string{system1.Id},
+						"overwrite": true,
+					},
+					{
+						"name":      "DockerState",
+						"target":    "nginx",
+						"value":     1,
+						"min":       10,
+						"systems":   []string{system1.Id, system2.Id},
+						"overwrite": true,
+					},
+				},
+				"deletes": []map[string]any{
+					{
+						"name":    "Memory",
+						"systems": []string{system2.Id},
+					},
+				},
+			}),
+			BeforeTestFunc: func(t testing.TB, app *pbTests.TestApp, e *core.ServeEvent) {
+				beszelTests.ClearCollection(t, app, "alerts")
+				beszelTests.CreateRecord(app, "alerts", map[string]any{
+					"name":   "CPU",
+					"system": system1.Id,
+					"user":   user1.Id,
+					"value":  80,
+					"min":    10,
+				})
+				beszelTests.CreateRecord(app, "alerts", map[string]any{
+					"name":   "Memory",
+					"system": system2.Id,
+					"user":   user1.Id,
+					"value":  90,
+					"min":    10,
+				})
+			},
+			AfterTestFunc: func(t testing.TB, app *pbTests.TestApp, res *http.Response) {
+				alerts, _ := app.CountRecords("alerts", dbx.HashExp{"user": user1.Id})
+				assert.EqualValues(t, 3, alerts, "should have 3 alerts after batch save")
+				cpuAlert, _ := app.FindFirstRecordByFilter("alerts", "name = 'CPU' && user = {:user}", dbx.Params{"user": user1.Id})
+				assert.EqualValues(t, 55, cpuAlert.Get("value"), "should update CPU alert")
+				memoryAlerts, _ := app.CountRecords("alerts", dbx.HashExp{"name": "Memory", "user": user1.Id})
+				assert.Zero(t, memoryAlerts, "should delete Memory alert")
+				targetAlerts, _ := app.CountRecords("alerts", dbx.HashExp{"name": "DockerState", "target": "nginx", "user": user1.Id})
+				assert.EqualValues(t, 2, targetAlerts, "should create targeted alerts")
+			},
+		},
+		{
 			Name:            "DELETE no auth",
 			Method:          http.MethodDelete,
 			URL:             "/api/beszel/user-alerts",

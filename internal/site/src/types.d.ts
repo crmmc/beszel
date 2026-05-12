@@ -339,7 +339,7 @@ export interface AlertInfo {
 	targetPlaceholder?: string
 	fixedMin?: number
 	targetLabel?: () => string
-	/** Level options for severity selection */
+	/** Expected state options for state-based alerts */
 	levelOptions?: { value: number; label: () => string }[]
 }
 

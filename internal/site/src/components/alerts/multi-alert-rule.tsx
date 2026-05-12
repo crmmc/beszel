@@ -4,81 +4,8 @@ import { Suspense, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { pb } from "@/lib/api"
-import { debounce } from "@/lib/utils"
 import type { AlertInfo, AlertRecord } from "@/types"
-
-const endpoint = "/api/beszel/user-alerts"
-const alertDebounce = 400
-
-const failedUpdateToast = async (error: unknown) => {
-	console.error(error)
-	const { toast } = await import("@/components/ui/use-toast")
-	toast({
-		title: t`Failed to update alert`,
-		description: t`Please check logs for more details.`,
-		variant: "destructive",
-	})
-}
-
-async function upsertAlertNow(params: { name: string; value: number; min: number; systems: string[]; target: string }) {
-	try {
-		await pb.send(endpoint, { method: "POST", body: { ...params, overwrite: true } })
-	} catch (error) {
-		await failedUpdateToast(error)
-		throw error
-	}
-}
-
-async function deleteAlertNow(params: { name: string; systems: string[]; target: string }) {
-	try {
-		await pb.send(endpoint, { method: "DELETE", body: params })
-	} catch (error) {
-		await failedUpdateToast(error)
-		throw error
-	}
-}
-
-const upsertAlert = debounce(
-	async (params: { name: string; value: number; min: number; systems: string[]; target: string }) => {
-		try {
-			await upsertAlertNow(params)
-		} catch {
-			// failedUpdateToast already surfaced the error.
-		}
-	},
-	alertDebounce
-)
-
-const deleteAlert = debounce(async (params: { name: string; systems: string[]; target: string }) => {
-	try {
-		await deleteAlertNow(params)
-	} catch {
-		// failedUpdateToast already surfaced the error.
-	}
-}, alertDebounce)
-
-async function renameAlertTarget(params: {
-	name: string
-	value: number
-	min: number
-	systems: string[]
-	oldTarget: string
-	newTarget: string
-}) {
-	// POST first (with overwrite) so the new-target rule exists before we drop
-	// the old one. If POST throws, the old rule is still intact and the user
-	// can retry; this avoids losing the alert configuration on transient errors.
-	await upsertAlertNow({
-		name: params.name,
-		value: params.value,
-		min: params.min,
-		systems: params.systems,
-		target: params.newTarget,
-	})
-	// Only delete the old target after the new one was safely created.
-	await deleteAlertNow({ name: params.name, systems: params.systems, target: params.oldTarget })
-}
+import type { AlertDraftHandlers } from "./alert-content"
 
 export type RuleUpdate = Pick<AlertRecord, "target" | "value" | "min">
 
@@ -87,6 +14,7 @@ export function MultiAlertRule({
 	alertData,
 	rule,
 	getSystemIds,
+	draft,
 	onDelete,
 	onCreated,
 	onUpdate,
@@ -95,6 +23,7 @@ export function MultiAlertRule({
 	alertData: AlertInfo
 	rule: AlertRecord | null
 	getSystemIds: (target?: string) => string[]
+	draft: AlertDraftHandlers
 	onDelete: (id?: string) => void
 	onCreated?: (rule: AlertRecord) => void
 	onUpdate?: (id: string, update: RuleUpdate) => void
@@ -111,9 +40,8 @@ export function MultiAlertRule({
 	function sendUpsert(newTarget: string, newValue: number, newMin: number) {
 		const trimmedTarget = newTarget.trim()
 		if (alertData.targetRequired && !trimmedTarget) return
-		const systems = getSystemIds(trimmedTarget)
-		if (!systems.length) return
-		upsertAlert({ name: alertKey, value: newValue, min: newMin, systems, target: trimmedTarget })
+		if (!getSystemIds(trimmedTarget).length) return
+		draft.onUpsert({ name: alertKey, value: newValue, min: newMin, target: trimmedTarget })
 	}
 
 	function syncRule(newTarget: string, newValue: number, newMin: number) {
@@ -128,24 +56,20 @@ export function MultiAlertRule({
 
 	function handleDelete() {
 		if (rule) {
-			const systems = getSystemIds(rule.target || "")
-			if (systems.length) {
-				deleteAlert({ name: alertKey, systems, target: rule.target || "" })
-			}
+			draft.onDelete(alertKey, rule.target || "")
 			onDelete(rule.id)
 		} else {
 			onDelete()
 		}
 	}
 
-	async function handleTargetBlur() {
+	function handleTargetBlur() {
 		const oldTarget = rule?.target || ""
 		const trimmed = target.trim()
 		if (alertData.targetRequired && !trimmed) return
 		if (!rule && onCreated) {
-			const systems = getSystemIds(trimmed)
-			if (!systems.length) return
-			await upsertAlertNow({ name: alertKey, value, min, systems, target: trimmed })
+			if (!getSystemIds(trimmed).length) return
+			draft.onUpsert({ name: alertKey, value, min, target: trimmed })
 			onCreated({
 				id: `temp-${Date.now()}`,
 				name: alertKey,
@@ -160,9 +84,8 @@ export function MultiAlertRule({
 		if (oldTarget === trimmed) {
 			sendUpsert(trimmed, value, min)
 		} else {
-			const systems = getSystemIds(trimmed)
-			if (!systems.length) return
-			await renameAlertTarget({ name: alertKey, value, min, systems, oldTarget, newTarget: trimmed })
+			if (!getSystemIds(trimmed).length) return
+			draft.onRenameTarget({ name: alertKey, value, min, oldTarget, newTarget: trimmed })
 		}
 		syncRule(trimmed, value, min)
 	}

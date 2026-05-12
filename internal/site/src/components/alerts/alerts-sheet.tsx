@@ -2,9 +2,9 @@ import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { getPagePath } from "@nanostores/router"
-import { ChevronDownIcon, GlobeIcon, ServerIcon } from "lucide-react"
+import { ChevronDownIcon, GlobeIcon, SaveIcon, ServerIcon } from "lucide-react"
 import { DockerIcon } from "@/components/ui/icons"
-import { memo, useMemo, useState } from "react"
+import { memo, useCallback, useEffect, useMemo, useState } from "react"
 import { $router, Link } from "@/components/router"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -12,15 +12,15 @@ import { DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/di
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/use-toast"
+import { buildAlertBatch, cloneAlertMap, hasAlertBatchChanges, replaceSystemDraftAlerts } from "@/lib/alert-drafts"
+import { hasAlertByNameAndTarget } from "@/lib/alert-map"
 import { alertInfo, alertManager, getAlertsByName, getFirstAlert } from "@/lib/alerts"
-import { pb } from "@/lib/api"
 import { $alerts, $systems } from "@/lib/stores"
-import type { SystemRecord } from "@/types"
-import { AlertContent } from "./alert-content"
+import type { AlertMap, SystemRecord } from "@/types"
+import { deleteDraftTarget, renameDraftTarget, saveAlertBatch, updateDraftAlert } from "./alert-draft-actions"
+import { AlertContent, type AlertDraftHandlers } from "./alert-content"
 export { AlertContent }
 export type { AlertContentProps } from "./alert-content"
-
-const endpoint = "/api/beszel/user-alerts"
 
 const alertKeys = Object.keys(alertInfo) as (keyof typeof alertInfo)[]
 const systemAlertKeys = alertKeys.filter((k) => !k.startsWith("Docker"))
@@ -35,63 +35,102 @@ const failedUpdateToast = (error: unknown) => {
 	})
 }
 
-export const AlertDialogContent = memo(function AlertDialogContent({ system }: { system: SystemRecord }) {
+export const AlertDialogContent = memo(function AlertDialogContent({
+	system,
+	onDirtyChange,
+}: {
+	system: SystemRecord
+	onDirtyChange: (dirty: boolean) => void
+}) {
 	const alerts = useStore($alerts)
 	const systems = useStore($systems)
-	const [overwriteExisting, setOverwriteExisting] = useState<boolean | "indeterminate">(false)
+	const [baseAlerts, setBaseAlerts] = useState<AlertMap>(() => cloneAlertMap(alerts))
+	const [draftAlerts, setDraftAlerts] = useState<AlertMap>(() => cloneAlertMap(alerts))
+	const [globalBaseline, setGlobalBaseline] = useState<AlertMap>(() => cloneAlertMap(alerts))
+	const [overwriteExisting, setOverwriteExisting] = useState(false)
 	const [currentTab, setCurrentTab] = useState("system")
+	const [saving, setSaving] = useState(false)
 	// copyKey is used to force remount AlertContent components with
 	// new alert data after copying alerts from another system
 	const [copyKey, setCopyKey] = useState(0)
 
-	const systemAlerts = alerts[system.id] ?? new Map()
+	const systemAlerts = draftAlerts[system.id] ?? new Map()
+	const changes = useMemo(() => buildAlertBatch(baseAlerts, draftAlerts), [baseAlerts, draftAlerts])
+	const hasChanges = hasAlertBatchChanges(changes)
 
 	// Systems that have at least one alert configured (excluding the current system)
 	const systemsWithAlerts = useMemo(
-		() => systems.filter((s) => s.id !== system.id && alerts[s.id]?.size),
-		[systems, alerts, system.id]
+		() => systems.filter((s) => s.id !== system.id && draftAlerts[s.id]?.size),
+		[systems, draftAlerts, system.id]
 	)
 
-	async function copyAlertsFromSystem(sourceSystemId: string) {
-		const sourceAlerts = $alerts.get()[sourceSystemId]
-		if (!sourceAlerts?.size) return
-		try {
-			const currentTargetAlerts = $alerts.get()[system.id] ?? new Map()
-			// Collect source alert name+target combos
-			const sourceKeys = new Set(Array.from(sourceAlerts.values()).map((a) => `${a.name}|${a.target || ""}`))
-			// Delete alerts present on target but absent from source
-			const alertsToDelete = Array.from(currentTargetAlerts.values()).filter(
-				(a) => !sourceKeys.has(`${a.name}|${a.target || ""}`)
-			)
-			await Promise.all([
-				...Array.from(sourceAlerts.values()).map(({ name, value, min, target }) =>
-					pb.send<{ success: boolean }>(endpoint, {
-						method: "POST",
-						body: { name, value, min, systems: [system.id], overwrite: true, target: target || "" },
-						requestKey: `${name}|${target || ""}`,
-					})
-				),
-				...alertsToDelete.map(({ name, target }) =>
-					pb.send<{ success: boolean }>(endpoint, {
-						method: "DELETE",
-						body: { name, systems: [system.id], target: target || "" },
-						requestKey: `${name}|${target || ""}`,
-					})
-				),
-			])
-			await alertManager.refresh()
-			setCopyKey((k) => k + 1)
-		} catch (error) {
-			failedUpdateToast(error)
+	useEffect(() => {
+		onDirtyChange(hasChanges)
+	}, [hasChanges, onDirtyChange])
+
+	useEffect(() => {
+		if (hasChanges) return
+		const latestAlerts = cloneAlertMap(alerts)
+		setBaseAlerts(latestAlerts)
+		setDraftAlerts(latestAlerts)
+		if (currentTab === "global") {
+			setGlobalBaseline(latestAlerts)
+		}
+	}, [alerts, currentTab, hasChanges])
+
+	const getTargetSystemIds = useCallback(
+		(name: string, target = "") => {
+			if (currentTab !== "global") return [system.id]
+			return systems
+				.filter((s) => overwriteExisting || !hasAlertByNameAndTarget(globalBaseline[s.id] ?? new Map(), name, target))
+				.map((s) => s.id)
+		},
+		[currentTab, globalBaseline, overwriteExisting, system.id, systems]
+	)
+
+	const draft = useMemo<AlertDraftHandlers>(
+		() => ({
+			getSystemIds: getTargetSystemIds,
+			onUpsert: (alert) => updateDraftAlert(getTargetSystemIds, setDraftAlerts, alert),
+			onDelete: (name, target) => deleteDraftTarget(getTargetSystemIds, setDraftAlerts, name, target),
+			onRenameTarget: (alert) => renameDraftTarget(getTargetSystemIds, setDraftAlerts, alert),
+		}),
+		[getTargetSystemIds]
+	)
+
+	function copyAlertsFromSystem(sourceSystemId: string) {
+		const sourceAlerts = Array.from(draftAlerts[sourceSystemId]?.values() ?? [])
+		if (!sourceAlerts.length) return
+		setDraftAlerts((currentAlerts) => replaceSystemDraftAlerts(currentAlerts, system.id, sourceAlerts))
+		setCopyKey((k) => k + 1)
+	}
+
+	function handleTabChange(tab: string) {
+		setCurrentTab(tab)
+		if (tab === "global") {
+			setGlobalBaseline(cloneAlertMap(draftAlerts))
 		}
 	}
 
-	// We need to keep a copy of alerts when we switch to global tab. If we always compare to
-	// current alerts, it will only be updated when first checked, then won't be updated because
-	// after that it exists.
-	const alertsWhenGlobalSelected = useMemo(() => {
-		return currentTab === "global" ? structuredClone(alerts) : alerts
-	}, [currentTab])
+	async function saveConfig() {
+		if (!hasChanges || saving) return
+		setSaving(true)
+		try {
+			await saveAlertBatch(changes)
+			await alertManager.refresh()
+			const latestAlerts = cloneAlertMap($alerts.get())
+			setBaseAlerts(latestAlerts)
+			setDraftAlerts(latestAlerts)
+			if (currentTab === "global") {
+				setGlobalBaseline(latestAlerts)
+			}
+			toast({ title: t`Alert configuration saved` })
+		} catch (error) {
+			failedUpdateToast(error)
+		} finally {
+			setSaving(false)
+		}
+	}
 
 	return (
 		<>
@@ -109,7 +148,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 					</Trans>
 				</DialogDescription>
 			</DialogHeader>
-			<Tabs defaultValue="system" onValueChange={setCurrentTab}>
+			<Tabs defaultValue="system" onValueChange={handleTabChange}>
 				<div className="flex items-center justify-between mb-1 -mt-0.5">
 					<TabsList>
 						<TabsTrigger value="system">
@@ -149,6 +188,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 								alert={getFirstAlert(systemAlerts, name)}
 								alerts={getAlertsByName(systemAlerts, name)}
 								system={system}
+								draft={draft}
 							/>
 						))}
 						<div className="flex items-center gap-2 mt-2 mb--1 text-sm font-semibold text-muted-foreground">
@@ -163,6 +203,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 								alert={getFirstAlert(systemAlerts, name)}
 								alerts={getAlertsByName(systemAlerts, name)}
 								system={system}
+								draft={draft}
 							/>
 						))}
 					</div>
@@ -170,15 +211,21 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 				<TabsContent value="global">
 					<label
 						htmlFor="ovw"
-						className="mb-3 flex gap-2 items-center justify-center cursor-pointer border rounded-sm py-3 px-4 border-destructive text-destructive font-semibold text-sm"
+						className="mb-3 flex cursor-pointer items-start gap-3 rounded-md border border-muted-foreground/15 bg-muted/25 px-3 py-2.5 text-sm transition-colors hover:bg-muted/35"
 					>
 						<Checkbox
 							id="ovw"
-							className="text-destructive border-destructive data-[state=checked]:bg-destructive"
 							checked={overwriteExisting}
-							onCheckedChange={setOverwriteExisting}
+							onCheckedChange={(checked) => setOverwriteExisting(checked === true)}
 						/>
-						<Trans>Overwrite existing alerts</Trans>
+						<span className="grid gap-0.5">
+							<span className="font-medium text-foreground">
+								<Trans>Overwrite existing alerts</Trans>
+							</span>
+							<span className="text-xs leading-5 text-muted-foreground">
+								<Trans>Apply global changes to systems that already have matching alert rules.</Trans>
+							</span>
+						</span>
 					</label>
 					<div className="grid gap-3">
 						{systemAlertKeys.map((name) => (
@@ -191,7 +238,8 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 								data={alertInfo[name as keyof typeof alertInfo]}
 								global={true}
 								overwriteExisting={!!overwriteExisting}
-								initialAlertsState={alertsWhenGlobalSelected}
+								initialAlertsState={globalBaseline}
+								draft={draft}
 							/>
 						))}
 						<div className="flex items-center gap-2 mt-2 mb--1 text-sm font-semibold text-muted-foreground">
@@ -208,12 +256,24 @@ export const AlertDialogContent = memo(function AlertDialogContent({ system }: {
 								data={alertInfo[name as keyof typeof alertInfo]}
 								global={true}
 								overwriteExisting={!!overwriteExisting}
-								initialAlertsState={alertsWhenGlobalSelected}
+								initialAlertsState={globalBaseline}
+								draft={draft}
 							/>
 						))}
 					</div>
 				</TabsContent>
 			</Tabs>
+			<div className="sticky bottom-[-1rem] -mx-4 mt-2 border-t bg-background/95 px-4 py-3 backdrop-blur sm:bottom-[-1.5rem] sm:-mx-6 sm:px-6">
+				<div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+					<p className="text-xs text-muted-foreground">
+						{hasChanges ? <Trans>Unsaved alert configuration changes</Trans> : <Trans>No unsaved changes</Trans>}
+					</p>
+					<Button onClick={saveConfig} disabled={!hasChanges || saving} className="gap-2">
+						<SaveIcon className="h-4 w-4" />
+						{saving ? <Trans>Saving...</Trans> : <Trans>Save configuration</Trans>}
+					</Button>
+				</div>
+			</div>
 		</>
 	)
 })

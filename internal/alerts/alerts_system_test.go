@@ -218,7 +218,7 @@ func TestSystemAlertsTwoMin(t *testing.T) {
 	testMultiMinuteSystemAlert(t, "Battery", 20, 2, setBatteryAlertValue, [2]uint8{21, 0}, [2]uint8{19, 0}, [2]uint8{25, 1})
 }
 
-func TestServiceStatusSeverityDowngradeAndUpgrade(t *testing.T) {
+func TestServiceStatusExpectedActive(t *testing.T) {
 	hub, user := beszelTests.GetHubWithUser(t)
 	defer hub.Cleanup()
 
@@ -239,12 +239,50 @@ func TestServiceStatusSeverityDowngradeAndUpgrade(t *testing.T) {
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
-	assert.Equal(t, 1, alert.GetInt("triggered"), "inactive should downgrade a failed service alert")
+	assert.Equal(t, 1, alert.GetInt("triggered"), "inactive should be a minor deviation from expected active")
 
 	data.SystemdServices[0].State = systemd.StatusFailed
 	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
-	assert.Equal(t, 2, alert.GetInt("triggered"), "failed should upgrade an inactive service alert")
+	assert.Equal(t, 2, alert.GetInt("triggered"), "failed should be a major deviation from expected active")
+
+	data.SystemdServices[0].State = systemd.StatusActive
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "active should recover expected active service alert")
+}
+
+func TestServiceStatusExpectedInactive(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 1, "min": 1, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	data := &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "inactive should match expected inactive")
+
+	data.SystemdServices[0].State = systemd.StatusActive
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 2, alert.GetInt("triggered"), "active should be a major deviation from expected inactive")
 }
