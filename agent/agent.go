@@ -48,6 +48,7 @@ type Agent struct {
 	keys                      []gossh.PublicKey                                     // SSH public keys
 	smartManager              *SmartManager                                         // Manages SMART data
 	systemdManager            *systemdManager                                       // Manages systemd services
+	collectorPolicy           *collectorPolicyState                                 // Hub-managed collector policy and effective status
 }
 
 // NewAgent creates a new agent with the given data directory for persisting data.
@@ -73,6 +74,7 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 
 	agent.memCalc, _ = utils.GetEnv("MEM_CALC")
 	agent.sensorConfig = agent.newSensorConfig()
+	agent.collectorPolicy = newCollectorPolicyState(agent.dataDir)
 
 	// Parse disk usage cache duration (e.g., "15m", "1h") to avoid waking sleeping disks
 	if diskUsageCache, exists := utils.GetEnv("DISK_USAGE_CACHE"); exists {
@@ -170,7 +172,8 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 	// slog.Info("System data", "data", data, "cacheTimeMs", cacheTimeMs)
 
 	if a.dockerManager != nil {
-		if containerStats, err := a.dockerManager.getDockerStats(cacheTimeMs); err == nil {
+		policy := a.currentCollectorPolicy().DockerPolicy()
+		if containerStats, err := a.dockerManager.getCachedDockerStats(policy); err == nil {
 			data.Containers = containerStats
 			slog.Debug("Containers", "data", data.Containers)
 		} else {
@@ -180,13 +183,17 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 
 	// skip updating systemd services if cache time is not the default 60sec interval
 	if a.systemdManager != nil && cacheTimeMs == defaultDataCacheTimeMs {
-		totalCount := uint16(a.systemdManager.getServiceStatsCount())
-		if totalCount > 0 {
-			numFailed := a.systemdManager.getFailedServiceCount()
-			data.Info.Services = []uint16{totalCount, numFailed}
-		}
-		if a.systemdManager.hasFreshStats {
-			data.SystemdServices = a.systemdManager.getServiceStats(nil, false)
+		policy := a.currentCollectorPolicy().SystemdPolicy()
+		a.systemdManager.ApplyPolicy(policy)
+		if policy.Enabled {
+			totalCount := uint16(a.systemdManager.getServiceStatsCount())
+			if totalCount > 0 {
+				numFailed := a.systemdManager.getFailedServiceCount()
+				data.Info.Services = []uint16{totalCount, numFailed}
+			}
+			if a.systemdManager.hasFreshStats {
+				data.SystemdServices = a.systemdManager.getServiceStats(nil, false)
+			}
 		}
 	}
 
@@ -212,6 +219,13 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 	a.cache.Set(data, cacheTimeMs)
 
 	return a.attachSystemDetails(data, cacheTimeMs, options.IncludeDetails)
+}
+
+func (a *Agent) currentCollectorPolicy() *collectorPolicyState {
+	if a.collectorPolicy == nil {
+		a.collectorPolicy = newCollectorPolicyState(a.dataDir)
+	}
+	return a.collectorPolicy
 }
 
 // Start initializes and starts the agent with optional WebSocket connection

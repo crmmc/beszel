@@ -32,6 +32,9 @@ export interface SystemRecord extends RecordModel {
 	info: SystemInfo
 	v: string
 	updated: string
+	agent_config_override?: AgentPolicy | null
+	agent_config_status?: AgentConfigStatus | null
+	agent_config_version?: number
 }
 
 export interface SystemInfo {
@@ -298,6 +301,53 @@ export interface UserSettings {
 	colorCrit?: number
 	hourFormat?: HourFormat
 	layoutWidth?: number
+}
+
+export type AgentCollectorName = "docker" | "systemd"
+export type AgentCollectorState = "applied" | "overridden_by_env" | "unsupported" | "invalid"
+
+export interface AgentCollectorPolicy {
+	name: AgentCollectorName
+	enabled: boolean
+	intervalSeconds: number
+}
+
+export interface AgentPolicy {
+	version: number
+	collectors: AgentCollectorPolicy[]
+}
+
+export interface AgentCollectorStatus {
+	name: AgentCollectorName
+	state: AgentCollectorState
+	desired: AgentCollectorPolicy
+	effective: AgentCollectorPolicy
+	reason?: string
+}
+
+export interface AgentConfigStatus {
+	appliedVersion: number
+	collectors: AgentCollectorStatus[]
+	errors?: { collector?: string; message: string }[]
+}
+
+export interface AgentConfigCounts {
+	inherited: number
+	overridden: number
+	envOverridden: number
+	unsupported: number
+}
+
+export interface AgentConfigResponse {
+	policy: AgentPolicy
+	counts: AgentConfigCounts
+}
+
+export interface SystemAgentConfigResponse {
+	inherit: boolean
+	resolved: AgentPolicy
+	override?: AgentPolicy
+	status: AgentConfigStatus
 }
 
 type ChartDataContainer = {

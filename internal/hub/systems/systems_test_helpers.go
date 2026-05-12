@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/henrygd/beszel/internal/common"
 	entities "github.com/henrygd/beszel/internal/entities/system"
 	"github.com/pocketbase/pocketbase/core"
 )
@@ -112,14 +113,22 @@ func (sm *SystemManager) SetSystemStatusInDB(systemID string, status string) boo
 // TESTING ONLY: RemoveAllSystems removes all systems from the store
 func (sm *SystemManager) RemoveAllSystems() {
 	sm.stopping.Store(true)
+	sm.configSyncMu.Lock()
+	sm.configSyncMu.Unlock()
 	for _, system := range sm.systems.GetAll() {
 		sm.RemoveSystem(system.Id)
 	}
+	sm.configSyncWG.Wait()
 	sm.smartFetchMap.StopCleaner()
 }
 
 func (s *System) StopUpdater() {
 	s.cancel()
+}
+
+// TESTING ONLY: SetRequestFuncForTest overrides agent requests.
+func (s *System) SetRequestFuncForTest(fn func(context.Context, common.WebSocketAction, any, any) error) {
+	s.requestFunc = fn
 }
 
 func (s *System) CreateRecords(data *entities.CombinedData) (*core.Record, error) {

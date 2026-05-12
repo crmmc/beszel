@@ -160,7 +160,6 @@ export const alertInfo: Record<string, AlertInfo> = {
 		supportsTarget: true,
 		targetRequired: true,
 		targetPlaceholder: "e.g. nginx",
-		fixedMin: 1,
 		targetLabel: () => t`Service`,
 		levelOptions: [
 			{ value: 0, label: () => t`Active` },

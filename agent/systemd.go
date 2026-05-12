@@ -16,10 +16,13 @@ import (
 
 	"github.com/coreos/go-systemd/v22/dbus"
 	"github.com/henrygd/beszel/agent/utils"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/systemd"
 )
 
 var errNoActiveTime = errors.New("no active time")
+
+const defaultSystemdRefreshInterval = 10 * time.Minute
 
 // systemdManager manages the collection of systemd service statistics.
 type systemdManager struct {
@@ -28,6 +31,10 @@ type systemdManager struct {
 	isRunning       bool
 	hasFreshStats   bool
 	patterns        []string
+	intervalMu      sync.RWMutex
+	refreshInterval time.Duration
+	enabled         bool
+	refreshNow      chan struct{}
 }
 
 // isSystemdAvailable checks if systemd is used on the system to avoid unnecessary connection attempts (#1548)
@@ -69,6 +76,9 @@ func newSystemdManager() (*systemdManager, error) {
 	manager := &systemdManager{
 		serviceStatsMap: make(map[string]*systemd.Service),
 		patterns:        getServicePatterns(),
+		refreshInterval: defaultSystemdRefreshInterval,
+		enabled:         true,
+		refreshNow:      make(chan struct{}, 1),
 	}
 
 	manager.startWorker(conn)
@@ -83,13 +93,62 @@ func (sm *systemdManager) startWorker(conn *dbus.Conn) {
 	sm.isRunning = true
 	// prime the service stats map with the current services
 	_ = sm.getServiceStats(conn, true)
-	// update the services every 10 minutes
-	go func() {
-		for {
-			time.Sleep(time.Minute * 10)
-			_ = sm.getServiceStats(nil, true)
+	go sm.runWorker()
+}
+
+func (sm *systemdManager) runWorker() {
+	for {
+		interval, enabled := sm.currentRefreshPolicy()
+		if !enabled {
+			<-sm.refreshNow
+			continue
 		}
-	}()
+		timer := time.NewTimer(interval)
+		select {
+		case <-timer.C:
+			_ = sm.getServiceStats(nil, true)
+		case <-sm.refreshNow:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		}
+	}
+}
+
+func (sm *systemdManager) currentRefreshPolicy() (time.Duration, bool) {
+	sm.intervalMu.RLock()
+	defer sm.intervalMu.RUnlock()
+	return sm.refreshInterval, sm.enabled
+}
+
+func (sm *systemdManager) ApplyPolicy(policy shared.CollectorPolicy) {
+	interval := time.Duration(policy.IntervalSeconds) * time.Second
+	if interval <= 0 {
+		interval = defaultSystemdRefreshInterval
+	}
+	sm.intervalMu.Lock()
+	sm.refreshInterval = interval
+	sm.enabled = policy.Enabled
+	sm.intervalMu.Unlock()
+	if !policy.Enabled {
+		sm.Lock()
+		sm.hasFreshStats = false
+		sm.Unlock()
+	}
+	sm.signalRefresh()
+}
+
+func (sm *systemdManager) signalRefresh() {
+	if sm.refreshNow == nil {
+		return
+	}
+	select {
+	case sm.refreshNow <- struct{}{}:
+	default:
+	}
 }
 
 // getServiceStatsCount returns the number of systemd services.

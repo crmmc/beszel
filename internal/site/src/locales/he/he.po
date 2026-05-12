@@ -156,6 +156,25 @@ msgstr "לאחר הגדרת משתני הסביבה, הפעל מחדש את ה-B
 msgid "Agent"
 msgstr "סוכן"
 
+#: src/components/agent-config/system-collector-policy.tsx
+#: src/components/agent-config/system-collector-policy.tsx
+#: src/components/routes/settings/layout.tsx
+msgid "Agent Collection"
+msgstr ""
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Agent collection policy applied"
+msgstr ""
+
+#: src/components/agent-config/system-collector-policy.tsx
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Agent collection policy saved"
+msgstr ""
+
+#: src/components/agent-config/collector-policy-form.tsx
+msgid "Agent unsupported"
+msgstr ""
+
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Alert configuration saved"
 msgstr ""
@@ -188,8 +207,24 @@ msgstr "כל הקונטיינרים"
 msgid "All Systems"
 msgstr "כל המערכות"
 
+#: src/components/agent-config/collector-policy-form.tsx
+msgid "Applied"
+msgstr ""
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Apply"
+msgstr ""
+
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Apply global changes to systems that already have matching alert rules."
+msgstr ""
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Apply to all agents"
+msgstr ""
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Apply to all agents?"
 msgstr ""
 
 #: src/components/systems-table/systems-table-columns.tsx
@@ -329,7 +364,9 @@ msgstr "יכול להתחיל"
 msgid "Can stop"
 msgstr "יכול לעצור"
 
+#: src/components/agent-config/system-collector-policy.tsx
 #: src/components/alerts/alert-button.tsx
+#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -633,10 +670,15 @@ msgstr "פרט"
 msgid "Device"
 msgstr "התקן"
 
+#: src/components/agent-config/system-collector-policy.tsx
+msgid "Discard"
+msgstr ""
+
 #: src/components/alerts/alert-button.tsx
 msgid "Discard changes"
 msgstr ""
 
+#: src/components/agent-config/system-collector-policy.tsx
 #: src/components/alerts/alert-button.tsx
 msgid "Discard unsaved changes?"
 msgstr ""
@@ -774,6 +816,10 @@ msgstr "הכנס כתובת אימייל..."
 msgid "Enter your one-time password."
 msgstr "הכנס את הסיסמה החד-פעמית שלך."
 
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Env override"
+msgstr ""
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Ephemeral"
 msgstr "זמני"
@@ -805,6 +851,10 @@ msgstr "עלה על {0}{1} ב{2, plural, one {דקה האחרונה} other {-# �
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exec main PID"
 msgstr "PID ראשי של Exec"
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Existing per-agent overrides will be replaced."
+msgstr ""
 
 #: src/components/routes/settings/config-yaml.tsx
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
@@ -856,6 +906,9 @@ msgstr "מאפיינים שנכשלו:"
 msgid "Failed to authenticate"
 msgstr "אימות נכשל"
 
+#: src/components/agent-config/system-collector-policy.tsx
+#: src/components/routes/settings/agent-collectors.tsx
+#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -1023,9 +1076,22 @@ msgstr "תמונה"
 msgid "Inactive"
 msgstr "לא פעיל"
 
+#: src/components/agent-config/system-collector-policy.tsx
+msgid "Inherit global default"
+msgstr ""
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Inherited"
+msgstr ""
+
+#: src/components/agent-config/collector-policy-form.tsx
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Interval"
 msgstr "מרווח"
+
+#: src/components/agent-config/collector-policy-form.tsx
+msgid "Invalid"
+msgstr ""
 
 #: src/components/login/auth-form.tsx
 msgid "Invalid email address."
@@ -1261,6 +1327,14 @@ msgstr "או המשך עם"
 msgid "Other"
 msgstr "אחר"
 
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Overridden"
+msgstr ""
+
+#: src/components/agent-config/collector-policy-form.tsx
+msgid "Overridden by env"
+msgstr ""
+
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Overwrite existing alerts"
 msgstr "דרוס התראות קיימות"
@@ -1451,6 +1525,10 @@ msgstr "נדרש על ידי"
 msgid "Requires"
 msgstr "דורש"
 
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Reset"
+msgstr ""
+
 #: src/components/login/forgot-pass-form.tsx
 msgid "Reset Password"
 msgstr "איפוס סיסמה"
@@ -1508,6 +1586,14 @@ msgstr "שמור כתובת באמצעות מקש enter או פסיק. השאר 
 
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Save configuration"
+msgstr ""
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Save default policy"
+msgstr ""
+
+#: src/components/agent-config/system-collector-policy.tsx
+msgid "Save policy"
 msgstr ""
 
 #: src/components/routes/settings/general.tsx
@@ -1955,6 +2041,10 @@ msgstr "ללא הגבלה"
 msgid "Unsaved alert configuration changes"
 msgstr ""
 
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Unsupported"
+msgstr ""
+
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -2099,6 +2189,10 @@ msgstr "כן"
 
 #: src/components/alerts/alert-button.tsx
 msgid "Your alert configuration changes have not been saved."
+msgstr ""
+
+#: src/components/agent-config/system-collector-policy.tsx
+msgid "Your changes have not been saved."
 msgstr ""
 
 #: src/components/routes/settings/layout.tsx

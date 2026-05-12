@@ -1,4 +1,4 @@
-import type { AlertRecord } from "@/types"
+import type { AlertMap, AlertRecord, SystemRecord } from "@/types"
 
 /** Get all alerts of a given type for a system */
 export function getAlertsByName(systemAlerts: Map<string, AlertRecord>, name: string): AlertRecord[] {
@@ -29,6 +29,17 @@ export function hasAlertByNameAndTarget(systemAlerts: Map<string, AlertRecord>, 
 		}
 	}
 	return false
+}
+
+export function getSystemIdsWithAlertByNameAndTarget(
+	alerts: AlertMap,
+	systems: readonly SystemRecord[],
+	name: string,
+	target = ""
+): string[] {
+	return systems
+		.filter((system) => hasAlertByNameAndTarget(alerts[system.id] ?? new Map(), name, target))
+		.map((system) => system.id)
 }
 
 export function removeAlertsByName(systemAlerts: Map<string, AlertRecord>, name: string): Map<string, AlertRecord> {

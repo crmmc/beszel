@@ -26,6 +26,10 @@ func (am *AlertManager) Stop() {
 			am.pendingAlerts.Delete(key)
 			return true
 		})
+		am.servicePendingAlerts.Range(func(key, value any) bool {
+			am.servicePendingAlerts.Delete(key)
+			return true
+		})
 	})
 }
 

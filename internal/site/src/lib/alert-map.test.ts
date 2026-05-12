@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import type { AlertRecord } from "@/types"
-import { hasAlertByNameAndTarget, removeAlertsByName } from "./alert-map"
+import type { AlertMap, AlertRecord, SystemRecord } from "@/types"
+import { getSystemIdsWithAlertByNameAndTarget, hasAlertByNameAndTarget, removeAlertsByName } from "./alert-map"
 
 function alertRecord(id: string, name: string, target = ""): AlertRecord {
 	return {
@@ -12,6 +12,10 @@ function alertRecord(id: string, name: string, target = ""): AlertRecord {
 		min: 1,
 		triggered: 0,
 	} as AlertRecord
+}
+
+function systemRecord(id: string): SystemRecord {
+	return { id, name: id } as SystemRecord
 }
 
 describe("alert map helpers", () => {
@@ -33,5 +37,21 @@ describe("alert map helpers", () => {
 		expect(remaining.has("alert-1")).toBe(false)
 		expect(remaining.has("alert-2")).toBe(true)
 		expect(alerts.has("alert-1")).toBe(true)
+	})
+
+	test("finds systems with a matching target alert in the draft map", () => {
+		const alerts: AlertMap = {
+			"system-1": new Map([["system-1-web", alertRecord("system-1-web", "DockerCPU", "web")]]),
+			"system-2": new Map([["system-2-db", alertRecord("system-2-db", "DockerCPU", "db")]]),
+			"system-3": new Map([["system-3-web", alertRecord("system-3-web", "DockerCPU", "web")]]),
+		}
+		const systems = [
+			systemRecord("system-1"),
+			systemRecord("system-2"),
+			systemRecord("system-4"),
+			systemRecord("system-3"),
+		]
+
+		expect(getSystemIdsWithAlertByNameAndTarget(alerts, systems, "DockerCPU", "web")).toEqual(["system-1", "system-3"])
 	})
 })

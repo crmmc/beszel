@@ -1,8 +1,10 @@
 package systems
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -48,6 +50,8 @@ type SystemManager struct {
 	sshConfig     *ssh.ClientConfig                     // SSH client configuration for system connections
 	smartFetchMap *expirymap.ExpiryMap[smartFetchState] // Stores last SMART fetch time/result; TTL is only for cleanup
 	stopping      atomic.Bool                           // True when the manager is shutting down
+	configSyncMu  sync.Mutex
+	configSyncWG  sync.WaitGroup
 }
 
 // hubLike defines the interface requirements for the hub dependency.
@@ -79,6 +83,33 @@ func (sm *SystemManager) GetSystem(systemID string) (*System, error) {
 		return nil, fmt.Errorf("system not found")
 	}
 	return sys, nil
+}
+
+func (sm *SystemManager) SyncAgentConfig(systemID string) {
+	sm.configSyncMu.Lock()
+	defer sm.configSyncMu.Unlock()
+	if sm.stopping.Load() {
+		return
+	}
+	system, ok := sm.systems.GetOk(systemID)
+	if !ok {
+		return
+	}
+	sm.configSyncWG.Add(1)
+	go func() {
+		defer sm.configSyncWG.Done()
+		ctx, cancel := context.WithTimeout(system.ctx, agentConfigSyncTimeout)
+		defer cancel()
+		if err := system.SyncAgentConfig(ctx); err != nil {
+			sm.hub.Logger().Warn("Agent config sync failed", "system", systemID, "err", err)
+		}
+	}()
+}
+
+func (sm *SystemManager) SyncAgentConfigs() {
+	for systemID := range sm.systems.GetAll() {
+		sm.SyncAgentConfig(systemID)
+	}
 }
 
 // Initialize sets up the system manager by binding event hooks and starting existing systems.
@@ -331,6 +362,11 @@ func (sm *SystemManager) AddWebSocketSystem(systemId string, agentVersion semver
 	if err := sm.AddRecord(systemRecord, system); err != nil {
 		return err
 	}
+	go func() {
+		if err := system.syncAgentConfigIfNeeded(); err != nil {
+			sm.hub.Logger().Warn("Agent config sync failed", "system", systemId, "err", err)
+		}
+	}()
 	return nil
 }
 

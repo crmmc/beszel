@@ -11,6 +11,7 @@ import {
 	Settings2Icon,
 } from "lucide-react"
 import { useMemo } from "react"
+import { SystemCollectorPolicy } from "@/components/agent-config/system-collector-policy"
 import ChartTimeSelect from "@/components/charts/chart-time-select"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -27,6 +28,7 @@ import { FreeBsdIcon, TuxIcon, WebSocketIcon, WindowsIcon } from "@/components/u
 import { Separator } from "@/components/ui/separator"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { ConnectionType, connectionTypeLabels, Os, SystemStatus } from "@/lib/enums"
+import { isAdmin } from "@/lib/api"
 import { cn, formatBytes, getHostDisplayValue, secondsToUptimeString, toFixedFloat } from "@/lib/utils"
 import type { ChartData, SystemDetailsRecord, SystemRecord } from "@/types"
 
@@ -202,6 +204,7 @@ export default function InfoBar({
 				</div>
 				<div className="xl:ms-auto flex items-center gap-2 max-sm:-mb-1">
 					<ChartTimeSelect className="w-full xl:w-40" agentVersion={chartData.agentVersion} />
+					{isAdmin() && <SystemCollectorPolicy system={system} />}
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<Button

@@ -38,6 +38,15 @@ func (am *AlertManager) GetPendingAlertsCount() int {
 	return count
 }
 
+func (am *AlertManager) GetPendingServiceAlertsCount() int {
+	count := 0
+	am.servicePendingAlerts.Range(func(key, value any) bool {
+		count++
+		return true
+	})
+	return count
+}
+
 // ProcessPendingAlerts manually processes all expired alerts (for testing)
 func (am *AlertManager) ProcessPendingAlerts() ([]CachedAlertData, error) {
 	now := time.Now()
@@ -81,6 +90,17 @@ func (am *AlertManager) ResetPendingAlertTimer(alertID string, delay time.Durati
 	info.timer = time.AfterFunc(delay, func() {
 		am.processPendingAlert(alertID)
 	})
+	return true
+}
+
+func (am *AlertManager) BackdatePendingServiceAlert(alertID string, age time.Duration) bool {
+	value, loaded := am.servicePendingAlerts.Load(alertID)
+	if !loaded {
+		return false
+	}
+
+	info := value.(*serviceAlertInfo)
+	info.firstObserved = time.Now().Add(-age)
 	return true
 }
 

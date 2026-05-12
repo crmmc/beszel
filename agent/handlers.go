@@ -7,6 +7,7 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/henrygd/beszel/internal/common"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/smart"
 
 	"log/slog"
@@ -51,6 +52,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.GetContainerInfo, &GetContainerInfoHandler{})
 	registry.Register(common.GetSmartData, &GetSmartDataHandler{})
 	registry.Register(common.GetSystemdInfo, &GetSystemdInfoHandler{})
+	registry.Register(common.SyncAgentConfig, &SyncAgentConfigHandler{})
 
 	return registry
 }
@@ -202,4 +204,19 @@ func (h *GetSystemdInfoHandler) Handle(hctx *HandlerContext) error {
 	}
 
 	return hctx.SendResponse(details, hctx.RequestID)
+}
+
+////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////
+
+// SyncAgentConfigHandler applies collector policy sent by the hub.
+type SyncAgentConfigHandler struct{}
+
+func (h *SyncAgentConfigHandler) Handle(hctx *HandlerContext) error {
+	var policy shared.Policy
+	if err := cbor.Unmarshal(hctx.Request.Data, &policy); err != nil {
+		return err
+	}
+	status := hctx.Agent.collectorPolicy.Apply(policy)
+	return hctx.SendResponse(status, hctx.RequestID)
 }

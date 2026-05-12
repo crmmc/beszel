@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/use-toast"
 import { buildAlertBatch, cloneAlertMap, hasAlertBatchChanges, replaceSystemDraftAlerts } from "@/lib/alert-drafts"
-import { hasAlertByNameAndTarget } from "@/lib/alert-map"
+import { getSystemIdsWithAlertByNameAndTarget, hasAlertByNameAndTarget } from "@/lib/alert-map"
 import { alertInfo, alertManager, getAlertsByName, getFirstAlert } from "@/lib/alerts"
 import { $alerts, $systems } from "@/lib/stores"
 import type { AlertMap, SystemRecord } from "@/types"
@@ -88,14 +88,22 @@ export const AlertDialogContent = memo(function AlertDialogContent({
 		[currentTab, globalBaseline, overwriteExisting, system.id, systems]
 	)
 
+	const getDeleteTargetSystemIds = useCallback(
+		(name: string, target = "") => {
+			if (currentTab !== "global") return [system.id]
+			return getSystemIdsWithAlertByNameAndTarget(draftAlerts, systems, name, target)
+		},
+		[currentTab, draftAlerts, system.id, systems]
+	)
+
 	const draft = useMemo<AlertDraftHandlers>(
 		() => ({
 			getSystemIds: getTargetSystemIds,
 			onUpsert: (alert) => updateDraftAlert(getTargetSystemIds, setDraftAlerts, alert),
-			onDelete: (name, target) => deleteDraftTarget(getTargetSystemIds, setDraftAlerts, name, target),
+			onDelete: (name, target) => deleteDraftTarget(getDeleteTargetSystemIds, setDraftAlerts, name, target),
 			onRenameTarget: (alert) => renameDraftTarget(getTargetSystemIds, setDraftAlerts, alert),
 		}),
-		[getTargetSystemIds]
+		[getDeleteTargetSystemIds, getTargetSystemIds]
 	)
 
 	function copyAlertsFromSystem(sourceSystemId: string) {

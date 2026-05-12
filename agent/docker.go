@@ -24,6 +24,7 @@ import (
 
 	"github.com/henrygd/beszel/agent/deltatracker"
 	"github.com/henrygd/beszel/agent/utils"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/container"
 	"github.com/henrygd/beszel/internal/entities/system"
 
@@ -69,6 +70,10 @@ type dockerManager struct {
 	apiStats             *container.ApiStats         // Reusable API stats object
 	excludeContainers    []string                    // Patterns to exclude containers by name
 	usingPodman          bool                        // Whether the Docker Engine API is running on Podman
+	statsMu              sync.RWMutex                // Guards interval-level Docker stats cache
+	lastStats            []*container.Stats          // Last successful collector-policy refresh result
+	lastStatsAt          time.Time                   // Timestamp of last successful collector-policy refresh
+	lastErr              error                       // Last collector-policy refresh error
 
 	// Cache-time-aware tracking for CPU stats (similar to cpu.go)
 	// Maps cache time intervals to container-specific CPU usage tracking
@@ -226,6 +231,40 @@ func (dm *dockerManager) getDockerStats(cacheTimeMs uint16) ([]*container.Stats,
 	dm.cycleNetworkDeltasForCacheTime(cacheTimeMs)
 
 	return stats, nil
+}
+
+func (dm *dockerManager) getCachedDockerStats(policy shared.CollectorPolicy) ([]*container.Stats, error) {
+	if !policy.Enabled {
+		return nil, nil
+	}
+	if stats, ok := dm.cachedStats(policy); ok {
+		return stats, nil
+	}
+	stats, err := dm.getDockerStats(defaultDataCacheTimeMs)
+	dm.statsMu.Lock()
+	defer dm.statsMu.Unlock()
+	if err != nil {
+		dm.lastErr = err
+		if dm.lastStats != nil {
+			slog.Warn("Docker stats refresh failed, using cached stats", "err", err)
+			return dm.lastStats, nil
+		}
+		return nil, err
+	}
+	dm.lastStats = stats
+	dm.lastStatsAt = time.Now()
+	dm.lastErr = nil
+	return stats, nil
+}
+
+func (dm *dockerManager) cachedStats(policy shared.CollectorPolicy) ([]*container.Stats, bool) {
+	dm.statsMu.RLock()
+	defer dm.statsMu.RUnlock()
+	if dm.lastStats == nil || policy.IntervalSeconds == 0 {
+		return nil, false
+	}
+	interval := time.Duration(policy.IntervalSeconds) * time.Second
+	return dm.lastStats, time.Since(dm.lastStatsAt) < interval
 }
 
 // initializeCpuTracking initializes CPU tracking maps for a specific cache time interval

@@ -22,6 +22,8 @@ const (
 	GetSmartData
 	// Request detailed systemd service info from agent
 	GetSystemdInfo
+	// Sync agent collector policy from hub to agent
+	SyncAgentConfig
 	// Add new actions here...
 )
 

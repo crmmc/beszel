@@ -4,13 +4,16 @@ package agent
 
 import (
 	"errors"
+	"time"
 
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/systemd"
 )
 
 // systemdManager manages the collection of systemd service statistics.
 type systemdManager struct {
-	hasFreshStats bool
+	hasFreshStats   bool
+	refreshInterval time.Duration
 }
 
 // newSystemdManager creates a new systemdManager.
@@ -35,4 +38,9 @@ func (sm *systemdManager) getFailedServiceCount() uint16 {
 
 func (sm *systemdManager) getServiceDetails(string) (systemd.ServiceDetails, error) {
 	return nil, errors.New("systemd manager unavailable")
+}
+
+func (sm *systemdManager) ApplyPolicy(policy shared.CollectorPolicy) {
+	sm.hasFreshStats = false
+	sm.refreshInterval = time.Duration(policy.IntervalSeconds) * time.Second
 }

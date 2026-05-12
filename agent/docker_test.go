@@ -19,6 +19,7 @@ import (
 
 	"github.com/henrygd/beszel/agent/deltatracker"
 	"github.com/henrygd/beszel/agent/utils"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/container"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -218,6 +219,56 @@ func TestContainerDetailsRequestsUseExpectedDockerPaths(t *testing.T) {
 		assert.Equal(t, "200", rt.lastQuery["tail"])
 		assert.Equal(t, "line1\nline2\n", logs)
 	})
+}
+
+func TestGetCachedDockerStatsSkipsDisabledPolicy(t *testing.T) {
+	called := false
+	dm := &dockerManager{
+		client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			called = true
+			return nil, errors.New("unexpected request")
+		})},
+	}
+
+	stats, err := dm.getCachedDockerStats(shared.CollectorPolicy{
+		Name: shared.CollectorDocker, Enabled: false, IntervalSeconds: 60,
+	})
+
+	require.NoError(t, err)
+	require.Nil(t, stats)
+	require.False(t, called)
+}
+
+func TestGetCachedDockerStatsReturnsFreshCache(t *testing.T) {
+	cached := []*container.Stats{{Id: "abc123", Name: "demo"}}
+	dm := &dockerManager{
+		lastStats:   cached,
+		lastStatsAt: time.Now(),
+		client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return nil, errors.New("unexpected request")
+		})},
+	}
+
+	stats, err := dm.getCachedDockerStats(shared.CollectorPolicy{
+		Name: shared.CollectorDocker, Enabled: true, IntervalSeconds: 60,
+	})
+
+	require.NoError(t, err)
+	require.Equal(t, cached, stats)
+}
+
+func TestGetCachedDockerStatsReturnsRefreshErrorWithoutCache(t *testing.T) {
+	dm := &dockerManager{
+		client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return nil, errors.New("docker unavailable")
+		})},
+	}
+
+	_, err := dm.getCachedDockerStats(shared.CollectorPolicy{
+		Name: shared.CollectorDocker, Enabled: true, IntervalSeconds: 60,
+	})
+
+	require.ErrorContains(t, err, "docker unavailable")
 }
 
 func TestGetPodmanContainerHealth(t *testing.T) {

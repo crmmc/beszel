@@ -23,6 +23,7 @@ type AlertManager struct {
 	hub                    hubLike
 	stopOnce               sync.Once
 	pendingAlerts          sync.Map
+	servicePendingAlerts   sync.Map
 	containerAlertInFlight sync.Map
 	alertsCache            *AlertsCache
 }

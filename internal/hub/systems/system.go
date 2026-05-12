@@ -33,22 +33,24 @@ import (
 )
 
 type System struct {
-	Id             string                  `db:"id"`
-	Host           string                  `db:"host"`
-	Port           string                  `db:"port"`
-	Status         string                  `db:"status"`
-	manager        *SystemManager          // Manager that this system belongs to
-	client         *ssh.Client             // SSH client for fetching data
-	sshTransport   *transport.SSHTransport // SSH transport for requests
-	data           *system.CombinedData    // system data from agent
-	ctx            context.Context         // Context for stopping the updater
-	cancel         context.CancelFunc      // Stops and removes system from updater
-	WsConn         *ws.WsConn              // Handler for agent WebSocket connection
-	agentVersion   semver.Version          // Agent version
-	updateTicker   *time.Ticker            // Ticker for updating the system
-	detailsFetched atomic.Bool             // True if static system details have been fetched and saved
-	smartFetching  atomic.Bool             // True if SMART devices are currently being fetched
-	smartInterval  time.Duration           // Interval for periodic SMART data updates
+	Id                     string                  `db:"id"`
+	Host                   string                  `db:"host"`
+	Port                   string                  `db:"port"`
+	Status                 string                  `db:"status"`
+	manager                *SystemManager          // Manager that this system belongs to
+	client                 *ssh.Client             // SSH client for fetching data
+	sshTransport           *transport.SSHTransport // SSH transport for requests
+	data                   *system.CombinedData    // system data from agent
+	ctx                    context.Context         // Context for stopping the updater
+	cancel                 context.CancelFunc      // Stops and removes system from updater
+	WsConn                 *ws.WsConn              // Handler for agent WebSocket connection
+	agentVersion           semver.Version          // Agent version
+	updateTicker           *time.Ticker            // Ticker for updating the system
+	detailsFetched         atomic.Bool             // True if static system details have been fetched and saved
+	smartFetching          atomic.Bool             // True if SMART devices are currently being fetched
+	smartInterval          time.Duration           // Interval for periodic SMART data updates
+	requestFunc            func(context.Context, common.WebSocketAction, any, any) error
+	lastAgentConfigVersion uint64
 }
 
 func (sm *SystemManager) NewSystem(systemId string) *System {
@@ -147,6 +149,9 @@ func (sys *System) update() error {
 	if sys.Status == paused {
 		sys.handlePaused()
 		return nil
+	}
+	if err := sys.syncAgentConfigIfNeeded(); err != nil {
+		return err
 	}
 	options := common.DataRequestOptions{
 		CacheTimeMs: uint16(interval),
@@ -433,6 +438,9 @@ func (sys *System) getContext() (context.Context, context.CancelFunc) {
 // request sends a request to the agent, trying WebSocket first, then SSH.
 // This is the unified request method that uses the transport abstraction.
 func (sys *System) request(ctx context.Context, action common.WebSocketAction, req any, dest any) error {
+	if sys.requestFunc != nil {
+		return sys.requestFunc(ctx, action, req, dest)
+	}
 	// Try WebSocket first
 	if sys.WsConn != nil && sys.WsConn.IsConnected() {
 		wsTransport := transport.NewWebSocketTransport(sys.WsConn)
@@ -703,7 +711,8 @@ func (s *System) createSSHClient() error {
 // createSessionWithTimeout creates a new SSH session with a timeout to avoid hanging
 // in case of network issues
 func (sys *System) createSessionWithTimeout(timeout time.Duration) (*ssh.Session, error) {
-	if sys.client == nil {
+	client := sys.client
+	if client == nil {
 		return nil, fmt.Errorf("client not initialized")
 	}
 
@@ -714,7 +723,7 @@ func (sys *System) createSessionWithTimeout(timeout time.Duration) (*ssh.Session
 	errChan := make(chan error, 1)
 
 	go func() {
-		if session, err := sys.client.NewSession(); err != nil {
+		if session, err := client.NewSession(); err != nil {
 			errChan <- err
 		} else {
 			sessionChan <- session

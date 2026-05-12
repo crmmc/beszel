@@ -151,6 +151,25 @@ msgstr "After setting the environment variables, restart your Beszel hub for cha
 msgid "Agent"
 msgstr "Agent"
 
+#: src/components/agent-config/system-collector-policy.tsx
+#: src/components/agent-config/system-collector-policy.tsx
+#: src/components/routes/settings/layout.tsx
+msgid "Agent Collection"
+msgstr "Agent Collection"
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Agent collection policy applied"
+msgstr "Agent collection policy applied"
+
+#: src/components/agent-config/system-collector-policy.tsx
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Agent collection policy saved"
+msgstr "Agent collection policy saved"
+
+#: src/components/agent-config/collector-policy-form.tsx
+msgid "Agent unsupported"
+msgstr "Agent unsupported"
+
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Alert configuration saved"
 msgstr "Alert configuration saved"
@@ -183,9 +202,25 @@ msgstr "All Containers"
 msgid "All Systems"
 msgstr "All Systems"
 
+#: src/components/agent-config/collector-policy-form.tsx
+msgid "Applied"
+msgstr "Applied"
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Apply"
+msgstr "Apply"
+
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Apply global changes to systems that already have matching alert rules."
 msgstr "Apply global changes to systems that already have matching alert rules."
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Apply to all agents"
+msgstr "Apply to all agents"
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Apply to all agents?"
+msgstr "Apply to all agents?"
 
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Are you sure you want to delete {name}?"
@@ -324,7 +359,9 @@ msgstr "Can start"
 msgid "Can stop"
 msgstr "Can stop"
 
+#: src/components/agent-config/system-collector-policy.tsx
 #: src/components/alerts/alert-button.tsx
+#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -628,10 +665,15 @@ msgstr "Detail"
 msgid "Device"
 msgstr "Device"
 
+#: src/components/agent-config/system-collector-policy.tsx
+msgid "Discard"
+msgstr "Discard"
+
 #: src/components/alerts/alert-button.tsx
 msgid "Discard changes"
 msgstr "Discard changes"
 
+#: src/components/agent-config/system-collector-policy.tsx
 #: src/components/alerts/alert-button.tsx
 msgid "Discard unsaved changes?"
 msgstr "Discard unsaved changes?"
@@ -769,6 +811,10 @@ msgstr "Enter email address..."
 msgid "Enter your one-time password."
 msgstr "Enter your one-time password."
 
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Env override"
+msgstr "Env override"
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Ephemeral"
 msgstr "Ephemeral"
@@ -800,6 +846,10 @@ msgstr "Exceeds {0}{1} in last {2, plural, one {# minute} other {# minutes}}"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exec main PID"
 msgstr "Exec main PID"
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Existing per-agent overrides will be replaced."
+msgstr "Existing per-agent overrides will be replaced."
 
 #: src/components/routes/settings/config-yaml.tsx
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
@@ -851,6 +901,9 @@ msgstr "Failed Attributes:"
 msgid "Failed to authenticate"
 msgstr "Failed to authenticate"
 
+#: src/components/agent-config/system-collector-policy.tsx
+#: src/components/routes/settings/agent-collectors.tsx
+#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -1018,9 +1071,22 @@ msgstr "Image"
 msgid "Inactive"
 msgstr "Inactive"
 
+#: src/components/agent-config/system-collector-policy.tsx
+msgid "Inherit global default"
+msgstr "Inherit global default"
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Inherited"
+msgstr "Inherited"
+
+#: src/components/agent-config/collector-policy-form.tsx
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Interval"
 msgstr "Interval"
+
+#: src/components/agent-config/collector-policy-form.tsx
+msgid "Invalid"
+msgstr "Invalid"
 
 #: src/components/login/auth-form.tsx
 msgid "Invalid email address."
@@ -1256,6 +1322,14 @@ msgstr "Or continue with"
 msgid "Other"
 msgstr "Other"
 
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Overridden"
+msgstr "Overridden"
+
+#: src/components/agent-config/collector-policy-form.tsx
+msgid "Overridden by env"
+msgstr "Overridden by env"
+
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Overwrite existing alerts"
 msgstr "Overwrite existing alerts"
@@ -1446,6 +1520,10 @@ msgstr "Required by"
 msgid "Requires"
 msgstr "Requires"
 
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Reset"
+msgstr "Reset"
+
 #: src/components/login/forgot-pass-form.tsx
 msgid "Reset Password"
 msgstr "Reset Password"
@@ -1504,6 +1582,14 @@ msgstr "Save address using enter key or comma. Leave blank to disable email noti
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Save configuration"
 msgstr "Save configuration"
+
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Save default policy"
+msgstr "Save default policy"
+
+#: src/components/agent-config/system-collector-policy.tsx
+msgid "Save policy"
+msgstr "Save policy"
 
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
@@ -1950,6 +2036,10 @@ msgstr "Unlimited"
 msgid "Unsaved alert configuration changes"
 msgstr "Unsaved alert configuration changes"
 
+#: src/components/routes/settings/agent-collectors.tsx
+msgid "Unsupported"
+msgstr "Unsupported"
+
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -2095,6 +2185,10 @@ msgstr "Yes"
 #: src/components/alerts/alert-button.tsx
 msgid "Your alert configuration changes have not been saved."
 msgstr "Your alert configuration changes have not been saved."
+
+#: src/components/agent-config/system-collector-policy.tsx
+msgid "Your changes have not been saved."
+msgstr "Your changes have not been saved."
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

@@ -6,8 +6,11 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestUnescapeServiceName(t *testing.T) {
@@ -76,6 +79,21 @@ func TestIsSystemdAvailable(t *testing.T) {
 	} else {
 		t.Log("Systemd is not available on this system")
 	}
+}
+
+func TestSystemdApplyPolicyUpdatesIntervalAndDisabledState(t *testing.T) {
+	manager := &systemdManager{hasFreshStats: true}
+
+	manager.ApplyPolicy(shared.CollectorPolicy{
+		Name: shared.CollectorSystemd, Enabled: true, IntervalSeconds: 120,
+	})
+	require.Equal(t, 120*time.Second, manager.refreshInterval)
+	require.True(t, manager.hasFreshStats)
+
+	manager.ApplyPolicy(shared.CollectorPolicy{
+		Name: shared.CollectorSystemd, Enabled: false, IntervalSeconds: 120,
+	})
+	require.False(t, manager.hasFreshStats)
 }
 
 func TestGetServicePatterns(t *testing.T) {

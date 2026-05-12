@@ -286,3 +286,151 @@ func TestServiceStatusExpectedInactive(t *testing.T) {
 	alert = findAlert(t, hub, alert.Id)
 	assert.Equal(t, 2, alert.GetInt("triggered"), "active should be a major deviation from expected inactive")
 }
+
+func TestServiceStatusMissingTargetTriggers(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 1, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	data := &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "ssh", State: systemd.StatusActive}},
+	}
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 2, alert.GetInt("triggered"), "missing service should be a major deviation")
+	require.Equal(t, 1, hub.TestMailer.TotalSend())
+	assert.Contains(t, hub.TestMailer.LastMessage().Subject, "service nginx not found")
+}
+
+func TestServiceStatusEmptySnapshotDoesNotTriggerMissingTarget(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 1, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "empty service snapshot should not mean target is missing")
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusDurationCancelsShortDeviation(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	data := &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "short service deviation should not trigger immediately")
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+
+	data.SystemdServices[0].State = systemd.StatusActive
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "recovery before duration should keep alert untriggered")
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusDurationFiresAfterDelay(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	data := &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 1, alert.GetInt("triggered"), "service deviation should trigger after duration")
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 1, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusDurationResetsOnEmptySnapshot(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	data := &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "empty snapshots should cancel pending service duration")
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
+
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "service deviation should start a fresh duration after empty snapshot")
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}

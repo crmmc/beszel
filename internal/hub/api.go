@@ -114,6 +114,12 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	// heartbeat status and test
 	apiAuth.GET("/heartbeat-status", h.getHeartbeatStatus).BindFunc(requireAdminRole)
 	apiAuth.POST("/test-heartbeat", h.testHeartbeat).BindFunc(requireAdminRole)
+	// agent collector configuration
+	apiAuth.GET("/agent-config", h.getAgentConfig).BindFunc(requireAdminRole)
+	apiAuth.PUT("/agent-config/default", h.updateDefaultAgentConfig).BindFunc(requireAdminRole)
+	apiAuth.GET("/agent-config/system/{id}", h.getSystemAgentConfig).BindFunc(requireAdminRole)
+	apiAuth.PUT("/agent-config/system/{id}", h.updateSystemAgentConfig).BindFunc(requireAdminRole)
+	apiAuth.POST("/agent-config/apply-all", h.applyAgentConfigToAll).BindFunc(requireAdminRole)
 	// get config.yml content
 	apiAuth.GET("/config-yaml", config.GetYamlConfig).BindFunc(requireAdminRole)
 	// handle agent websocket connection
