@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -143,6 +144,14 @@ func upsertUserAlerts(txApp core.App, userID string, upserts []userAlertUpsertRe
 }
 
 func upsertUserAlert(store userAlertStore, systemID string, reqData userAlertUpsertRequest) error {
+	if reqData.Name == "ProcessStatus" {
+		if reqData.Target == "" {
+			return errors.New("target (regex pattern) is required for ProcessStatus")
+		}
+		if _, err := regexp.Compile(reqData.Target); err != nil {
+			return errors.New("invalid regex pattern: " + err.Error())
+		}
+	}
 	query := userAlertQuery{SystemID: systemID, Name: reqData.Name, UserID: store.userID, Target: reqData.Target}
 	filter, params := userAlertFilter(query)
 	alertRecord, err := store.app.FindFirstRecordByFilter(store.collection, filter, params)
