@@ -109,6 +109,17 @@ func (h *Hub) StartHub() error {
 	h.App.OnRecordCreate("users").BindFunc(h.um.InitializeUserRole)
 	h.App.OnRecordCreate("user_settings").BindFunc(h.um.InitializeUserSettings)
 
+	// sync agent config when ProcessStatus alert rules change
+	syncProcessAlertHook := func(e *core.RecordEvent) error {
+		if e.Record.GetString("name") == "ProcessStatus" {
+			h.sm.SyncAgentConfig(e.Record.GetString("system"))
+		}
+		return e.Next()
+	}
+	h.App.OnRecordAfterCreateSuccess("alerts").BindFunc(syncProcessAlertHook)
+	h.App.OnRecordAfterUpdateSuccess("alerts").BindFunc(syncProcessAlertHook)
+	h.App.OnRecordAfterDeleteSuccess("alerts").BindFunc(syncProcessAlertHook)
+
 	pb, ok := h.App.(*pocketbase.PocketBase)
 	if !ok {
 		return errors.New("not a pocketbase app")

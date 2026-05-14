@@ -98,9 +98,35 @@ func (s Store) Resolve(systemID string) (shared.Policy, error) {
 	}
 	override, err := s.GetOverride(systemID)
 	if err != nil || override == nil {
+		base.ProcessPatterns = s.resolveProcessPatterns(systemID)
 		return base, err
 	}
-	return shared.OverlayPolicy(base, *override), nil
+	policy := shared.OverlayPolicy(base, *override)
+	policy.ProcessPatterns = s.resolveProcessPatterns(systemID)
+	return policy, nil
+}
+
+func (s Store) resolveProcessPatterns(systemID string) []string {
+	records, err := s.app.FindAllRecords("alerts",
+		dbx.NewExp("system={:system} && name={:name}",
+			dbx.Params{"system": systemID, "name": "ProcessStatus"}))
+	if err != nil || len(records) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	patterns := make([]string, 0, len(records))
+	for _, record := range records {
+		target := record.GetString("target")
+		if target == "" {
+			continue
+		}
+		if _, ok := seen[target]; ok {
+			continue
+		}
+		seen[target] = struct{}{}
+		patterns = append(patterns, target)
+	}
+	return patterns
 }
 
 func (s Store) SaveStatus(systemID string, status shared.Status) error {
