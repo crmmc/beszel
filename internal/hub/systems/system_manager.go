@@ -61,6 +61,7 @@ type hubLike interface {
 	GetSSHKey(dataDir string) (ssh.Signer, error)
 	HandleSystemAlerts(systemRecord *core.Record, data *system.CombinedData) error
 	HandleServiceAlerts(systemRecord *core.Record, data *system.CombinedData) error
+	HandleProcessAlerts(systemRecord *core.Record, data *system.CombinedData) error
 	HandleContainerAlerts(systemRecord *core.Record) error
 	HandleStatusAlerts(status string, systemRecord *core.Record) error
 	CancelPendingStatusAlerts(systemID string)
@@ -254,6 +255,9 @@ func (sm *SystemManager) onRecordAfterUpdateSuccess(e *core.RecordEvent) error {
 		}
 		if err := sm.hub.HandleServiceAlerts(e.Record, system.data); err != nil {
 			e.App.Logger().Error("Error handling service alerts", "err", err)
+		}
+		if err := sm.hub.HandleProcessAlerts(e.Record, system.data); err != nil {
+			e.App.Logger().Error("Error handling process alerts", "err", err)
 		}
 		if err := sm.hub.HandleContainerAlerts(e.Record); err != nil {
 			e.App.Logger().Error("Error handling container alerts", "err", err)

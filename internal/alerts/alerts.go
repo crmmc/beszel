@@ -24,6 +24,7 @@ type AlertManager struct {
 	stopOnce               sync.Once
 	pendingAlerts          sync.Map
 	servicePendingAlerts   sync.Map
+	processPendingAlerts   sync.Map
 	containerAlertInFlight sync.Map
 	alertsCache            *AlertsCache
 }
