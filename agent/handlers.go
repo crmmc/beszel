@@ -217,6 +217,9 @@ func (h *SyncAgentConfigHandler) Handle(hctx *HandlerContext) error {
 	if err := cbor.Unmarshal(hctx.Request.Data, &policy); err != nil {
 		return err
 	}
+	if policy.ProcessPatterns != nil {
+		hctx.Agent.processMonitor.UpdatePatterns(policy.ProcessPatterns)
+	}
 	status := hctx.Agent.collectorPolicy.Apply(policy)
 	return hctx.SendResponse(status, hctx.RequestID)
 }

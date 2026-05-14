@@ -49,14 +49,16 @@ type Agent struct {
 	smartManager              *SmartManager                                         // Manages SMART data
 	systemdManager            *systemdManager                                       // Manages systemd services
 	collectorPolicy           *collectorPolicyState                                 // Hub-managed collector policy and effective status
+	processMonitor            *processMonitor                                       // Monitors processes by regex pattern matching
 }
 
 // NewAgent creates a new agent with the given data directory for persisting data.
 // If the data directory is not set, it will attempt to find the optimal directory.
 func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	agent = &Agent{
-		fsStats: make(map[string]*system.FsStats),
-		cache:   NewSystemDataCache(),
+		fsStats:        make(map[string]*system.FsStats),
+		cache:          NewSystemDataCache(),
+		processMonitor: newProcessMonitor(),
 	}
 
 	// Initialize disk I/O previous counters storage
@@ -215,6 +217,10 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 		}
 	}
 	slog.Debug("Extra FS", "data", data.Stats.ExtraFs)
+
+	if processes := a.processMonitor.Match(); processes != nil {
+		data.Processes = processes
+	}
 
 	a.cache.Set(data, cacheTimeMs)
 
