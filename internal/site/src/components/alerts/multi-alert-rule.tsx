@@ -32,6 +32,7 @@ export function MultiAlertRule({
 	const initialValue = rule?.value ?? alertData.start ?? alertData.levelOptions?.[0]?.value ?? 80
 	const [value, setValue] = useState(initialValue)
 	const [min, setMin] = useState(rule?.min || (alertData.fixedMin ?? 10))
+	const [targetError, setTargetError] = useState("")
 
 	const isBooleanType = !!alertData.singleDesc
 	const hasFixedMin = alertData.fixedMin != null
@@ -40,6 +41,15 @@ export function MultiAlertRule({
 	function sendUpsert(newTarget: string, newValue: number, newMin: number) {
 		const trimmedTarget = newTarget.trim()
 		if (alertData.targetRequired && !trimmedTarget) return
+		if (alertKey === "ProcessStatus") {
+			try {
+				new RegExp(trimmedTarget)
+				setTargetError("")
+			} catch (e) {
+				setTargetError((e as Error).message)
+				return
+			}
+		}
 		if (!getSystemIds(trimmedTarget).length) return
 		draft.onUpsert({ name: alertKey, value: newValue, min: newMin, target: trimmedTarget })
 	}
@@ -99,16 +109,20 @@ export function MultiAlertRule({
 	}
 
 	return (
-		<div className="flex items-center gap-2 p-2 rounded border border-muted-foreground/10 bg-muted/30">
-			<Input
-				type="text"
-				placeholder={alertData.targetPlaceholder || (alertData.targetRequired ? "e.g. nginx" : t`Empty = all`)}
-				value={target}
-				onChange={(e) => setTarget(e.target.value)}
-				onBlur={handleTargetBlur}
-				className="h-8 flex-1 min-w-24"
-				autoFocus={!rule}
-			/>
+		<div>
+			<div className="flex items-center gap-2 p-2 rounded border border-muted-foreground/10 bg-muted/30">
+				<Input
+					type="text"
+					placeholder={alertData.targetPlaceholder || (alertData.targetRequired ? "e.g. nginx" : t`Empty = all`)}
+					value={target}
+					onChange={(e) => {
+						setTarget(e.target.value)
+						if (targetError) setTargetError("")
+					}}
+					onBlur={handleTargetBlur}
+					className={`h-8 flex-1 min-w-24${targetError ? " border-destructive" : ""}`}
+					autoFocus={!rule}
+				/>
 			{hasLevelOptions && (
 				<Select value={String(value)} onValueChange={handleLevelChange}>
 					<SelectTrigger className="h-8 w-[110px] text-xs">
@@ -177,5 +191,9 @@ export function MultiAlertRule({
 				<XIcon className="h-3.5 w-3.5" />
 			</Button>
 		</div>
+		{targetError && (
+			<p className="text-xs text-destructive mt-1 px-2">{targetError}</p>
+		)}
+	</div>
 	)
 }

@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro"
-import { CpuIcon, HardDriveIcon, MemoryStickIcon, ServerIcon } from "lucide-react"
+import { CpuIcon, HardDriveIcon, MemoryStickIcon, ServerIcon, ActivityIcon } from "lucide-react"
 import type { RecordSubscription } from "pocketbase"
 import { EthernetIcon, GpuIcon, DockerIcon } from "@/components/ui/icons"
 import { $alerts } from "@/lib/stores"
@@ -165,6 +165,21 @@ export const alertInfo: Record<string, AlertInfo> = {
 			{ value: 0, label: () => t`Active` },
 			{ value: 1, label: () => t`Inactive` },
 			{ value: 2, label: () => t`Failed` },
+		],
+	},
+	ProcessStatus: {
+		name: () => t`Process Status`,
+		unit: "",
+		icon: ActivityIcon,
+		desc: () => t`Triggers when a process matching the regex deviates from expected state`,
+		singleDesc: () => t`Process state changed`,
+		supportsTarget: true,
+		targetRequired: true,
+		targetPlaceholder: "e.g. nginx|python3.*server\\.py",
+		targetLabel: () => t`Process Regex`,
+		levelOptions: [
+			{ value: 1, label: () => t`Exists` },
+			{ value: 0, label: () => t`Not Exists` },
 		],
 	},
 } as const
