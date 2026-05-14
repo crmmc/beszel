@@ -179,4 +179,5 @@ type CombinedData struct {
 	Containers      []*container.Stats `json:"container" cbor:"2,keyasint"`
 	SystemdServices []*systemd.Service `json:"systemd,omitempty" cbor:"3,keyasint,omitempty"`
 	Details         *Details           `cbor:"4,keyasint,omitempty"`
+	Processes       map[string]bool    `json:"processes,omitempty" cbor:"5,keyasint,omitempty"`
 }

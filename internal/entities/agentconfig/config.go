@@ -15,8 +15,9 @@ const (
 )
 
 type Policy struct {
-	Version    uint64            `json:"version" cbor:"0,keyasint"`
-	Collectors []CollectorPolicy `json:"collectors" cbor:"1,keyasint"`
+	Version         uint64            `json:"version" cbor:"0,keyasint"`
+	Collectors      []CollectorPolicy `json:"collectors" cbor:"1,keyasint"`
+	ProcessPatterns []string          `json:"processPatterns,omitempty" cbor:"2,keyasint,omitempty"`
 }
 
 type CollectorPolicy struct {
