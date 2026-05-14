@@ -108,7 +108,7 @@ func (s Store) Resolve(systemID string) (shared.Policy, error) {
 
 func (s Store) resolveProcessPatterns(systemID string) []string {
 	records, err := s.app.FindAllRecords("alerts",
-		dbx.NewExp("system={:system} && name={:name}",
+		dbx.NewExp("system={:system} AND name={:name}",
 			dbx.Params{"system": systemID, "name": "ProcessStatus"}))
 	if err != nil || len(records) == 0 {
 		return nil

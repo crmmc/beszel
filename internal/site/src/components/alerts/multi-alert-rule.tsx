@@ -77,6 +77,15 @@ export function MultiAlertRule({
 		const oldTarget = rule?.target || ""
 		const trimmed = target.trim()
 		if (alertData.targetRequired && !trimmed) return
+		if (alertKey === "ProcessStatus") {
+			try {
+				new RegExp(trimmed)
+				setTargetError("")
+			} catch (e) {
+				setTargetError((e as Error).message)
+				return
+			}
+		}
 		if (!rule && onCreated) {
 			if (!getSystemIds(trimmed).length) return
 			draft.onUpsert({ name: alertKey, value, min, target: trimmed })

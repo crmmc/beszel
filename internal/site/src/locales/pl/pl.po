@@ -860,6 +860,10 @@ msgstr ""
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
 msgstr "Istniejące systemy, które nie są zdefiniowane w <0>config.yml</0>, zostaną usunięte. Pamiętaj aby regularnie tworzyć kopie zapasowe."
 
+#: src/lib/alerts.ts
+msgid "Exists"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "Zakończono aktywnie"
@@ -1288,6 +1292,10 @@ msgstr "Nie znaleziono systemów."
 msgid "No unsaved changes"
 msgstr ""
 
+#: src/lib/alerts.ts
+msgid "Not Exists"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
@@ -1469,9 +1477,21 @@ msgstr "Dokładne wykorzystanie w zarejestrowanym czasie"
 msgid "Preferred Language"
 msgstr "Preferowany język"
 
+#: src/lib/alerts.ts
+msgid "Process Regex"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Process started"
 msgstr "Proces uruchomiony"
+
+#: src/lib/alerts.ts
+msgid "Process state changed"
+msgstr ""
+
+#: src/lib/alerts.ts
+msgid "Process Status"
+msgstr ""
 
 #. Use 'Key' if your language requires many more characters
 #: src/components/add-system.tsx
@@ -1938,6 +1958,10 @@ msgstr "Uruchamia się, gdy 15-minutowe średnie obciążenie systemu przekroczy
 #: src/lib/alerts.ts
 msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "Uruchamia się, gdy 5-minutowe średnie obciążenie systemu przekroczy ustawiony próg"
+
+#: src/lib/alerts.ts
+msgid "Triggers when a process matching the regex deviates from expected state"
+msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when a systemd service deviates from expected state"

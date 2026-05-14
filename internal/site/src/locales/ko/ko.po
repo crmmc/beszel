@@ -860,6 +860,10 @@ msgstr ""
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
 msgstr "<0>config.yml</0>에 정의되지 않은 기존 시스템은 삭제됩니다. 정기적으로 백업을 하세요."
 
+#: src/lib/alerts.ts
+msgid "Exists"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "활성 종료됨"
@@ -1288,6 +1292,10 @@ msgstr "시스템을 찾을 수 없습니다."
 msgid "No unsaved changes"
 msgstr ""
 
+#: src/lib/alerts.ts
+msgid "Not Exists"
+msgstr ""
+
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
@@ -1469,9 +1477,21 @@ msgstr "기록된 시간의 정확한 사용량"
 msgid "Preferred Language"
 msgstr "선호 언어"
 
+#: src/lib/alerts.ts
+msgid "Process Regex"
+msgstr ""
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Process started"
 msgstr "프로세스 시작됨"
+
+#: src/lib/alerts.ts
+msgid "Process state changed"
+msgstr ""
+
+#: src/lib/alerts.ts
+msgid "Process Status"
+msgstr ""
 
 #. Use 'Key' if your language requires many more characters
 #: src/components/add-system.tsx
@@ -1938,6 +1958,10 @@ msgstr "15분 부하 평균이 임계값을 초과하면 트리거됩니다."
 #: src/lib/alerts.ts
 msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "5분 부하 평균이 임계값을 초과하면 트리거됩니다."
+
+#: src/lib/alerts.ts
+msgid "Triggers when a process matching the regex deviates from expected state"
+msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when a systemd service deviates from expected state"
