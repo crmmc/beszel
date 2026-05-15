@@ -47,12 +47,16 @@ func (am *AlertManager) handleProcessAlertCheck(alertData CachedAlertData, actua
 	}
 	if alertData.Min <= 1 {
 		am.cancelPendingProcessAlert(alertID)
-		go am.sendProcessAlert(alertData, systemName, actual, false)
+		if alertData.Triggered == 0 {
+			go am.sendProcessAlert(alertData, systemName, actual, false)
+		}
 		return
 	}
 	if am.isProcessAlertDurationSatisfied(alertData, actual, time.Now()) {
 		am.cancelPendingProcessAlert(alertID)
-		go am.sendProcessAlert(alertData, systemName, actual, false)
+		if alertData.Triggered == 0 {
+			go am.sendProcessAlert(alertData, systemName, actual, false)
+		}
 	}
 }
 
