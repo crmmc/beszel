@@ -53,3 +53,10 @@ func (c *systemDataCache) Set(data *system.CombinedData, cacheTimeMs uint16) {
 	node.data = data
 	node.lastUpdate = time.Now()
 }
+
+// Clear drops cached snapshots so a policy change takes effect on the next request.
+func (c *systemDataCache) Clear() {
+	c.Lock()
+	defer c.Unlock()
+	c.cache = make(map[uint16]*cacheNode)
+}

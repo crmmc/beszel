@@ -10,8 +10,10 @@ import (
 
 	"github.com/henrygd/beszel/internal/hub/ws"
 
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/system"
+	hubconfig "github.com/henrygd/beszel/internal/hub/agentconfig"
 	"github.com/henrygd/beszel/internal/hub/expirymap"
 
 	"github.com/henrygd/beszel/internal/common"
@@ -115,12 +117,16 @@ func (sm *SystemManager) SyncAgentConfig(systemID string) {
 	if !ok {
 		return
 	}
+	if policy, err := hubconfig.NewStore(sm.hub).Resolve(systemID); err == nil {
+		system.setAgentConfigPolicy(policy)
+	}
+	system.markAgentConfigPending(true)
 	sm.configSyncWG.Add(1)
 	go func() {
 		defer sm.configSyncWG.Done()
 		ctx, cancel := context.WithTimeout(system.ctx, agentConfigSyncTimeout)
 		defer cancel()
-		if err := system.SyncAgentConfig(ctx); err != nil {
+		if err := system.syncAgentConfigLoop(ctx); err != nil {
 			sm.hub.Logger().Warn("Agent config sync failed", "system", systemID, "err", err)
 		}
 	}()
@@ -142,10 +148,16 @@ func (sm *SystemManager) SyncAgentConfigIfNeeded(systemID string) {
 	if !ok {
 		return
 	}
+	if !system.agentConfigPending.Load() {
+		return
+	}
+	if policy, err := hubconfig.NewStore(sm.hub).Resolve(systemID); err == nil {
+		system.setAgentConfigPolicy(policy)
+	}
 	sm.configSyncWG.Add(1)
 	go func() {
 		defer sm.configSyncWG.Done()
-		if err := system.syncAgentConfigIfNeeded(); err != nil {
+		if err := system.syncAgentConfigLoop(system.ctx); err != nil {
 			sm.hub.Logger().Warn("Agent config sync failed", "system", systemID, "err", err)
 		}
 	}()
@@ -181,6 +193,10 @@ func (sm *SystemManager) Initialize() error {
 			if !waitForContext(sm.ctx, sleepTime) {
 				return
 			}
+			if policy, err := hubconfig.NewStore(sm.hub).Resolve(system.Id); err == nil {
+				system.setAgentConfigPolicy(policy)
+			}
+			system.MarkAgentConfigPending()
 			_ = sm.AddSystem(system)
 		}
 	}()
@@ -362,7 +378,6 @@ func (sm *SystemManager) AddSystem(sys *System) error {
 	if sys.Id == "" || sys.Host == "" {
 		return errors.New("system missing required fields")
 	}
-
 	// Initialize system for monitoring
 	sys.manager = sm
 	sys.ctx, sys.cancel = sys.getContext(sm.ctx)
@@ -413,6 +428,12 @@ func (sm *SystemManager) AddRecord(record *core.Record, system *System) (err err
 	system.swapStatus(record.GetString("status"))
 	system.Host = record.GetString("host")
 	system.Port = record.GetString("port")
+	if !hubconfig.IsEmptyJSON(record.Get("agent_capabilities")) {
+		var cache shared.CapabilityCache
+		if err := hubconfig.DecodeJSON(record.Get("agent_capabilities"), &cache); err == nil {
+			system.setAgentCapabilities(&cache)
+		}
+	}
 
 	return sm.AddSystem(system)
 }
@@ -432,10 +453,12 @@ func (sm *SystemManager) AddWebSocketSystem(systemId string, agentVersion semver
 	system.WsConn = wsConn
 	system.setAgentVersion(agentVersion)
 	system.monitorsNeedSync.Store(true)
+	system.MarkAgentConfigPending()
 
 	if err := sm.AddRecord(systemRecord, system); err != nil {
 		return err
 	}
+	system.MarkAgentCapabilitiesForRefresh()
 	sm.SyncAgentConfigIfNeeded(systemId)
 
 	// Sync network monitors to the newly connected agent

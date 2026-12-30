@@ -4,8 +4,9 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/henrygd/beszel/internal/entities/system"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
+	"github.com/henrygd/beszel/internal/entities/system"
 )
 
 type processAlertInfo struct {
@@ -14,6 +15,9 @@ type processAlertInfo struct {
 }
 
 func (am *AlertManager) HandleProcessAlerts(systemRecord *core.Record, data *system.CombinedData) error {
+	if !am.collectorEnabled(systemRecord.Id, shared.CollectorProcessMonitor) {
+		return nil
+	}
 	alerts := am.alertsCache.GetAlertsByName(systemRecord.Id, "ProcessStatus")
 	if len(alerts) == 0 {
 		return nil

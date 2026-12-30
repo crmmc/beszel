@@ -20,6 +20,7 @@ import (
 	"github.com/henrygd/beszel/internal/hub/utils"
 	"github.com/henrygd/beszel/internal/hub/ws"
 
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/container"
 	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/proxmox"
@@ -41,25 +42,25 @@ import (
 )
 
 type System struct {
-	Id                     string                         `db:"id"`
-	Host                   string                         `db:"host"`
-	Port                   string                         `db:"port"`
-	Status                 string                         `db:"status"` // Use GetStatus/swapStatus after publishing the system.
-	statusMu               sync.RWMutex                   // Protects Status and exchanges used by alert transitions.
-	manager                *SystemManager                 // Manager that this system belongs to
-	sshMu                  sync.Mutex                     // Protects sshTransport creation
-	sshTransport           *transport.SSHTransport        // Owns the SSH connection to the agent
-	data                   *system.CombinedData           // Latest data from the agent, nil until it first reports
-	ctx                    context.Context                // Context for stopping the updater
-	cancel                 context.CancelFunc             // Stops and removes system from updater
-	WsConn                 *ws.WsConn                     // Handler for agent WebSocket connection
-	agentVersion           atomic.Pointer[semver.Version] // Use getAgentVersion/setAgentVersion
-	updateTicker           *time.Ticker                   // Ticker for updating the system
-	detailsFetched         atomic.Bool                    // True if static system details have been fetched and saved
-	smartFetching          atomic.Bool                    // True if SMART devices are currently being fetched
-	smartInterval          time.Duration                  // Interval for periodic SMART data updates
-	zfsFetching            atomic.Bool                    // True if ZFS pools are currently being fetched
-	zfsInterval            time.Duration                  // Interval for periodic ZFS detail data updates
+	Id             string                         `db:"id"`
+	Host           string                         `db:"host"`
+	Port           string                         `db:"port"`
+	Status         string                         `db:"status"` // Use GetStatus/swapStatus after publishing the system.
+	statusMu       sync.RWMutex                   // Protects Status and exchanges used by alert transitions.
+	manager        *SystemManager                 // Manager that this system belongs to
+	sshMu          sync.Mutex                     // Protects sshTransport creation
+	sshTransport   *transport.SSHTransport        // Owns the SSH connection to the agent
+	data           *system.CombinedData           // Latest data from the agent, nil until it first reports
+	ctx            context.Context                // Context for stopping the updater
+	cancel         context.CancelFunc             // Stops and removes system from updater
+	WsConn         *ws.WsConn                     // Handler for agent WebSocket connection
+	agentVersion   atomic.Pointer[semver.Version] // Use getAgentVersion/setAgentVersion
+	updateTicker   *time.Ticker                   // Ticker for updating the system
+	detailsFetched atomic.Bool                    // True if static system details have been fetched and saved
+	smartFetching  atomic.Bool                    // True if SMART devices are currently being fetched
+	smartInterval  time.Duration                  // Interval for periodic SMART data updates
+	zfsFetching    atomic.Bool                    // True if ZFS pools are currently being fetched
+	zfsInterval    time.Duration                  // Interval for periodic ZFS detail data updates
 
 	// A fresh connection needs a full monitor configuration sync.
 	monitorsNeedSync atomic.Bool
@@ -68,8 +69,19 @@ type System struct {
 	// Protected by recordsMu; realtime reads don't consume probes.
 	lastSavedMonitorProbe map[string]int64
 
-	requestFunc            func(context.Context, common.WebSocketAction, any, any) error
-	lastAgentConfigVersion uint64
+	requestFunc             func(context.Context, common.WebSocketAction, any, any) error
+	agentConfigSyncMu       sync.Mutex
+	agentConfigPolicyMu     sync.Mutex
+	agentConfigPolicy       shared.Policy
+	agentConfigPending      atomic.Bool
+	agentConfigGeneration   atomic.Uint64
+	lastAgentConfigGen      atomic.Uint64
+	capabilitiesMu          sync.RWMutex
+	agentCapabilities       *shared.CapabilityCache
+	capabilitiesNeedRefresh atomic.Bool
+	capabilitiesRefreshMu   sync.Mutex
+	capabilitiesRefreshDone chan struct{}
+	capabilitiesRefreshErr  error
 }
 
 // errSSHDisabled is returned instead of dialing SSH when DISABLE_SSH is set on the hub.
@@ -193,6 +205,13 @@ func (sys *System) update() error {
 		sys.handlePaused()
 		return nil
 	}
+	if sys.capabilitiesNeedRefresh.Swap(false) {
+		go func() {
+			if err := sys.RefreshAgentCapabilities(sys.ctx); err != nil {
+				sys.manager.hub.Logger().Debug("Agent capability refresh failed", "system", sys.Id, "err", err)
+			}
+		}()
+	}
 	if err := sys.syncAgentConfigIfNeeded(); err != nil {
 		return err
 	}
@@ -245,7 +264,7 @@ func (sys *System) update() error {
 	}
 
 	// Fetch and save SMART devices when system first comes online or at intervals
-	if backgroundSmartFetchEnabled() && sys.detailsFetched.Load() {
+	if backgroundSmartFetchEnabled() && sys.detailsFetched.Load() && sys.collectorAvailable(shared.CollectorSmart) {
 		if sys.smartInterval <= 0 {
 			sys.smartInterval = time.Hour
 		}
@@ -259,7 +278,7 @@ func (sys *System) update() error {
 	}
 
 	// Fetch and save ZFS pool details when system first comes online or at intervals
-	if backgroundZfsFetchEnabled() && sys.detailsFetched.Load() && sys.supportsZfsData() {
+	if backgroundZfsFetchEnabled() && sys.detailsFetched.Load() && sys.supportsZfsData() && sys.collectorAvailable(shared.CollectorStoragePools) {
 		if sys.zfsInterval <= 0 {
 			sys.zfsInterval = time.Hour
 		}
@@ -909,6 +928,8 @@ func (sys *System) getSSHTransport() (*transport.SSHTransport, error) {
 func (sys *System) onSSHConnect(agentVersion semver.Version) {
 	sys.setAgentVersion(agentVersion)
 	sys.monitorsNeedSync.Store(true)
+	sys.MarkAgentConfigPending()
+	sys.MarkAgentCapabilitiesForRefresh()
 	sys.manager.resetFailedSmartFetchState(sys.Id)
 	sys.manager.resetFailedZfsFetchState(sys.Id)
 }

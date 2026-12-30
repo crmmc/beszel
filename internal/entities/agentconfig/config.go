@@ -1,23 +1,46 @@
 package agentconfig
 
-import "fmt"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"sort"
+	"strings"
+)
 
 const (
-	CollectorDocker  = "docker"
-	CollectorSystemd = "systemd"
+	CollectorDocker             = "docker"
+	CollectorDockerImageUpdates = "dockerImageUpdates"
+	CollectorSystemd            = "systemd"
+	CollectorSystemdLogs        = "systemdLogs"
+	CollectorGPU                = "gpu"
+	CollectorSensors            = "sensors"
+	CollectorFans               = "fans"
+	CollectorBattery            = "battery"
+	CollectorWifi               = "wifi"
+	CollectorSmart              = "smart"
+	CollectorStoragePools       = "storagePools"
+	CollectorPackageUpdates     = "packageUpdates"
+	CollectorProxmox            = "proxmox"
+	CollectorProcessMonitor     = "processMonitor"
+	CollectorNetworkMonitors    = "networkMonitors"
 
 	StateApplied         = "applied"
 	StateOverriddenByEnv = "overridden_by_env"
 	StateUnsupported     = "unsupported"
 	StateInvalid         = "invalid"
+	StateDisabled        = "disabled"
+	StatePending         = "pending"
+	StateUnavailable     = "unavailable"
 
 	DefaultVersion uint64 = 0
 )
 
 type Policy struct {
-	Version         uint64            `json:"version" cbor:"0,keyasint"`
-	Collectors      []CollectorPolicy `json:"collectors" cbor:"1,keyasint"`
-	ProcessPatterns []string          `json:"processPatterns,omitempty" cbor:"2,keyasint,omitempty"`
+	Version            uint64            `json:"version" cbor:"0,keyasint"`
+	Collectors         []CollectorPolicy `json:"collectors" cbor:"1,keyasint"`
+	ProcessPatterns    []string          `json:"processPatterns,omitempty" cbor:"2,keyasint,omitempty"`
+	ProcessPatternsSet bool              `json:"-" cbor:"3,keyasint,omitempty"`
 }
 
 type CollectorPolicy struct {
@@ -27,9 +50,10 @@ type CollectorPolicy struct {
 }
 
 type Status struct {
-	AppliedVersion uint64            `json:"appliedVersion" cbor:"0,keyasint"`
-	Collectors     []CollectorStatus `json:"collectors" cbor:"1,keyasint"`
-	Errors         []ConfigError     `json:"errors,omitempty" cbor:"2,keyasint,omitempty"`
+	AppliedVersion      uint64            `json:"appliedVersion" cbor:"0,keyasint"`
+	Collectors          []CollectorStatus `json:"collectors" cbor:"1,keyasint"`
+	Errors              []ConfigError     `json:"errors,omitempty" cbor:"2,keyasint,omitempty"`
+	ProcessPatternsHash string            `json:"processPatternsHash,omitempty" cbor:"3,keyasint,omitempty"`
 }
 
 type CollectorStatus struct {
@@ -45,14 +69,53 @@ type ConfigError struct {
 	Message   string `json:"message" cbor:"1,keyasint"`
 }
 
-func BuiltInDefault() Policy {
-	return Policy{
-		Version: DefaultVersion,
-		Collectors: []CollectorPolicy{
-			{Name: CollectorDocker, Enabled: true, IntervalSeconds: 60},
-			{Name: CollectorSystemd, Enabled: true, IntervalSeconds: 600},
-		},
+type CollectorDefinition struct {
+	Name                   string
+	DefaultEnabled         bool
+	DefaultIntervalSeconds uint32
+	SupportsInterval       bool
+	Parent                 string
+}
+
+var collectorDefinitions = []CollectorDefinition{
+	{Name: CollectorDocker, DefaultEnabled: true, DefaultIntervalSeconds: 60, SupportsInterval: true},
+	{Name: CollectorDockerImageUpdates, DefaultEnabled: true, Parent: CollectorDocker},
+	{Name: CollectorSystemd, DefaultEnabled: true, DefaultIntervalSeconds: 600, SupportsInterval: true},
+	{Name: CollectorSystemdLogs, DefaultEnabled: true, Parent: CollectorSystemd},
+	{Name: CollectorGPU, DefaultEnabled: true},
+	{Name: CollectorSensors, DefaultEnabled: true},
+	{Name: CollectorFans, DefaultEnabled: true},
+	{Name: CollectorBattery, DefaultEnabled: true},
+	{Name: CollectorWifi, DefaultEnabled: true},
+	{Name: CollectorSmart, DefaultEnabled: true, DefaultIntervalSeconds: 3600, SupportsInterval: true},
+	{Name: CollectorStoragePools, DefaultEnabled: true, DefaultIntervalSeconds: 3600, SupportsInterval: true},
+	{Name: CollectorPackageUpdates, DefaultEnabled: true, DefaultIntervalSeconds: 3600, SupportsInterval: true},
+	{Name: CollectorProxmox, DefaultEnabled: true},
+	{Name: CollectorProcessMonitor, DefaultEnabled: true},
+	{Name: CollectorNetworkMonitors, DefaultEnabled: true},
+}
+
+func CollectorDefinitions() []CollectorDefinition {
+	return append([]CollectorDefinition(nil), collectorDefinitions...)
+}
+
+func FindDefinition(name string) (CollectorDefinition, bool) {
+	for _, definition := range collectorDefinitions {
+		if definition.Name == name {
+			return definition, true
+		}
 	}
+	return CollectorDefinition{}, false
+}
+
+func BuiltInDefault() Policy {
+	policy := Policy{Version: DefaultVersion, Collectors: make([]CollectorPolicy, 0, len(collectorDefinitions))}
+	for _, definition := range collectorDefinitions {
+		policy.Collectors = append(policy.Collectors, CollectorPolicy{
+			Name: definition.Name, Enabled: definition.DefaultEnabled, IntervalSeconds: definition.DefaultIntervalSeconds,
+		})
+	}
+	return policy
 }
 
 func NormalizeFullPolicy(policy Policy) Policy {
@@ -64,7 +127,11 @@ func OverlayPolicy(base Policy, override Policy) Policy {
 	if override.Version > 0 {
 		version = override.Version
 	}
-	result := Policy{Version: version}
+	result := Policy{Version: version, ProcessPatterns: base.ProcessPatterns, ProcessPatternsSet: base.ProcessPatternsSet}
+	if override.ProcessPatternsSet || override.ProcessPatterns != nil {
+		result.ProcessPatterns = append([]string(nil), override.ProcessPatterns...)
+		result.ProcessPatternsSet = override.ProcessPatternsSet
+	}
 	for _, baseCollector := range NormalizeCollectorOrder(base.Collectors) {
 		collector := baseCollector
 		if overrideCollector := FindCollector(override, baseCollector.Name); overrideCollector != nil {
@@ -76,9 +143,9 @@ func OverlayPolicy(base Policy, override Policy) Policy {
 }
 
 func NormalizeCollectorOrder(collectors []CollectorPolicy) []CollectorPolicy {
-	ordered := make([]CollectorPolicy, 0, len(BuiltInDefault().Collectors))
-	for _, base := range BuiltInDefault().Collectors {
-		if collector := findCollectorInList(collectors, base.Name); collector != nil {
+	ordered := make([]CollectorPolicy, 0, len(collectorDefinitions))
+	for _, definition := range collectorDefinitions {
+		if collector := findCollectorInList(collectors, definition.Name); collector != nil {
 			ordered = append(ordered, *collector)
 		}
 	}
@@ -88,18 +155,22 @@ func NormalizeCollectorOrder(collectors []CollectorPolicy) []CollectorPolicy {
 func ValidatePolicy(policy Policy, allowPartial bool) error {
 	seen := make(map[string]struct{}, len(policy.Collectors))
 	for _, collector := range policy.Collectors {
-		if !IsSupportedCollector(collector.Name) {
+		definition, supported := FindDefinition(collector.Name)
+		if !supported {
 			return fmt.Errorf("unsupported collector %q", collector.Name)
 		}
-		if collector.IntervalSeconds == 0 {
+		if definition.SupportsInterval && collector.IntervalSeconds == 0 {
 			return fmt.Errorf("%s interval must be greater than zero", collector.Name)
+		}
+		if !definition.SupportsInterval && collector.IntervalSeconds != 0 {
+			return fmt.Errorf("%s does not support an interval", collector.Name)
 		}
 		if _, ok := seen[collector.Name]; ok {
 			return fmt.Errorf("duplicate collector %q", collector.Name)
 		}
 		seen[collector.Name] = struct{}{}
 	}
-	if !allowPartial && len(seen) != len(BuiltInDefault().Collectors) {
+	if !allowPartial && len(seen) != len(collectorDefinitions) {
 		return fmt.Errorf("policy must include all collectors")
 	}
 	return nil
@@ -110,7 +181,15 @@ func FindCollector(policy Policy, name string) *CollectorPolicy {
 }
 
 func IsSupportedCollector(name string) bool {
-	return name == CollectorDocker || name == CollectorSystemd
+	_, supported := FindDefinition(name)
+	return supported
+}
+
+func HashProcessPatterns(patterns []string) string {
+	ordered := append([]string(nil), patterns...)
+	sort.Strings(ordered)
+	sum := sha256.Sum256([]byte(strings.Join(ordered, "\x00")))
+	return hex.EncodeToString(sum[:])
 }
 
 func findCollectorInList(collectors []CollectorPolicy, name string) *CollectorPolicy {

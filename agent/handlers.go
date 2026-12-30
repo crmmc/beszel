@@ -63,6 +63,7 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.GetPackageUpdates, &GetPackageUpdatesHandler{})
 	registry.Register(common.GetProxmoxGuestDetails, &GetProxmoxGuestDetailsHandler{})
 	registry.Register(common.SyncAgentConfig, &SyncAgentConfigHandler{})
+	registry.Register(common.GetAgentCapabilities, &GetAgentCapabilitiesHandler{})
 
 	return registry
 }
@@ -132,6 +133,9 @@ func (h *CheckFingerprintHandler) Handle(hctx *HandlerContext) error {
 type GetContainerLogsHandler struct{}
 
 func (h *GetContainerLogsHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorDocker) {
+		return errors.New("docker collector is disabled")
+	}
 	if hctx.Agent.dockerManager == nil {
 		return hctx.SendResponse("", hctx.RequestID)
 	}
@@ -157,6 +161,9 @@ func (h *GetContainerLogsHandler) Handle(hctx *HandlerContext) error {
 type GetContainerInfoHandler struct{}
 
 func (h *GetContainerInfoHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorDocker) {
+		return errors.New("docker collector is disabled")
+	}
 	if hctx.Agent.dockerManager == nil {
 		return hctx.SendResponse("", hctx.RequestID)
 	}
@@ -182,6 +189,9 @@ func (h *GetContainerInfoHandler) Handle(hctx *HandlerContext) error {
 type GetSmartDataHandler struct{}
 
 func (h *GetSmartDataHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorSmart) {
+		return errors.New("smart collector is disabled")
+	}
 	if hctx.Agent.smartManager == nil {
 		return hctx.SendResponse(smart.SmartDataResponse{Data: map[string]smart.SmartData{}}, hctx.RequestID)
 	}
@@ -202,6 +212,9 @@ func (h *GetSmartDataHandler) Handle(hctx *HandlerContext) error {
 type GetZfsDataHandler struct{}
 
 func (h *GetZfsDataHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorStoragePools) {
+		return errors.New("storage pool collector is disabled")
+	}
 	if hctx.Agent.storagePoolManager == nil {
 		return hctx.SendResponse(nil, hctx.RequestID)
 	}
@@ -220,6 +233,9 @@ func (h *GetZfsDataHandler) Handle(hctx *HandlerContext) error {
 type GetPackageUpdatesHandler struct{}
 
 func (h *GetPackageUpdatesHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorPackageUpdates) {
+		return errors.New("package update collector is disabled")
+	}
 	if hctx.Agent.packageUpdates == nil {
 		return hctx.SendResponse(system.PackageUpdates{}, hctx.RequestID)
 	}
@@ -234,6 +250,9 @@ func (h *GetPackageUpdatesHandler) Handle(hctx *HandlerContext) error {
 type GetSystemdInfoHandler struct{}
 
 func (h *GetSystemdInfoHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorSystemd) {
+		return errors.New("systemd collector is disabled")
+	}
 	if hctx.Agent.systemdManager == nil {
 		return errors.ErrUnsupported
 	}
@@ -265,11 +284,20 @@ func (h *SyncAgentConfigHandler) Handle(hctx *HandlerContext) error {
 	if err := cbor.Unmarshal(hctx.Request.Data, &policy); err != nil {
 		return err
 	}
-	if policy.ProcessPatterns != nil {
+	status, persisted := hctx.Agent.collectorPolicy.ApplyWithResult(policy)
+	if persisted && (policy.ProcessPatternsSet || policy.ProcessPatterns != nil) {
 		hctx.Agent.processMonitor.UpdatePatterns(policy.ProcessPatterns)
 	}
-	status := hctx.Agent.collectorPolicy.Apply(policy)
+	hctx.Agent.Lock()
+	hctx.Agent.applyCollectorPolicy()
+	hctx.Agent.Unlock()
 	return hctx.SendResponse(status, hctx.RequestID)
+}
+
+type GetAgentCapabilitiesHandler struct{}
+
+func (h *GetAgentCapabilitiesHandler) Handle(hctx *HandlerContext) error {
+	return hctx.SendResponse(hctx.Agent.capabilityReport(), hctx.RequestID)
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -279,6 +307,9 @@ func (h *SyncAgentConfigHandler) Handle(hctx *HandlerContext) error {
 type GetSystemdLogsHandler struct{}
 
 func (h *GetSystemdLogsHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorSystemdLogs) {
+		return errors.New("systemd log collector is disabled")
+	}
 	if hctx.Agent.systemdManager == nil {
 		return errors.ErrUnsupported
 	}
@@ -324,6 +355,9 @@ func (h *SyncNetworkMonitorsHandler) Handle(hctx *HandlerContext) error {
 type GetProxmoxGuestDetailsHandler struct{}
 
 func (h *GetProxmoxGuestDetailsHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorProxmox) {
+		return errors.New("proxmox collector is disabled")
+	}
 	if hctx.Agent.proxmoxManager == nil {
 		return errors.ErrUnsupported
 	}

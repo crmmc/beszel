@@ -18,6 +18,7 @@ import (
 	"github.com/henrygd/beszel/agent/deltatracker"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/common"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -95,9 +96,9 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	if useCgroup, exists := utils.GetEnv("USE_CGROUP"); exists {
 		agent.forceUseCgroup = useCgroup == "true"
 	}
+	agent.collectorPolicy = newCollectorPolicyState(agent.dataDir)
 	agent.initializeCpu()
 	agent.sensorConfig = agent.newSensorConfig()
-	agent.collectorPolicy = newCollectorPolicyState(agent.dataDir)
 
 	// Parse disk usage cache duration (e.g., "15m", "1h") to avoid waking sleeping disks
 	if diskUsageCache, exists := utils.GetEnv("DISK_USAGE_CACHE"); exists {
@@ -189,10 +190,11 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	agent.packageUpdates = newPackageUpdatesManager(agent.dataDir)
 
 	// initialize GPU manager
-	agent.gpuManager, err = NewGPUManager()
+	agent.gpuManager, err = newGPUManagerWithEnabled(agent.collectorEnabled(shared.CollectorGPU))
 	if err != nil {
 		slog.Debug("GPU", "err", err)
 	}
+	agent.applyCollectorPolicy()
 
 	// if debugging, print stats
 	if agent.debug {
@@ -232,7 +234,7 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 
 	// slog.Info("System data", "data", data, "cacheTimeMs", cacheTimeMs)
 
-	if a.dockerManager != nil {
+	if a.dockerManager != nil && a.collectorEnabled(shared.CollectorDocker) {
 		policy := a.currentCollectorPolicy().DockerPolicy()
 		if containerStats, err := a.dockerManager.getCachedDockerStats(policy); err == nil {
 			data.Containers = containerStats
@@ -242,7 +244,7 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 		}
 	}
 
-	if a.proxmoxManager != nil {
+	if a.proxmoxManager != nil && a.collectorEnabled(shared.CollectorProxmox) {
 		data.Info.ProxmoxConfigured = true
 		if guests, err := a.proxmoxManager.getGuests(cacheTimeMs); err == nil {
 			data.Proxmox = guests
@@ -253,13 +255,13 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 		}
 	}
 
-	if a.monitorManager != nil {
+	if a.monitorManager != nil && a.collectorEnabled(shared.CollectorNetworkMonitors) {
 		data.Monitors = a.monitorManager.GetResults(cacheTimeMs)
 		slog.Debug("Monitors", "data", data.Monitors)
 	}
 
 	// skip updating systemd services if cache time is not the default 60sec interval
-	if a.systemdManager != nil && cacheTimeMs == defaultDataCacheTimeMs {
+	if a.systemdManager != nil && cacheTimeMs == defaultDataCacheTimeMs && a.collectorEnabled(shared.CollectorSystemd) {
 		policy := a.currentCollectorPolicy().SystemdPolicy()
 		a.systemdManager.ApplyPolicy(policy)
 		if policy.Enabled {
@@ -280,7 +282,7 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 		}
 	}
 
-	if a.packageUpdates != nil {
+	if a.packageUpdates != nil && a.collectorEnabled(shared.CollectorPackageUpdates) {
 		data.Info.PackageUpdates = a.packageUpdates.get(time.Now())
 	}
 
@@ -309,8 +311,10 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 	}
 	slog.Debug("Extra FS", "data", data.Stats.ExtraFs)
 
-	if processes := a.processMonitor.Match(); processes != nil {
-		data.Processes = processes
+	if a.collectorEnabled(shared.CollectorProcessMonitor) {
+		if processes := a.processMonitor.Match(); processes != nil {
+			data.Processes = processes
+		}
 	}
 
 	a.cache.Set(data, cacheTimeMs)
@@ -323,6 +327,77 @@ func (a *Agent) currentCollectorPolicy() *collectorPolicyState {
 		a.collectorPolicy = newCollectorPolicyState(a.dataDir)
 	}
 	return a.collectorPolicy
+}
+
+func (a *Agent) collectorEnabled(name string) bool {
+	if a.collectorPolicy == nil {
+		return true
+	}
+	return a.currentCollectorPolicy().effectivePolicy(name).Enabled
+}
+
+func (a *Agent) applyCollectorPolicy() {
+	if a.cache != nil {
+		a.cache.Clear()
+	}
+	if a.collectorPolicy != nil {
+		if interval := a.currentCollectorPolicy().effectivePolicy(shared.CollectorSmart).IntervalSeconds; interval > 0 {
+			a.systemDetails.SmartInterval = time.Duration(interval) * time.Second
+			a.detailsDirty = true
+		}
+		if interval := a.currentCollectorPolicy().effectivePolicy(shared.CollectorStoragePools).IntervalSeconds; interval > 0 {
+			a.systemDetails.ZfsInterval = time.Duration(interval) * time.Second
+			a.detailsDirty = true
+		}
+	}
+	if a.systemdManager != nil {
+		a.systemdManager.ApplyPolicy(a.currentCollectorPolicy().SystemdPolicy())
+	}
+	if a.gpuManager != nil {
+		a.gpuManager.ApplyPolicy(a.collectorEnabled(shared.CollectorGPU))
+	}
+	if a.monitorManager != nil {
+		a.monitorManager.SetEnabled(a.collectorEnabled(shared.CollectorNetworkMonitors))
+	}
+	if a.dockerManager != nil {
+		dockerEnabled := a.collectorEnabled(shared.CollectorDocker)
+		if !dockerEnabled {
+			a.dockerManager.resetRuntimeStats()
+		}
+		a.dockerManager.setImageUpdatesEnabled(dockerEnabled && a.collectorEnabled(shared.CollectorDockerImageUpdates))
+	}
+	if a.packageUpdates != nil {
+		policy := a.currentCollectorPolicy().effectivePolicy(shared.CollectorPackageUpdates)
+		a.packageUpdates.SetEnabled(policy.Enabled)
+		if policy.IntervalSeconds > 0 {
+			a.packageUpdates.SetInterval(time.Duration(policy.IntervalSeconds) * time.Second)
+		}
+	}
+	if !a.collectorEnabled(shared.CollectorSystemd) {
+		a.systemInfo.Services = nil
+	}
+	a.systemInfo.SystemdLogs = a.collectorEnabled(shared.CollectorSystemd) &&
+		a.collectorEnabled(shared.CollectorSystemdLogs) &&
+		a.systemdManager != nil && a.systemdManager.logsEnabled
+	if !a.collectorEnabled(shared.CollectorPackageUpdates) {
+		a.systemInfo.PackageUpdates = nil
+	}
+	if !a.collectorEnabled(shared.CollectorProxmox) {
+		a.systemInfo.Proxmox = nil
+		a.systemInfo.ProxmoxConfigured = false
+	}
+	if !a.collectorEnabled(shared.CollectorWifi) {
+		a.systemInfo.WiFi = nil
+	}
+	if !a.collectorEnabled(shared.CollectorBattery) {
+		a.systemInfo.Battery = system.Battery{}
+	}
+	if !a.collectorEnabled(shared.CollectorGPU) {
+		a.systemInfo.GpuPct = 0
+	}
+	if !a.collectorEnabled(shared.CollectorSensors) {
+		a.systemInfo.DashboardTemp = 0
+	}
 }
 
 // Start initializes and starts the agent with optional WebSocket connection.

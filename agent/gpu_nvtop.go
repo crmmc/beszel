@@ -164,6 +164,10 @@ func (gm *GPUManager) startNvtopCollector(interval string, onFailure func()) {
 	go func() {
 		failures := 0
 		for {
+			if gm.disabled.Load() {
+				time.Sleep(time.Second)
+				continue
+			}
 			if err := gm.collectNvtopStats(interval); err != nil {
 				if onFailure != nil {
 					slog.Warn("Error collecting GPU data via nvtop", "err", err)

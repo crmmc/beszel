@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/container"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -117,6 +118,9 @@ func containerDeviation(c *container.Stats, expectedState uint8) uint8 {
 }
 
 func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
+	if !am.collectorEnabled(systemRecord.Id, shared.CollectorDocker) {
+		return nil
+	}
 	allAlerts := am.alertsCache.GetSystemAlerts(systemRecord.Id)
 	var dockerAlerts []CachedAlertData
 	for _, a := range allAlerts {

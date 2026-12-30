@@ -9,6 +9,7 @@ import (
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/henrygd/beszel"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/henrygd/beszel/internal/entities/zfs"
 )
@@ -27,6 +28,9 @@ func (sys *System) supportsZfsData() bool {
 // FetchAndSaveZfsPools fetches ZFS detail data from the agent and saves it to
 // the database. force bypasses the agent's detail cache for manual refreshes.
 func (sys *System) FetchAndSaveZfsPools(force bool) error {
+	if sys.manager != nil && !sys.collectorAvailable(shared.CollectorStoragePools) {
+		return errCollectorDisabled
+	}
 	zfsData, err := sys.FetchZfsDataFromAgent(force)
 	if err != nil {
 		sys.recordZfsFetchResult(err, 0)

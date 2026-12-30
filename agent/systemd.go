@@ -42,9 +42,6 @@ func canReadSystemJournal() bool {
 
 // systemdLogsEnabled reports whether service logs can be served to the hub.
 func systemdLogsEnabled() bool {
-	if skip, _ := utils.GetEnv("SKIP_SYSTEMD_LOGS"); skip == "true" {
-		return false
-	}
 	return canReadSystemJournal()
 }
 
@@ -78,7 +75,7 @@ type systemdManager struct {
 	serviceStatsMap map[string]*systemd.Service
 	isRunning       bool
 	hasFreshStats   bool
-	logsEnabled     bool // journal logs can be read and are not disabled via SKIP_SYSTEMD_LOGS
+	logsEnabled     bool // journal logs are readable; policy gates the handler separately
 	patterns        []string
 	intervalMu      sync.RWMutex
 	refreshInterval time.Duration
@@ -106,10 +103,6 @@ func isSystemdAvailable() bool {
 
 // newSystemdManager creates a new systemdManager.
 func newSystemdManager() (*systemdManager, error) {
-	if skipSystemd, _ := utils.GetEnv("SKIP_SYSTEMD"); skipSystemd == "true" {
-		return nil, nil
-	}
-
 	// Check if systemd is available on the system before attempting connection
 	if !isSystemdAvailable() {
 		slog.Debug("Systemd not available")
@@ -128,37 +121,46 @@ func newSystemdManager() (*systemdManager, error) {
 		slog.Debug("Systemd not available on dbus", "err", err)
 		return nil, nil
 	}
+	conn.Close()
 
 	manager := &systemdManager{
 		serviceStatsMap: make(map[string]*systemd.Service),
 		logsEnabled:     systemdLogsEnabled(),
 		patterns:        getServicePatterns(),
 		refreshInterval: defaultSystemdRefreshInterval,
-		enabled:         true,
+		enabled:         false,
 		refreshNow:      make(chan struct{}, 1),
 	}
-
-	manager.startWorker(conn)
 
 	return manager, nil
 }
 
-func (sm *systemdManager) startWorker(conn *dbus.Conn) {
+func (sm *systemdManager) startWorker() {
+	if sm.refreshNow == nil {
+		return
+	}
+	sm.Lock()
 	if sm.isRunning {
+		sm.Unlock()
 		return
 	}
 	sm.isRunning = true
-	// prime the service stats map with the current services
-	_ = sm.getServiceStats(conn, true)
+	sm.Unlock()
 	go sm.runWorker()
 }
 
 func (sm *systemdManager) runWorker() {
+	wasEnabled := false
 	for {
 		interval, enabled := sm.currentRefreshPolicy()
 		if !enabled {
+			wasEnabled = false
 			<-sm.refreshNow
 			continue
+		}
+		if !wasEnabled {
+			wasEnabled = true
+			_ = sm.getServiceStats(nil, true)
 		}
 		timer := time.NewTimer(interval)
 		select {
@@ -194,6 +196,8 @@ func (sm *systemdManager) ApplyPolicy(policy shared.CollectorPolicy) {
 		sm.Lock()
 		sm.hasFreshStats = false
 		sm.Unlock()
+	} else {
+		sm.startWorker()
 	}
 	sm.signalRefresh()
 }

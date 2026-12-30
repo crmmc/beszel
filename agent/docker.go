@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/henrygd/beszel/agent/deltatracker"
@@ -76,11 +77,12 @@ type dockerManager struct {
 	lastErr              error                       // Last collector-policy refresh error
 	includeStopped       bool                        // Whether to report stopped containers (DOCKER_STOPPED_CONTAINERS=true)
 
-	registryClient       *http.Client                  // Client for registry requests; nil uses a client with a 10-second timeout
-	imageUpdatesDisabled bool                          // Whether image update checks are disabled by configuration
-	imageUpdatesMutex    sync.RWMutex                  // Protects imageUpdates, its entries, and imageUpdatesRunning
-	imageUpdates         map[string]*imageUpdateStatus // Shared update status keyed by normalized image reference
-	imageUpdatesRunning  bool                          // Whether a background image-update batch is in progress
+	registryClient               *http.Client                  // Client for registry requests; nil uses a client with a 10-second timeout
+	imageUpdatesDisabled         bool                          // Whether image update checks are disabled by configuration
+	imageUpdatesDisabledByPolicy atomic.Bool                   // Policy gate for image update checks
+	imageUpdatesMutex            sync.RWMutex                  // Protects imageUpdates, its entries, and imageUpdatesRunning
+	imageUpdates                 map[string]*imageUpdateStatus // Shared update status keyed by normalized image reference
+	imageUpdatesRunning          bool                          // Whether a background image-update batch is in progress
 
 	// Cache-time-aware tracking for CPU stats (similar to cpu.go)
 	// Maps cache time intervals to container-specific CPU usage tracking
@@ -803,12 +805,7 @@ func (dm *dockerManager) deleteContainerStatsSync(id string) {
 // Creates a new http client for Docker or Podman API
 func newDockerManager(agent *Agent) *dockerManager {
 	dockerHost, exists := utils.GetEnv("DOCKER_HOST")
-	if exists {
-		// return nil if set to empty string
-		if dockerHost == "" {
-			return nil
-		}
-	} else {
+	if !exists || dockerHost == "" {
 		dockerHost = getDockerHost()
 	}
 
@@ -853,8 +850,6 @@ func newDockerManager(agent *Agent) *dockerManager {
 		userAgent: "Docker-Client/",
 	}
 
-	dockerImageCheck, _ := utils.GetEnv("DOCKER_IMAGE_CHECK")
-
 	// Read container exclusion patterns from environment variable
 	var excludeContainers []string
 	if excludeStr, set := utils.GetEnv("EXCLUDE_CONTAINERS"); set && excludeStr != "" {
@@ -896,7 +891,7 @@ func newDockerManager(agent *Agent) *dockerManager {
 		excludeContainers:    excludeContainers,
 		nameTemplate:         nameTemplate,
 		includeStopped:       includeStopped,
-		imageUpdatesDisabled: dockerImageCheck == "false",
+		imageUpdatesDisabled: false,
 
 		// Initialize cache-time-aware tracking structures
 		lastCpuContainer:    make(map[uint16]map[string]uint64),
@@ -907,12 +902,51 @@ func newDockerManager(agent *Agent) *dockerManager {
 		lastNetworkReadTime: make(map[uint16]map[string]time.Time),
 		lastBlockIO:         make(map[uint16]map[string]blockIOSample),
 	}
+	manager.imageUpdatesDisabledByPolicy.Store(false)
 
 	// Best-effort startup probe. If the engine is not ready yet, getDockerStats will
 	// retry after the first successful /containers/json request.
-	_, _ = manager.checkDockerVersion()
+	if agent == nil || agent.collectorEnabled(shared.CollectorDocker) {
+		_, _ = manager.checkDockerVersion()
+	}
 
 	return manager
+}
+
+func (dm *dockerManager) setImageUpdatesEnabled(enabled bool) {
+	dm.imageUpdatesDisabledByPolicy.Store(!enabled)
+}
+
+// resetRuntimeStats drops samples from before a disable so re-enabling starts fresh.
+func (dm *dockerManager) resetRuntimeStats() {
+	dm.statsMu.Lock()
+	dm.lastStats = nil
+	dm.lastStatsAt = time.Time{}
+	dm.lastErr = nil
+	dm.statsMu.Unlock()
+
+	dm.containerStatsMutex.Lock()
+	dm.containerStatsMap = make(map[string]*container.Stats)
+	dm.validIds = nil
+	dm.lastCpuContainer = make(map[uint16]map[string]uint64)
+	dm.lastCpuSystem = make(map[uint16]map[string]uint64)
+	dm.lastCpuReadTime = make(map[uint16]map[string]time.Time)
+	dm.networkSentTrackers = make(map[uint16]*deltatracker.DeltaTracker[string, uint64])
+	dm.networkRecvTrackers = make(map[uint16]*deltatracker.DeltaTracker[string, uint64])
+	dm.lastNetworkReadTime = make(map[uint16]map[string]time.Time)
+	dm.lastBlockIO = make(map[uint16]map[string]blockIOSample)
+	dm.hasBlockIO = false
+	dm.containerStatsMutex.Unlock()
+}
+
+func (dm *dockerManager) available() bool {
+	resp, err := dm.client.Get("http://localhost/_ping")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode == http.StatusOK
 }
 
 // checkDockerVersion checks Docker version and sets goodDockerVersion if at least 25.0.0.

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/henrygd/beszel/internal/entities/systemd"
 
@@ -24,6 +25,9 @@ const maxListedServices = 10
 // 10 minutes, so a shorter delay could never observe new data before expiring, and
 // that poll interval already hides services that fail and restart quickly.
 func (am *AlertManager) HandleSystemdAlerts(systemRecord *core.Record) error {
+	if !am.collectorEnabled(systemRecord.Id, shared.CollectorSystemd) {
+		return nil
+	}
 	alerts := am.alertsCache.GetAlertsByName(systemRecord.Id, alertNameSystemdFailed)
 	if len(alerts) == 0 {
 		return nil

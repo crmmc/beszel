@@ -37,6 +37,7 @@ export interface SystemRecord extends RecordModel {
 	updated: string
 	agent_config_override?: AgentPolicy | null
 	agent_config_status?: AgentConfigStatus | null
+	agent_capabilities?: AgentCapabilitiesCache | null
 	agent_config_version?: number
 	/** null for systems saved before tags were added */
 	tags?: string[] | null
@@ -552,8 +553,30 @@ export interface UserSettings {
 	chartSync?: ChartSync
 }
 
-export type AgentCollectorName = "docker" | "systemd"
-export type AgentCollectorState = "applied" | "overridden_by_env" | "unsupported" | "invalid"
+export type AgentCollectorName =
+	| "docker"
+	| "dockerImageUpdates"
+	| "systemd"
+	| "systemdLogs"
+	| "gpu"
+	| "sensors"
+	| "fans"
+	| "battery"
+	| "wifi"
+	| "smart"
+	| "storagePools"
+	| "packageUpdates"
+	| "proxmox"
+	| "processMonitor"
+	| "networkMonitors"
+export type AgentCollectorState =
+	| "applied"
+	| "overridden_by_env"
+	| "unsupported"
+	| "unavailable"
+	| "disabled"
+	| "pending"
+	| "invalid"
 
 export interface AgentCollectorPolicy {
 	name: AgentCollectorName
@@ -583,8 +606,26 @@ export interface AgentConfigStatus {
 export interface AgentConfigCounts {
 	inherited: number
 	overridden: number
-	envOverridden: number
-	unsupported: number
+	envOverridden?: number
+	unsupported?: number
+	unavailable?: number
+}
+
+export interface AgentCapability {
+	name: AgentCollectorName
+	supported: boolean
+	available: boolean
+	reason?: string
+}
+
+export interface AgentCapabilitiesCache {
+	protocolVersion: number
+	agentVersion?: string
+	discoverySupported: boolean
+	reason?: string
+	collectors?: AgentCapability[]
+	/** Unix timestamp in seconds. */
+	refreshedAt: number
 }
 
 export interface AgentConfigResponse {
@@ -597,6 +638,8 @@ export interface SystemAgentConfigResponse {
 	resolved: AgentPolicy
 	override?: AgentPolicy
 	status: AgentConfigStatus
+	capabilities?: AgentCapabilitiesCache
+	capabilityRefreshedAt?: number
 }
 
 export type ChartSync = "off" | "crosshair" | "tooltip"

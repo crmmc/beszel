@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/henrygd/beszel/internal/entities/systemd"
 
@@ -32,6 +33,9 @@ type serviceAlertInfo struct {
 }
 
 func (am *AlertManager) HandleServiceAlerts(systemRecord *core.Record, data *system.CombinedData) error {
+	if !am.collectorEnabled(systemRecord.Id, shared.CollectorSystemd) {
+		return nil
+	}
 	alerts := am.alertsCache.GetAlertsByName(systemRecord.Id, "ServiceStatus")
 	if len(alerts) == 0 {
 		return nil

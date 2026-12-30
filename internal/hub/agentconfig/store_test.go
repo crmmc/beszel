@@ -90,7 +90,9 @@ func TestStoreClearsPerSystemOverride(t *testing.T) {
 	resolved, err := store.Resolve(system.Id)
 
 	require.NoError(t, err)
-	require.Equal(t, shared.BuiltInDefault(), resolved)
+	expected := shared.BuiltInDefault()
+	expected.ProcessPatternsSet = true
+	require.Equal(t, expected, resolved)
 }
 
 func TestStoreSavesStatus(t *testing.T) {

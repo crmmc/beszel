@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/coreos/go-systemd/v22/dbus"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/systemd"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -218,9 +218,6 @@ func TestSystemdLogsEnabled(t *testing.T) {
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 
 	assert.True(t, systemdLogsEnabled())
-
-	t.Setenv("SKIP_SYSTEMD_LOGS", "true")
-	assert.False(t, systemdLogsEnabled())
 }
 
 func TestUnescapeServiceNameInvalid(t *testing.T) {

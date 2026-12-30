@@ -9,8 +9,11 @@ import (
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/smart"
 )
+
+var errCollectorDisabled = errors.New("collector is disabled")
 
 type smartFetchState struct {
 	LastAttempt int64
@@ -19,6 +22,9 @@ type smartFetchState struct {
 
 // FetchAndSaveSmartDevices fetches SMART data from the agent and saves it to the database
 func (sys *System) FetchAndSaveSmartDevices() error {
+	if sys.manager != nil && !sys.collectorAvailable(shared.CollectorSmart) {
+		return errCollectorDisabled
+	}
 	response, err := sys.FetchSmartDataFromAgent()
 	if err != nil {
 		sys.recordSmartFetchResult(err, 0)

@@ -56,6 +56,16 @@ func TestCacheGetSet(t *testing.T) {
 	assert.False(t, isCached)
 }
 
+func TestCacheClear(t *testing.T) {
+	cache := NewSystemDataCache()
+	cache.Set(createTestCacheData(), 1000)
+
+	cache.Clear()
+
+	_, isCached := cache.Get(1000)
+	require.False(t, isCached)
+}
+
 func TestCacheFreshness(t *testing.T) {
 	cache := NewSystemDataCache()
 	data := createTestCacheData()

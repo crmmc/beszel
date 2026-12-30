@@ -103,6 +103,11 @@ func hasWirelessDevice(dir string) bool {
 	return len(names) > 0
 }
 
+// Available reports whether a wireless device or OpenWrt iwinfo is present.
+func Available() bool {
+	return hasWirelessDevice(wiphyClassDir) || hasIwinfo()
+}
+
 func collect(ctx context.Context) map[string]system.WiFi {
 	var client linuxClient
 	if hasWirelessDevice(wiphyClassDir) {

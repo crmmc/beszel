@@ -31,7 +31,7 @@ func normalizedImageReference(image string) string {
 // refreshImageUpdates starts at most one background batch. Neither its network
 // work nor its completion is part of the container metrics wait group.
 func (dm *dockerManager) refreshImageUpdates(containers []*container.ApiInfo, now time.Time) {
-	if dm.imageUpdatesDisabled {
+	if dm.imageUpdatesDisabled || dm.imageUpdatesDisabledByPolicy.Load() {
 		return
 	}
 	dm.imageUpdatesMutex.Lock()
@@ -100,6 +100,9 @@ func (dm *dockerManager) refreshImageUpdates(containers []*container.ApiInfo, no
 }
 
 func (dm *dockerManager) cachedImageUpdate(image string) bool {
+	if dm.imageUpdatesDisabled || dm.imageUpdatesDisabledByPolicy.Load() {
+		return false
+	}
 	key := normalizedImageReference(image)
 	dm.imageUpdatesMutex.RLock()
 	defer dm.imageUpdatesMutex.RUnlock()

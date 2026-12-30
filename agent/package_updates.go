@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/henrygd/beszel/agent/utils"
@@ -52,26 +53,65 @@ type packageUpdatesManager struct {
 	result    packageUpdatesResult
 	checkedAt time.Time
 	running   bool
+	disabled  atomic.Bool
+	ctx       context.Context
+	cancel    context.CancelFunc
 }
 
-// newPackageUpdatesManager returns nil if disabled or no supported package manager
-// is found. Agents running in a container are skipped because the container's
-// package database is not the host's. dataDir holds the package managers' per-user
-// caches and state, which they cannot write to their usual locations as the agent user.
+// newPackageUpdatesManager returns nil when no supported package manager is
+// found. Policy gates collection after construction. Agents running in a container
+// are skipped because the container's package database is not the host's. dataDir
+// holds the package managers' per-user caches and state, which they cannot write
+// to their usual locations as the agent user.
 func newPackageUpdatesManager(dataDir string) *packageUpdatesManager {
 	if runtime.GOOS != "linux" || runningInContainer() {
 		return nil
 	}
 	interval, enabled := packageUpdatesInterval()
-	if !enabled {
-		return nil
+	if !enabled || interval <= 0 {
+		interval = defaultPackageUpdatesInterval
 	}
 	name, check := detectPackageManager(dataDir)
 	if check == nil {
 		return nil
 	}
 	slog.Debug("Package updates", "manager", name, "interval", interval)
-	return &packageUpdatesManager{name: name, check: check, interval: interval}
+	ctx, cancel := context.WithCancel(context.Background())
+	pm := &packageUpdatesManager{name: name, check: check, interval: interval, ctx: ctx, cancel: cancel}
+	pm.disabled.Store(false)
+	return pm
+}
+
+func (pm *packageUpdatesManager) SetEnabled(enabled bool) {
+	pm.Lock()
+	defer pm.Unlock()
+	if !enabled {
+		pm.disabled.Store(true)
+		pm.result = packageUpdatesResult{}
+		pm.checkedAt = time.Time{}
+		if pm.cancel != nil {
+			pm.cancel()
+			pm.cancel = nil
+		}
+		return
+	}
+	if !pm.disabled.Swap(false) {
+		return
+	}
+	pm.ctx, pm.cancel = context.WithCancel(context.Background())
+}
+
+func (pm *packageUpdatesManager) SetInterval(interval time.Duration) {
+	if interval <= 0 {
+		return
+	}
+	pm.Lock()
+	defer pm.Unlock()
+	if pm.interval == interval {
+		return
+	}
+	pm.interval = interval
+	pm.checkedAt = time.Time{}
 }
 
 // packageUpdatesInterval reads PACKAGE_UPDATES_INTERVAL as a Go duration such as
@@ -99,6 +139,9 @@ func packageUpdatesInterval() (interval time.Duration, enabled bool) {
 func (pm *packageUpdatesManager) get(now time.Time) []uint16 {
 	pm.Lock()
 	defer pm.Unlock()
+	if pm.disabled.Load() {
+		return nil
+	}
 	if !pm.running && (pm.checkedAt.IsZero() || now.Sub(pm.checkedAt) >= pm.interval) {
 		pm.running = true
 		go pm.refresh()
@@ -110,6 +153,9 @@ func (pm *packageUpdatesManager) get(now time.Time) []uint16 {
 func (pm *packageUpdatesManager) list() system.PackageUpdates {
 	pm.Lock()
 	defer pm.Unlock()
+	if pm.disabled.Load() {
+		return system.PackageUpdates{}
+	}
 	data := system.PackageUpdates{
 		Manager:       pm.name,
 		SecurityKnown: pm.result.securityKnown,
@@ -122,7 +168,13 @@ func (pm *packageUpdatesManager) list() system.PackageUpdates {
 }
 
 func (pm *packageUpdatesManager) refresh() {
-	ctx, cancel := context.WithTimeout(context.Background(), packageUpdatesTimeout)
+	pm.Lock()
+	baseCtx := pm.ctx
+	pm.Unlock()
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(baseCtx, packageUpdatesTimeout)
 	defer cancel()
 	result, err := pm.check(ctx)
 	if err != nil {
@@ -130,8 +182,10 @@ func (pm *packageUpdatesManager) refresh() {
 		result = packageUpdatesResult{}
 	}
 	pm.Lock()
-	pm.result = result
-	pm.checkedAt = time.Now()
+	if !pm.disabled.Load() && ctx.Err() == nil {
+		pm.result = result
+		pm.checkedAt = time.Now()
+	}
 	pm.running = false
 	pm.Unlock()
 }

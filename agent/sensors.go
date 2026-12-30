@@ -51,9 +51,8 @@ func (a *Agent) newSensorConfig() *SensorConfig {
 	sensorsEnvVal, sensorsSet := utils.GetEnv("SENSORS")
 	skipCollection := sensorsSet && sensorsEnvVal == ""
 	sensorsTimeout, _ := utils.GetEnv("SENSORS_TIMEOUT")
-	skipGPU, _ := utils.GetEnv("SKIP_GPU")
 
-	config := a.newSensorConfigWithEnv(primarySensor, sysSensors, sensorsEnvVal, sensorsTimeout, skipCollection, skipGPU == "true")
+	config := a.newSensorConfigWithEnv(primarySensor, sysSensors, sensorsEnvVal, sensorsTimeout, skipCollection, false)
 
 	// FAN_SENSORS uses the same syntax as SENSORS, matched against fan keys
 	fanSensorsEnvVal, fanSensorsSet := utils.GetEnv("FAN_SENSORS")
@@ -96,13 +95,13 @@ func (a *Agent) newSensorConfigWithEnv(primarySensor, sysSensors, sensorsEnvVal,
 		// gopsutil reads every temp*_input before results can be filtered, so
 		// point it at a shadow tree built from the effective sysfs root instead.
 		if shadow, err := buildNonGpuSysShadow(effectiveSysRoot(config.context)); err == nil {
-			slog.Info("SKIP_GPU enabled, using non-GPU sensor sysfs shadow", "path", shadow)
+			slog.Info("GPU collection disabled, using non-GPU sensor sysfs shadow", "path", shadow)
 			config.sensorShadow = shadow
 			config.context = context.WithValue(config.context,
 				common.EnvKey, common.EnvMap{common.HostSysEnvKey: shadow},
 			)
 		} else {
-			slog.Warn("SKIP_GPU sensor shadow unavailable, falling back to post-read filtering", "err", err)
+			slog.Warn("GPU sensor shadow unavailable, falling back to post-read filtering", "err", err)
 		}
 	}
 

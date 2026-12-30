@@ -66,6 +66,9 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 
 	for _, alertData := range alerts {
 		name := alertData.Name
+		if !am.alertSourceEnabled(systemRecord.Id, name) {
+			continue
+		}
 		var val float64
 		unit := "%"
 		// names the disk or sensor behind val in a one-minute notification

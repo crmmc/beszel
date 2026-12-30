@@ -205,6 +205,7 @@ func (h *Hub) registerApiRoutes(se *core.ServeEvent) error {
 	apiAuth.PUT("/agent-config/default", h.updateDefaultAgentConfig).BindFunc(requireAdminRole)
 	apiAuth.GET("/agent-config/system/{id}", h.getSystemAgentConfig).BindFunc(requireAdminRole)
 	apiAuth.PUT("/agent-config/system/{id}", h.updateSystemAgentConfig).BindFunc(requireAdminRole)
+	apiAuth.POST("/agent-config/system/{id}/refresh-capabilities", h.refreshAgentCapabilities).BindFunc(requireAdminRole)
 	apiAuth.POST("/agent-config/apply-all", h.applyAgentConfigToAll).BindFunc(requireAdminRole)
 	// get config.yml content
 	apiAuth.GET("/config-yaml", config.GetYamlConfig).BindFunc(requireAdminRole)

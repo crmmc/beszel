@@ -160,6 +160,9 @@ func (c *nvmlCollector) start() {
 }
 
 func (c *nvmlCollector) collect() {
+	if c.gm.disabled.Load() {
+		return
+	}
 	c.gm.Lock()
 	defer c.gm.Unlock()
 

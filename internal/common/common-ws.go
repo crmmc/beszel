@@ -34,6 +34,8 @@ const (
 	GetProxmoxGuestDetails
 	// Sync agent collector policy from hub to agent
 	SyncAgentConfig
+	// Request the agent's collector capability report
+	GetAgentCapabilities
 	// Add new actions here...
 )
 

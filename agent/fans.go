@@ -166,7 +166,7 @@ func (config *SensorConfig) filterFanKeys(fans map[string]uint16) map[string]uin
 	return fans
 }
 
-// filterFans drops GPU chips (SKIP_GPU) and fans excluded by FAN_SENSORS in a
+// filterFans drops GPU chips when GPU collection is disabled and fans excluded by FAN_SENSORS in a
 // single pass, without touching the shared cache backing array.
 func (config *SensorConfig) filterFans(sensors []fanSensor) []fanSensor {
 	kept := make([]fanSensor, 0, len(sensors))

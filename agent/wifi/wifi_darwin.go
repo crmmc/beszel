@@ -47,3 +47,6 @@ func collect(ctx context.Context) map[string]system.WiFi {
 	}
 	return result
 }
+
+// Available cannot be checked without running an external command.
+func Available() bool { return true }

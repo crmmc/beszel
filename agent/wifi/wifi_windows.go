@@ -94,6 +94,9 @@ func collect(ctx context.Context) map[string]system.WiFi {
 	return result
 }
 
+// Available is checked by the native WLAN query during collection.
+func Available() bool { return true }
+
 // profileName returns the WLAN profile name when it differs from the SSID, so
 // connections through different profiles for the same SSID can be told apart.
 func profileName(profile []uint16, ssid string) string {

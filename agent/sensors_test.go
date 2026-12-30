@@ -825,10 +825,8 @@ func TestSkipGpuSensorShadowKeepsThermalZonesWithoutNonGpuHwmon(t *testing.T) {
 }
 
 func TestNewSensorConfigSkipGpuWiresShadow(t *testing.T) {
-	t.Setenv("SKIP_GPU", "true")
-
 	agent := &Agent{}
-	config := agent.newSensorConfig()
+	config := agent.newSensorConfigWithEnv("", "", "", "", false, true)
 
 	assert.True(t, config.skipGPU)
 	if runtime.GOOS != "linux" {

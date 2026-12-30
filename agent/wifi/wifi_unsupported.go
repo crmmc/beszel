@@ -9,3 +9,5 @@ import (
 )
 
 func collect(context.Context) map[string]system.WiFi { return nil }
+
+func Available() bool { return false }

@@ -20,11 +20,13 @@ const monitorIdleTimeout = 3 * time.Minute
 type MonitorManager struct {
 	mu          sync.RWMutex
 	monitors    map[string]*monitorTask // keyed by monitor ID
+	configs     map[string]monitor.Config
 	probe       monitorProbe
 	certCheck   certChecker
 	resumeGuard monitorResumeGuard
 	agent       *Agent // Reference to the parent agent; nil means the hub is never idle
 	idle        atomic.Bool
+	disabled    atomic.Bool
 }
 
 func newMonitorManager(agent *Agent) *MonitorManager {
@@ -34,22 +36,33 @@ func newMonitorManager(agent *Agent) *MonitorManager {
 }
 
 func newMonitorManagerWithProbe(probe monitorProbe) *MonitorManager {
-	return &MonitorManager{monitors: make(map[string]*monitorTask), probe: probe, certCheck: checkCert}
+	manager := &MonitorManager{monitors: make(map[string]*monitorTask), configs: make(map[string]monitor.Config), probe: probe, certCheck: checkCert}
+	manager.disabled.Store(false)
+	return manager
 }
 
 // SyncMonitors replaces all monitor tasks with the given configs.
 func (pm *MonitorManager) SyncMonitors(configs []monitor.Config) {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
-
-	// Build set of new keys
-	newKeys := make(map[string]monitor.Config, len(configs))
-	for _, cfg := range configs {
-		if cfg.ID == "" {
-			continue
-		}
-		newKeys[cfg.ID] = cfg
+	if pm.configs == nil {
+		pm.configs = make(map[string]monitor.Config)
 	}
+	pm.configs = make(map[string]monitor.Config, len(configs))
+	for _, cfg := range configs {
+		if cfg.ID != "" {
+			pm.configs[cfg.ID] = cfg
+		}
+	}
+	if pm.disabled.Load() {
+		pm.stopTasksLocked()
+		return
+	}
+	pm.syncTasksLocked()
+}
+
+func (pm *MonitorManager) syncTasksLocked() {
+	newKeys := pm.configs
 
 	// Stop removed monitors
 	for key, task := range pm.monitors {
@@ -77,6 +90,25 @@ func (pm *MonitorManager) SyncMonitors(configs []monitor.Config) {
 	if len(pm.monitors) == 0 {
 		pm.resumeGuard.shutdown()
 	}
+}
+
+func (pm *MonitorManager) stopTasksLocked() {
+	for key, task := range pm.monitors {
+		task.cancel()
+		delete(pm.monitors, key)
+	}
+	pm.resumeGuard.shutdown()
+}
+
+func (pm *MonitorManager) SetEnabled(enabled bool) {
+	pm.mu.Lock()
+	defer pm.mu.Unlock()
+	pm.disabled.Store(!enabled)
+	if !enabled {
+		pm.stopTasksLocked()
+		return
+	}
+	pm.syncTasksLocked()
 }
 
 // HandleSyncRequest applies a full or incremental monitor sync request.
@@ -112,6 +144,14 @@ func (pm *MonitorManager) UpsertMonitor(config monitor.Config, runNow bool) (*mo
 	}
 
 	pm.mu.Lock()
+	if pm.configs == nil {
+		pm.configs = make(map[string]monitor.Config)
+	}
+	pm.configs[config.ID] = config
+	if pm.disabled.Load() {
+		pm.mu.Unlock()
+		return nil, nil
+	}
 	task, exists := pm.monitors[config.ID]
 	if exists && task.config == config {
 		pm.mu.Unlock()
@@ -162,6 +202,7 @@ func (pm *MonitorManager) DeleteMonitor(id string) {
 		task.cancel()
 		delete(pm.monitors, id)
 	}
+	delete(pm.configs, id)
 	if len(pm.monitors) == 0 {
 		pm.resumeGuard.shutdown()
 	}
@@ -171,6 +212,9 @@ func (pm *MonitorManager) DeleteMonitor(id string) {
 func (pm *MonitorManager) GetResults(durationMs uint16) map[string]monitor.Result {
 	pm.mu.RLock()
 	defer pm.mu.RUnlock()
+	if pm.disabled.Load() {
+		return nil
+	}
 
 	results := make(map[string]monitor.Result, len(pm.monitors))
 	now := time.Now()
@@ -211,9 +255,5 @@ func (pm *MonitorManager) hubIdle() bool {
 func (pm *MonitorManager) Stop() {
 	pm.mu.Lock()
 	defer pm.mu.Unlock()
-	for key, task := range pm.monitors {
-		task.cancel()
-		delete(pm.monitors, key)
-	}
-	pm.resumeGuard.shutdown()
+	pm.stopTasksLocked()
 }

@@ -12,6 +12,7 @@ import (
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/monitor"
 )
 
@@ -96,6 +97,9 @@ func (am *AlertManager) bindNetworkMonitorAlertEvents() {
 // using its exact payload (dashboard requests can replace the cached payload).
 // Omitted results and disconnected systems never imply recovery.
 func (am *AlertManager) HandleNetworkMonitorAlerts(systemRecord *core.Record, results map[string]monitor.Result) error {
+	if !am.collectorEnabled(systemRecord.Id, shared.CollectorNetworkMonitors) {
+		return nil
+	}
 	// Certificate info is stored by direct SQL without record hooks, so drop the
 	// cached expiry times when a result carries a different expiry. The agent
 	// resends unchanged info hourly for certificates that are about to expire.
@@ -165,6 +169,9 @@ func networkMonitorTransitionPending(alerts []CachedAlertData, monitors map[stri
 }
 
 func (am *AlertManager) evaluateNetworkMonitorAlerts(app core.App, systemID string, results map[string]monitor.Result) error {
+	if !am.collectorEnabled(systemID, shared.CollectorNetworkMonitors) {
+		return nil
+	}
 	var messages []AlertMessageData
 	err := app.RunInTransaction(func(tx core.App) error {
 		// Read configuration inside the transaction so concurrent threshold changes,

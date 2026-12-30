@@ -17,6 +17,7 @@ import (
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/agent/wifi"
 	"github.com/henrygd/beszel/agent/zfs"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/container"
 	"github.com/henrygd/beszel/internal/entities/system"
 
@@ -166,13 +167,15 @@ func (a *Agent) getSystemStats(cacheTimeMs uint16) system.Stats {
 	var systemStats system.Stats
 
 	// battery
-	if batteries, err := battery.GetBatteryStats(); err == nil {
-		systemStats.Batteries = make(map[string]uint8, len(batteries))
-		for _, device := range batteries {
-			systemStats.Batteries[device.Name] = device.Percent
-		}
-		if primary, ok := battery.Primary(batteries); ok {
-			systemStats.Battery = [2]uint8{primary.Percent, primary.State}
+	if a.collectorEnabled(shared.CollectorBattery) {
+		if batteries, err := battery.GetBatteryStats(); err == nil {
+			systemStats.Batteries = make(map[string]uint8, len(batteries))
+			for _, device := range batteries {
+				systemStats.Batteries[device.Name] = device.Percent
+			}
+			if primary, ok := battery.Primary(batteries); ok {
+				systemStats.Battery = [2]uint8{primary.Percent, primary.State}
+			}
 		}
 	}
 
@@ -226,8 +229,10 @@ func (a *Agent) getSystemStats(cacheTimeMs uint16) system.Stats {
 	a.updateDiskIo(cacheTimeMs, &systemStats)
 
 	// storage pool stats
-	a.storagePoolManager.Update(&systemStats)
-	a.storagePoolManager.markDuplicateCharts(&systemStats, a.fsStats, btrfs.MountID)
+	if a.collectorEnabled(shared.CollectorStoragePools) {
+		a.storagePoolManager.Update(&systemStats)
+		a.storagePoolManager.markDuplicateCharts(&systemStats, a.fsStats, btrfs.MountID)
+	}
 
 	// network stats (per cache interval)
 	a.updateNetworkStats(cacheTimeMs, &systemStats)
@@ -237,13 +242,19 @@ func (a *Agent) getSystemStats(cacheTimeMs uint16) system.Stats {
 
 	// temperatures
 	// TODO: maybe refactor to methods on systemStats
-	a.updateTemperatures(&systemStats)
+	if a.collectorEnabled(shared.CollectorSensors) {
+		a.sensorConfig.skipGPU = !a.collectorEnabled(shared.CollectorGPU)
+		a.updateTemperatures(&systemStats)
+	}
 
 	// fan speeds (Linux sysfs hwmon, Windows LHM)
-	a.updateFans(&systemStats)
+	if a.collectorEnabled(shared.CollectorFans) {
+		a.sensorConfig.skipGPU = !a.collectorEnabled(shared.CollectorGPU)
+		a.updateFans(&systemStats)
+	}
 
 	// GPU data
-	if a.gpuManager != nil {
+	if a.gpuManager != nil && a.collectorEnabled(shared.CollectorGPU) {
 		// reset high gpu percent
 		a.systemInfo.GpuPct = 0
 		// get current GPU data
@@ -278,10 +289,12 @@ func (a *Agent) getSystemStats(cacheTimeMs uint16) system.Stats {
 	// Wi-Fi collection spawns a process on macOS and dumps the BSS cache on
 	// Linux, so only refresh on the default interval. Real-time requests reuse
 	// the last snapshot.
-	if cacheTimeMs == defaultDataCacheTimeMs {
+	if cacheTimeMs == defaultDataCacheTimeMs && a.collectorEnabled(shared.CollectorWifi) {
 		a.systemInfo.WiFi = wifi.Collect()
 	}
-	systemStats.WiFi = wifi.Signals(a.systemInfo.WiFi)
+	if a.collectorEnabled(shared.CollectorWifi) {
+		systemStats.WiFi = wifi.Signals(a.systemInfo.WiFi)
+	}
 
 	// update system info
 	a.systemInfo.Cpu = systemStats.Cpu

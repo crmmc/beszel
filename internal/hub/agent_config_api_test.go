@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"testing"
 
+	pbTests "ganigeorgiev.com/pocketbase/pocketbase/tests"
 	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	beszelTests "github.com/henrygd/beszel/internal/tests"
-	pbTests "ganigeorgiev.com/pocketbase/pocketbase/tests"
 	"github.com/stretchr/testify/require"
 )
 
@@ -159,6 +159,28 @@ func TestAgentConfigApi(t *testing.T) {
 				assertOverrideVersionBumped(t, hub, system.Id, overridePolicy.Version)
 				assertOverrideVersionBumped(t, hub, secondSystem.Id, overridePolicy.Version)
 			},
+		},
+		{
+			Name:   "POST refresh capabilities requires admin",
+			Method: http.MethodPost,
+			URL:    "/api/beszel/agent-config/system/" + system.Id + "/refresh-capabilities",
+			Headers: map[string]string{
+				"Authorization": userToken,
+			},
+			ExpectedStatus:  403,
+			TestAppFactory:  testAppFactory,
+			ExpectedContent: []string{"not allowed"},
+		},
+		{
+			Name:   "POST refresh capabilities rejects unknown system",
+			Method: http.MethodPost,
+			URL:    "/api/beszel/agent-config/system/does-not-exist/refresh-capabilities",
+			Headers: map[string]string{
+				"Authorization": adminToken,
+			},
+			ExpectedStatus:  400,
+			TestAppFactory:  testAppFactory,
+			ExpectedContent: []string{"Invalid system parameter"},
 		},
 	}
 

@@ -1,6 +1,7 @@
 import type { AgentConfigResponse, AgentPolicy, SystemAgentConfigResponse } from "@/types"
 import { pb } from "./api"
 import {
+	buildCapabilityRefreshRequest,
 	makeSystemAgentConfigRequest,
 	normalizeAgentPolicy,
 	type SystemAgentConfigSaveRequest,
@@ -11,7 +12,7 @@ export interface ApplyAllAgentConfigRequest {
 	clearOverrides: boolean
 }
 
-export { makeSystemAgentConfigRequest, normalizeAgentPolicy }
+export { buildCapabilityRefreshRequest, makeSystemAgentConfigRequest, normalizeAgentPolicy }
 export type { SystemAgentConfigSaveRequest }
 
 export function getAgentConfig(): Promise<AgentConfigResponse> {
@@ -37,6 +38,11 @@ export function saveSystemAgentConfig(
 		method: "PUT",
 		body: makeSystemAgentConfigRequest(request),
 	})
+}
+
+export function refreshSystemAgentCapabilities(systemId: string): Promise<SystemAgentConfigResponse> {
+	const request = buildCapabilityRefreshRequest(systemId)
+	return pb.send(request.path, { method: request.method })
 }
 
 export function applyAgentConfigToAll(request: ApplyAllAgentConfigRequest): Promise<{ updated: number }> {

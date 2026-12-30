@@ -5,10 +5,10 @@ import (
 	"errors"
 	"time"
 
-	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 )
 
 const defaultRecordName = "default"
@@ -44,6 +44,9 @@ func (s Store) GetDefaultPolicy() (shared.Policy, error) {
 }
 
 func (s Store) SaveDefaultPolicy(policy shared.Policy) (shared.Policy, error) {
+	if err := shared.ValidatePolicy(policy, true); err != nil {
+		return shared.Policy{}, err
+	}
 	policy = shared.NormalizeFullPolicy(policy)
 	if err := shared.ValidatePolicy(policy, false); err != nil {
 		return shared.Policy{}, err
@@ -99,10 +102,12 @@ func (s Store) Resolve(systemID string) (shared.Policy, error) {
 	override, err := s.GetOverride(systemID)
 	if err != nil || override == nil {
 		base.ProcessPatterns = s.resolveProcessPatterns(systemID)
+		base.ProcessPatternsSet = true
 		return base, err
 	}
 	policy := shared.OverlayPolicy(base, *override)
 	policy.ProcessPatterns = s.resolveProcessPatterns(systemID)
+	policy.ProcessPatternsSet = true
 	return policy, nil
 }
 
@@ -148,6 +153,38 @@ func (s Store) GetStatus(systemID string) (shared.Status, error) {
 		return status, nil
 	}
 	return status, decodeJSON(record.Get("agent_config_status"), &status)
+}
+
+func (s Store) SaveCapabilities(systemID string, cache shared.CapabilityCache) error {
+	record, err := s.app.FindRecordById("systems", systemID)
+	if err != nil {
+		return err
+	}
+	record.Set("agent_capabilities", cache)
+	return s.app.SaveNoValidate(record)
+}
+
+func (s Store) GetCapabilities(systemID string) (*shared.CapabilityCache, error) {
+	record, err := s.app.FindRecordById("systems", systemID)
+	if err != nil {
+		return nil, err
+	}
+	if isEmptyJSON(record.Get("agent_capabilities")) {
+		return nil, nil
+	}
+	var cache shared.CapabilityCache
+	if err := decodeJSON(record.Get("agent_capabilities"), &cache); err != nil {
+		return nil, err
+	}
+	return &cache, nil
+}
+
+func DecodeJSON(value any, dest any) error {
+	return decodeJSON(value, dest)
+}
+
+func IsEmptyJSON(value any) bool {
+	return isEmptyJSON(value)
 }
 
 func (s Store) defaultRecord() (*core.Record, error) {

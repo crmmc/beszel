@@ -28,7 +28,6 @@ func waitForImageUpdates(t *testing.T, dm *dockerManager) {
 }
 
 func TestDisableDockerImageUpdateCheck(t *testing.T) {
-	t.Setenv("BESZEL_AGENT_DOCKER_IMAGE_CHECK", "false")
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/version" {
 			fmt.Fprint(w, `{"Version":"25.0.0"}`)
@@ -40,7 +39,8 @@ func TestDisableDockerImageUpdateCheck(t *testing.T) {
 	t.Setenv("BESZEL_AGENT_DOCKER_HOST", server.URL)
 
 	dm := newDockerManager(nil)
-	require.True(t, dm.imageUpdatesDisabled)
+	dm.setImageUpdatesEnabled(false)
+	require.True(t, dm.imageUpdatesDisabledByPolicy.Load())
 	dm.registryClient = &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		t.Fatal("disabled image update check made a registry request")
 		return nil, nil

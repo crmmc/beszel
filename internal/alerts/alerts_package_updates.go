@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 )
 
@@ -19,6 +20,9 @@ const (
 // HandlePackageUpdateAlerts notifies when the agent reports pending package
 // updates of the alert's type, and again when none remain.
 func (am *AlertManager) HandlePackageUpdateAlerts(systemRecord *core.Record, data *system.CombinedData) error {
+	if !am.collectorEnabled(systemRecord.Id, shared.CollectorPackageUpdates) {
+		return nil
+	}
 	alerts := am.alertsCache.GetAlertsByName(systemRecord.Id, packageUpdateAlertName)
 	if len(alerts) == 0 || data == nil {
 		return nil

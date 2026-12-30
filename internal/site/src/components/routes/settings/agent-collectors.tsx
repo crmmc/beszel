@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { CollectorPolicyForm } from "@/components/agent-config/collector-policy-form"
 import {
 	AlertDialog,
@@ -16,38 +16,63 @@ import {
 import { Button } from "@/components/ui/button"
 import { toast } from "@/components/ui/use-toast"
 import { applyAgentConfigToAll, getAgentConfig, saveDefaultAgentConfig } from "@/lib/agent-config"
+import { showLegacyEnvOverrideCount } from "@/lib/agent-config-utils"
 import type { AgentConfigCounts, AgentPolicy } from "@/types"
 
 export default function AgentCollectorsSettings() {
 	const [policy, setPolicy] = useState<AgentPolicy>()
 	const [draft, setDraft] = useState<AgentPolicy>()
 	const [counts, setCounts] = useState<AgentConfigCounts>()
+	const [loading, setLoading] = useState(true)
+	const [loadError, setLoadError] = useState<string>()
 	const [saving, setSaving] = useState(false)
 
-	useEffect(() => {
-		getAgentConfig().then((response) => {
+	const loadConfig = useCallback(async () => {
+		setLoading(true)
+		setLoadError(undefined)
+		try {
+			const response = await getAgentConfig()
 			setPolicy(response.policy)
 			setDraft(response.policy)
 			setCounts(response.counts)
-		})
+		} catch (error) {
+			setLoadError(error instanceof Error ? error.message : "")
+			toast({ title: t`Failed to load agent collection settings`, variant: "destructive" })
+		} finally {
+			setLoading(false)
+		}
 	}, [])
 
+	useEffect(() => {
+		loadConfig()
+	}, [loadConfig])
+
 	if (!draft) {
-		return null
+		return (
+			<div className="grid max-w-3xl gap-3">
+				{loading && (
+					<output className="text-sm text-muted-foreground">
+						<Trans>Loading agent collection settings…</Trans>
+					</output>
+				)}
+				{loadError && <LoadError message={loadError} onRetry={() => loadConfig()} />}
+			</div>
+		)
 	}
 
 	const dirty = JSON.stringify(policy) !== JSON.stringify(draft)
 	return (
 		<div className="grid gap-5 max-w-3xl">
-			<CollectorPolicyForm policy={draft} onChange={setDraft} disabled={saving} />
+			{loadError && <LoadError message={loadError} onRetry={() => loadConfig()} />}
+			<CollectorPolicyForm policy={draft} onChange={setDraft} disabled={saving || loading} />
 			{counts && <AgentConfigCountsRow counts={counts} />}
 			<div className="flex flex-wrap justify-end gap-2">
-				<Button variant="outline" disabled={!dirty || saving} onClick={() => setDraft(policy)}>
+				<Button variant="outline" disabled={!dirty || saving || loading} onClick={() => setDraft(policy)}>
 					<Trans>Reset</Trans>
 				</Button>
-				<ApplyAllButton policy={draft} disabled={saving} setCounts={setCounts} />
+				<ApplyAllButton policy={draft} disabled={saving || loading} setCounts={setCounts} />
 				<Button
-					disabled={!dirty || saving}
+					disabled={!dirty || saving || loading}
 					onClick={() => savePolicy(draft, setPolicy, setDraft, setCounts, setSaving)}
 				>
 					<Trans>Save default policy</Trans>
@@ -57,13 +82,30 @@ export default function AgentCollectorsSettings() {
 	)
 }
 
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+	return (
+		<div className="grid gap-2 rounded-md border border-destructive/40 p-3" role="alert">
+			<p className="text-sm font-medium">
+				<Trans>Failed to load agent collection settings</Trans>
+			</p>
+			{message && <p className="break-words text-sm text-muted-foreground">{message}</p>}
+			<Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={onRetry}>
+				<Trans>Retry</Trans>
+			</Button>
+		</div>
+	)
+}
+
 function AgentConfigCountsRow({ counts }: { counts: AgentConfigCounts }) {
 	return (
 		<div className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
 			<CountPill label={t`Inherited`} value={counts.inherited} />
 			<CountPill label={t`Overridden`} value={counts.overridden} />
-			<CountPill label={t`Env override`} value={counts.envOverridden} />
-			<CountPill label={t`Unsupported`} value={counts.unsupported} />
+			<CountPill label={t`Unsupported`} value={counts.unsupported ?? 0} />
+			<CountPill label={t`Unavailable`} value={counts.unavailable ?? 0} />
+			{showLegacyEnvOverrideCount(counts.envOverridden) && (
+				<CountPill label={t`Env override`} value={counts.envOverridden ?? 0} />
+			)}
 		</div>
 	)
 }
