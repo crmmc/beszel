@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/henrygd/beszel/internal/entities/system"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 type processAlertInfo struct {

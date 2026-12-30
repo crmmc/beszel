@@ -8,7 +8,7 @@ msgstr ""
 "Language: sv\n"
 "Project-Id-Version: beszel\n"
 "Report-Msgid-Bugs-To: \n"
-"PO-Revision-Date: 2026-04-05 18:27\n"
+"PO-Revision-Date: 2026-11-12 19:12\n"
 "Last-Translator: \n"
 "Language-Team: Swedish\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
@@ -26,33 +26,107 @@ msgstr "{0} tillgänglig"
 
 #. placeholder {0}: table.getFilteredSelectedRowModel().rows.length
 #. placeholder {1}: table.getFilteredRowModel().rows.length
-#: src/components/routes/settings/alerts-history-data-table.tsx
+#: src/components/ui/data-table-pagination.tsx
 msgid "{0} of {1} row(s) selected."
 msgstr "{0} av {1} rad(er) valda."
+
+#. placeholder {0}: table.getFilteredRowModel().rows.length
+#: src/components/ui/data-table-pagination.tsx
+msgid "{0} row(s)"
+msgstr "{0} rad(er)"
+
+#. placeholder {0}: props.count
+#. placeholder {0}: selectedIds.size
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/ui/data-table-selection.tsx
+msgid "{0} selected"
+msgstr "{0} valda"
+
+#: src/components/active-alerts.tsx
+msgid "{alertCount, plural, one {# active alert} other {# active alerts}}"
+msgstr "{alertCount, plural, one {# aktivt larm} other {# aktiva larm}}"
+
+#: src/components/active-alerts.tsx
+msgid "{alertCount, plural, one {# alert is currently triggered} other {# alerts are currently triggered}}"
+msgstr "{alertCount, plural, one {# larm är utlöst just nu} other {# larm är utlösta just nu}}"
 
 #: src/components/routes/system/info-bar.tsx
 msgid "{cores, plural, one {# core} other {# cores}}"
 msgstr "{cores, plural, one {# kärna} other {# kärnor}}"
 
 #: src/lib/utils.ts
-msgid "{count, plural, one {{countString} day} other {{countString} days}}"
-msgstr "{count, plural, one {{countString} dag} other {{countString} dagar}}"
+#~ msgid "{count, plural, one {{countString} day} other {{countString} days}}"
+#~ msgstr "{count, plural, one {{countString} dag} other {{countString} dagar}}"
 
 #: src/lib/utils.ts
-msgid "{count, plural, one {{countString} hour} other {{countString} hours}}"
-msgstr "{count, plural, one {{countString} timme} other {{countString} timmar}}"
+#~ msgid "{count, plural, one {{countString} hour} other {{countString} hours}}"
+#~ msgstr "{count, plural, one {{countString} timme} other {{countString} timmar}}"
 
 #: src/lib/utils.ts
-msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
-msgstr "{count, plural, one {{countString} minut} few {{countString} minuter} many {{countString} minuter} other {{countString} minuter}}"
+#~ msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
+#~ msgstr "{count, plural, one {{countString} minut} few {{countString} minuter} many {{countString} minuter} other {{countString} minuter}}"
+
+#: src/components/containers-table/containers-table-columns.tsx
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "{count, plural, one {# system} other {# systems}}"
+msgstr "{count, plural, one {# system} other {# system}}"
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "{daysLeft, plural, one {# day} other {# days}}"
+msgstr "{daysLeft, plural, one {# dag} other {# dagar}}"
+
+#: src/components/routes/system/charts/disk-charts.tsx
+msgid "{diskName} I/O"
+msgstr "I/O för {diskName}"
+
+#: src/components/tags/tag-group-label.tsx
+msgid "{down} down"
+msgstr "{down} nere"
+
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "{n, plural, one {# container with issues} other {# containers with issues}}"
+msgstr "{n, plural, one {# container med problem} other {# containrar med problem}}"
+
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "{n, plural, one {# container} other {# containers}}"
+msgstr "{n, plural, one {# container} other {# containrar}}"
+
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "{numFailed, plural, one {# failed service} other {# failed services}}"
+msgstr "{numFailed, plural, one {# misslyckad tjänst} other {# misslyckade tjänster}}"
+
+#: src/components/tags/tag-group-label.tsx
+msgid "{paused} paused"
+msgstr "{paused} pausade"
+
+#: src/components/active-alerts.tsx
+msgid "{systemCount, plural, one {Across # system} other {Across # systems}}"
+msgstr "{systemCount, plural, one {Över # system} other {Över # system}}"
 
 #: src/components/routes/system/info-bar.tsx
 msgid "{threads, plural, one {# thread} other {# threads}}"
 msgstr "{threads, plural, one {# tråd} other {# trådar}}"
 
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "{total, plural, one {# update} other {# updates}}"
+msgstr "{total, plural, one {# uppdatering} other {# uppdateringar}}"
+
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "{totalCount, plural, one {# service} other {# services}}"
+msgstr "{totalCount, plural, one {# tjänst} other {# tjänster}}"
+
+#: src/components/tags/tag-group-label.tsx
+msgid "{up} up"
+msgstr "{up} uppe"
+
+#: src/components/alerts-history-columns.tsx
+msgid "{value, plural, one {# day} other {# days}}"
+msgstr "{value, plural, one {# dag} other {# dagar}}"
+
 #: src/lib/utils.ts
-msgid "1 hour"
-msgstr "1 timme"
+#~ msgid "1 hour"
+#~ msgstr "1 timme"
 
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
@@ -60,16 +134,16 @@ msgid "1 min"
 msgstr ""
 
 #: src/lib/utils.ts
-msgid "1 minute"
-msgstr "1 minut"
+#~ msgid "1 minute"
+#~ msgstr "1 minut"
 
 #: src/lib/utils.ts
-msgid "1 week"
-msgstr "1 vecka"
+#~ msgid "1 week"
+#~ msgstr "1 vecka"
 
 #: src/lib/utils.ts
-msgid "12 hours"
-msgstr "12 timmar"
+#~ msgid "12 hours"
+#~ msgstr "12 timmar"
 
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
@@ -77,22 +151,31 @@ msgid "15 min"
 msgstr ""
 
 #: src/lib/utils.ts
-msgid "24 hours"
-msgstr "24 timmar"
+#~ msgid "24 hours"
+#~ msgstr "24 timmar"
 
 #: src/lib/utils.ts
-msgid "30 days"
-msgstr "30 dagar"
+#~ msgid "30 days"
+#~ msgstr "30 dagar"
 
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "5 min"
 msgstr ""
 
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "A monitor with this name already exists on this system."
+msgstr "En övervakning med det här namnet finns redan på det här systemet."
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Accepted status codes"
+msgstr "Godkända statuskoder"
+
 #. Table column
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
 #: src/components/routes/system/smart-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Actions"
 msgstr "Åtgärder"
@@ -113,18 +196,34 @@ msgstr "Aktiva larm"
 msgid "Active state"
 msgstr "Aktivt tillstånd"
 
-#: src/components/add-system.tsx
-#: src/components/add-system.tsx
-#: src/components/navbar.tsx
-#: src/components/navbar.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Add"
+msgstr "Lägg till"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/components/system-actions-button.tsx
 msgid "Add {foo}"
 msgstr "Lägg till {foo}"
 
 #: src/components/alerts/multi-alert-content.tsx
 msgid "Add Rule"
 msgstr ""
+
+#: src/components/add-system.tsx
+#: src/components/add-system.tsx
+#: src/components/navbar.tsx
+#: src/components/navbar.tsx
+msgid "Add System"
+msgstr "Lägg till System"
+
+#: src/components/tags/tag-input.tsx
+msgid "Add tags..."
+msgstr "Lägg till taggar..."
 
 #: src/components/routes/settings/notifications.tsx
 msgid "Add URL"
@@ -187,6 +286,7 @@ msgstr "Larmhistorik"
 
 #: src/components/alerts/alert-button.tsx
 #: src/components/alerts/alerts-sheet.tsx
+#: src/components/system-actions-button.tsx
 msgid "Alerts"
 msgstr "Larm"
 
@@ -198,6 +298,11 @@ msgstr "Larm"
 msgid "All Containers"
 msgstr "Alla behållare"
 
+#: src/components/routes/system/chart-card.tsx
+msgctxt "Docker stack"
+msgid "All stacks"
+msgstr "Alla stackar"
+
 #: src/components/alerts/alerts-sheet.tsx
 #: src/components/command-palette.tsx
 #: src/components/routes/home.tsx
@@ -206,6 +311,28 @@ msgstr "Alla behållare"
 #: src/components/systems-table/systems-table.tsx
 msgid "All Systems"
 msgstr "Alla system"
+
+#: src/components/routes/system/view-menu.tsx
+msgctxt "Swap chart option: whenever swap is configured"
+msgid "Always"
+msgstr "Alltid"
+
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "AP · client avg"
+msgstr "AP · klientsnitt"
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "API key"
+msgstr "API-nyckel"
+
+#: src/components/routes/settings/api-keys.tsx
+#: src/components/routes/settings/layout.tsx
+msgid "API Keys"
+msgstr "API-nycklar"
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "API keys let scripts and integrations use the Beszel API as your user. A key has the same access as your account and works until it expires or is revoked."
+msgstr "Med API-nycklar kan skript och integrationer använda Beszels API som din användare. En nyckel har samma åtkomst som ditt konto och fungerar tills den går ut eller återkallas."
 
 #: src/components/agent-config/collector-policy-form.tsx
 msgid "Applied"
@@ -227,17 +354,35 @@ msgstr ""
 msgid "Apply to all agents?"
 msgstr ""
 
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/system-actions-button.tsx
 msgid "Are you sure you want to delete {name}?"
 msgstr "Är du säker på att du vill ta bort {name}?"
 
+#: src/components/network-monitors-table/network-monitors-table.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "Are you sure?"
 msgstr "Är du säker?"
 
+#. Automatic tag color
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/tags/tag-color-picker.tsx
+msgid "Auto"
+msgstr ""
+
 #: src/components/copy-to-clipboard.tsx
 msgid "Automatic copy requires a secure context."
 msgstr "Automatisk kopiering kräver en säker kontext."
+
+#. Package version available to install
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Available"
+msgstr "Tillgängligt"
+
+#: src/components/routes/system/storage-pools-table.tsx
+msgctxt "Disk space available"
+msgid "Available"
+msgstr "Tillgängligt"
 
 #: src/components/routes/system/chart-card.tsx
 msgid "Average"
@@ -247,15 +392,21 @@ msgstr "Genomsnitt"
 msgid "Average CPU utilization of containers"
 msgstr "Genomsnittlig CPU-användning för containrar"
 
-#. placeholder {0}: alertData.unit
 #: src/components/alerts/alert-content.tsx
-msgid "Average drops below <0>{value}{0}</0>"
-msgstr "Genomsnittet sjunker under <0>{value}{0}</0>"
+#~ msgid "Average drops below <0>{value}{0}</0>"
+#~ msgstr "Genomsnittet sjunker under <0>{value}{0}</0>"
 
-#. placeholder {0}: alertData.unit
 #: src/components/alerts/alert-content.tsx
-msgid "Average exceeds <0>{value}{0}</0>"
-msgstr "Genomsnittet överskrider <0>{value}{0}</0>"
+msgid "Average drops below <0>{value}{unitLabel}</0>"
+msgstr "Genomsnittet sjunker under <0>{value}{unitLabel}</0>"
+
+#: src/components/alerts/alert-content.tsx
+#~ msgid "Average exceeds <0>{value}{0}</0>"
+#~ msgstr "Genomsnittet överskrider <0>{value}{0}</0>"
+
+#: src/components/alerts/alert-content.tsx
+msgid "Average exceeds <0>{value}{unitLabel}</0>"
+msgstr "Genomsnittet överstiger <0>{value}{unitLabel}</0>"
 
 #: src/components/routes/system/disk-io-sheet.tsx
 msgid "Average number of I/O operations waiting to be serviced"
@@ -270,6 +421,10 @@ msgctxt "Disk I/O average operation time (iostat await)"
 msgid "Average queue to completion time per operation"
 msgstr "Genomsnittlig tid i kö till färdigställande per operation"
 
+#: src/components/routes/system/charts/monitors-charts.tsx
+msgid "Average response time"
+msgstr "Genomsnittlig svarstid"
+
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Average system-wide CPU utilization"
 msgstr "Genomsnittlig systemomfattande CPU-användning"
@@ -283,10 +438,26 @@ msgstr "Genomsnittlig användning av {0}"
 msgid "Average utilization of GPU engines"
 msgstr "Genomsnittlig användning av GPU-motorer"
 
+#: src/components/routes/system/charts/monitors-charts.tsx
+msgid "Average, minimum, and maximum response time"
+msgstr "Genomsnittlig, lägsta och högsta svarstid"
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Avg 1h"
+msgstr "Gen. 1 tim"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Back"
+msgstr "Tillbaka"
+
 #: src/components/command-palette.tsx
 #: src/components/navbar.tsx
 msgid "Backups"
 msgstr "Säkerhetskopior"
+
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "Balloon minimum"
+msgstr "Minsta ballongstorlek"
 
 #: src/components/routes/system/charts/network-charts.tsx
 #: src/lib/alerts.ts
@@ -296,8 +467,9 @@ msgstr "Bandbredd"
 #. Battery label in systems table header
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Bat"
-msgstr ""
+msgstr "Batteri"
 
+#: src/components/routes/system/charts/sensor-charts.tsx
 #: src/components/routes/system/charts/sensor-charts.tsx
 #: src/lib/alerts.ts
 msgid "Battery"
@@ -315,8 +487,8 @@ msgstr "Blev inaktiv"
 msgid "Before"
 msgstr "Före"
 
-#. placeholder {0}: alert.value
-#. placeholder {1}: info.unit
+#. placeholder {0}: shown.value
+#. placeholder {1}: shown.unit
 #. placeholder {2}: alert.min
 #: src/components/active-alerts.tsx
 msgid "Below {0}{1} in last {2, plural, one {# minute} other {# minutes}}"
@@ -343,6 +515,20 @@ msgstr "Bit (Kbps, Mbps, Gbps)"
 msgid "Boot state"
 msgstr "Starttillstånd"
 
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Bulk Add"
+msgstr "Lägg till i bulk"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Bulk Add {foo}"
+msgstr "Lägg till {foo} i bulk"
+
+#: src/components/routes/system/view-menu.tsx
+msgctxt "Container colors option: ranked by usage"
+msgid "By usage"
+msgstr "Efter användning"
+
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/general.tsx
 msgid "Bytes (KB/s, MB/s, GB/s)"
@@ -366,10 +552,14 @@ msgstr "Kan stoppa"
 
 #: src/components/agent-config/system-collector-policy.tsx
 #: src/components/alerts/alert-button.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
 #: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
+#: src/components/routes/settings/api-keys.tsx
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/system-actions-button.tsx
+#: src/components/tags/manage-tags-dialog.tsx
+#: src/components/tags/manage-tags-dialog.tsx
 msgid "Cancel"
 msgstr "Avbryt"
 
@@ -378,6 +568,7 @@ msgid "Capabilities"
 msgstr "Förmågor"
 
 #: src/components/routes/system/smart-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
 msgid "Capacity"
 msgstr "Kapacitet"
 
@@ -388,6 +579,27 @@ msgstr "Varning - potentiell dataförlust"
 #: src/components/routes/settings/general.tsx
 msgid "Celsius (°C)"
 msgstr ""
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Certificate"
+msgstr "Certifikat"
+
+#: src/lib/alerts.ts
+msgid "Certificate Expiration"
+msgstr "Certifikatets utgång"
+
+#: src/components/network-monitors-table/network-monitors-table.tsx
+msgid "Certificate expired {expires}"
+msgstr "Certifikatet gick ut {expires}"
+
+#: src/components/network-monitors-table/network-monitors-table.tsx
+msgid "Certificate expires {expires}"
+msgstr "Certifikatet går ut {expires}"
+
+#. Version change
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Change"
+msgstr "Ändring"
 
 #: src/components/routes/settings/general.tsx
 msgid "Change display units for metrics."
@@ -410,7 +622,7 @@ msgstr "Laddar"
 msgid "Chart options"
 msgstr "Diagramalternativ"
 
-#: src/components/routes/system/info-bar.tsx
+#: src/components/routes/system/view-menu.tsx
 msgid "Chart width"
 msgstr "Diagrambredd"
 
@@ -419,6 +631,7 @@ msgid "Check {email} for a reset link."
 msgstr "Kontrollera {email} för en återställningslänk."
 
 #: src/components/routes/settings/layout.tsx
+#: src/components/tags/manage-tags-dialog.tsx
 msgid "Check logs for more details."
 msgstr "Kontrollera loggarna för mer information."
 
@@ -430,11 +643,38 @@ msgstr "Kontrollera din övervakningstjänst"
 msgid "Check your notification service"
 msgstr "Kontrollera din aviseringstjänst"
 
-#: src/components/containers-table/containers-table.tsx
-#: src/components/routes/system/smart-table.tsx
-#: src/components/systems-table/systems-table.tsx
+#. placeholder {0}: formatShortDate(new Date(data.checkedAt * 1000).toISOString())
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Checked {0}"
+msgstr "Kontrollerad {0}"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Checks that an {recordType} record exists."
+msgstr "Kontrollerar att en {recordType}-post finns."
+
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "Checksum errors"
+msgstr "Kontrollsummefel"
+
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/ui/data-table-selection.tsx
+#: src/components/ui/data-table-selection.tsx
+#: src/components/ui/data-table-settings.tsx
 msgid "Clear"
 msgstr "Rensa"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Clear all"
+msgstr "Rensa alla"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Clear matches"
+msgstr "Rensa matchningar"
+
+#: src/components/tags/tag-filter-menu.tsx
+#: src/components/tags/tag-filter-menu.tsx
+msgid "Clear tag filter"
+msgstr "Rensa taggfilter"
 
 #: src/components/containers-table/containers-table.tsx
 msgid "Click on a container to view more information."
@@ -444,22 +684,55 @@ msgstr "Klicka på en behållare för att visa mer information."
 msgid "Click on a device to view more information."
 msgstr "Klicka på en enhet för att visa mer information."
 
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "Click on a pool to view vdev and dataset details."
+msgstr "Klicka på en pool för att visa detaljer om vdev och dataset."
+
 #: src/components/systems-table/systems-table.tsx
 msgid "Click on a system to view more information."
 msgstr "Klicka på ett system för att visa mer information."
 
+#: src/components/proxmox-table/proxmox-table.tsx
+msgid "Click on a VM or container to view more information."
+msgstr "Klicka på en VM eller container för att visa mer information."
+
 #: src/components/ui/input-copy.tsx
 msgid "Click to copy"
 msgstr "Klicka för att kopiera"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Color"
+msgstr "Färg"
 
 #: src/components/login/forgot-pass-form.tsx
 #: src/components/login/forgot-pass-form.tsx
 msgid "Command line instructions"
 msgstr "Instruktioner för kommandoraden"
 
+#: src/components/network-monitors-table/network-monitors-table.tsx
+msgid "Compare with other systems"
+msgstr "Jämför med andra system"
+
+#: src/components/network-monitors-table/network-monitors-table.tsx
+msgid "Compare with other targets"
+msgstr "Jämför med andra mål"
+
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "Configuration"
+msgstr "Konfiguration"
+
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "Configuration unavailable"
+msgstr "Konfigurationen är inte tillgänglig"
+
 #: src/components/routes/settings/notifications.tsx
 msgid "Configure how you receive alert notifications."
 msgstr "Konfigurera hur du tar emot larmaviseringar."
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Configure response monitoring from this agent."
+msgstr "Konfigurera övervakning av svarstid från den här agenten."
 
 #: src/components/login/auth-form.tsx
 #: src/components/login/auth-form.tsx
@@ -471,18 +744,33 @@ msgid "Conflicts"
 msgstr "Konflikter"
 
 #: src/components/active-alerts.tsx
+#: src/components/active-alerts.tsx
 msgid "Connection is down"
 msgstr "Ej ansluten"
 
+#: src/components/routes/system/view-menu.tsx
+msgctxt "Container colors option: same color in every chart"
+msgid "Consistent"
+msgstr "Konsekventa"
+
+#: src/lib/alerts.ts
 #: src/lib/alerts.ts
 #: src/lib/alerts.ts
 #: src/lib/alerts.ts
 msgid "Container"
 msgstr ""
 
+#: src/components/routes/system/view-menu.tsx
+msgid "Container colors"
+msgstr "Containerfärger"
+
 #: src/lib/alerts.ts
 msgid "Container CPU"
 msgstr "Container CPU"
+
+#: src/lib/alerts.ts
+msgid "Container Health"
+msgstr "Containerhälsa"
 
 #: src/lib/alerts.ts
 msgid "Container Memory"
@@ -497,17 +785,23 @@ msgid "Container state changed"
 msgstr ""
 
 #: src/components/routes/system.tsx
+#: src/components/systems-table/systems-table-columns.tsx
 msgid "Containers"
 msgstr "Containrar"
 
+#: src/components/network-monitors-table/network-monitors-table.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/system-actions-button.tsx
 msgid "Continue"
 msgstr "Fortsätt"
 
 #: src/lib/utils.ts
 msgid "Copied to clipboard"
 msgstr "Kopierat till urklipp"
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Copy bulk config"
+msgstr "Kopiera massinställning"
 
 #: src/components/add-system.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
@@ -531,7 +825,7 @@ msgctxt "Copy alerts from another system"
 msgid "Copy from"
 msgstr "Kopiera från"
 
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/system-actions-button.tsx
 msgid "Copy host"
 msgstr "Kopiera värd"
 
@@ -540,9 +834,13 @@ msgstr "Kopiera värd"
 msgid "Copy Linux command"
 msgstr "Kopiera Linux-kommando"
 
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/system-actions-button.tsx
 msgid "Copy name"
 msgstr "Kopiera namn"
+
+#: src/components/routes/settings/tokens-fingerprints.tsx
+msgid "Copy public key"
+msgstr "Kopiera publik nyckel"
 
 #: src/components/copy-to-clipboard.tsx
 msgid "Copy text"
@@ -556,6 +854,15 @@ msgstr "Kopiera installationskommandot för agenten nedan, eller registrera agen
 msgid "Copy the<0>docker-compose.yml</0> content for the agent below, or register agents automatically with a <1>universal token</1>."
 msgstr "Kopiera <0>docker-compose.yml</0>-innehållet för agenten nedan, eller registrera agenter automatiskt med en <1>universal token</1>."
 
+#: src/components/routes/settings/api-keys.tsx
+msgid "Copy this key now. It won't be shown again."
+msgstr "Kopiera nyckeln nu. Den visas inte igen."
+
+#: src/components/token-value.tsx
+#: src/components/token-value.tsx
+msgid "Copy token"
+msgstr "Kopiera token"
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Copy YAML"
 msgstr "Kopiera YAML"
@@ -565,7 +872,12 @@ msgctxt "Core system metrics"
 msgid "Core"
 msgstr "Kärna"
 
+#: src/components/routes/system/charts/network-errors-chart.tsx
+msgid "Count per interface since the previous data point"
+msgstr "Antal per gränssnitt sedan föregående datapunkt"
+
 #: src/components/containers-table/containers-table-columns.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "CPU"
@@ -576,12 +888,20 @@ msgid "CPU Cores"
 msgstr "CPU-kärnor"
 
 #: src/lib/alerts.ts
-msgid "CPU IOwait"
-msgstr "CPU IOwait"
+msgid "CPU I/O Wait"
+msgstr "CPU I/O-väntetid (IOWait)"
+
+#: src/lib/alerts.ts
+#~ msgid "CPU IOwait"
+#~ msgstr "CPU IOwait"
 
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "CPU Peak"
 msgstr "CPU-topp"
+
+#: src/lib/alerts.ts
+msgid "CPU Steal Time"
+msgstr "CPU-tid tagen av hypervisorn (Steal)"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "CPU time"
@@ -598,6 +918,14 @@ msgstr "CPU-tidsuppdelning"
 msgid "CPU Usage"
 msgstr "CPU-användning"
 
+#: src/components/routes/system/charts/proxmox-charts.tsx
+msgid "CPU utilization of VMs and LXC containers"
+msgstr "CPU-användning för VM:ar och LXC-containrar"
+
+#: src/components/routes/system/view-menu.tsx
+msgid "CPU Y-axis scale"
+msgstr "Skala för CPU:ns Y-axel"
+
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Create"
 msgstr "Skapa"
@@ -605,6 +933,11 @@ msgstr "Skapa"
 #: src/components/login/auth-form.tsx
 msgid "Create account"
 msgstr "Skapa konto"
+
+#: src/components/routes/settings/api-keys.tsx
+#: src/components/routes/settings/api-keys.tsx
+msgid "Create API key"
+msgstr "Skapa API-nyckel"
 
 #. Context: date created
 #: src/components/alerts-history-columns.tsx
@@ -615,15 +948,38 @@ msgstr "Skapad"
 msgid "Critical (%)"
 msgstr "Kritisk (%)"
 
+#: src/components/routes/system/disk-io-sheet.tsx
+msgid "Cumulative data read since boot"
+msgstr "Kumulativt lästa data sedan start"
+
+#: src/components/routes/system/disk-io-sheet.tsx
+msgid "Cumulative data written since boot"
+msgstr "Kumulativt skrivna data sedan start"
+
 #: src/components/routes/system/network-sheet.tsx
 msgid "Cumulative Download"
 msgstr "Kumulativ nedladdning"
+
+#: src/components/routes/system/disk-io-sheet.tsx
+msgid "Cumulative Read"
+msgstr "Kumulativ läsning"
 
 #: src/components/routes/system/network-sheet.tsx
 msgid "Cumulative Upload"
 msgstr "Kumulativ uppladdning"
 
+#: src/components/routes/system/disk-io-sheet.tsx
+msgid "Cumulative Write"
+msgstr "Kumulativ skrivning"
+
+#. Current package version
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Current"
+msgstr "Nuvarande"
+
 #. Context: Battery state
+#. Context: Battery state
+#: src/components/routes/system/charts/sensor-charts.tsx
 #: src/components/routes/system/charts/sensor-charts.tsx
 msgid "Current state"
 msgstr "Aktuellt tillstånd"
@@ -638,7 +994,7 @@ msgstr "Cykler"
 msgid "Daily"
 msgstr "Dagligen"
 
-#: src/components/routes/system/info-bar.tsx
+#: src/components/routes/system/view-menu.tsx
 msgctxt "Default system layout option"
 msgid "Default"
 msgstr "Standard"
@@ -647,12 +1003,20 @@ msgstr "Standard"
 msgid "Default time period"
 msgstr "Standardtidsperiod"
 
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/system/smart-table.tsx
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/system-actions-button.tsx
+#: src/components/tags/manage-tags-dialog.tsx
 msgid "Delete"
 msgstr "Ta bort"
+
+#. placeholder {0}: tag.name
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Delete {0}"
+msgstr "Ta bort {0}"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Delete fingerprint"
@@ -683,17 +1047,27 @@ msgstr ""
 msgid "Discard unsaved changes?"
 msgstr ""
 
+#: src/components/routes/system/charts/network-errors-chart.tsx
+msgid "Discards Received"
+msgstr "Kasserade mottagna"
+
+#: src/components/routes/system/charts/network-errors-chart.tsx
+msgid "Discards Sent"
+msgstr "Kasserade skickade"
+
 #. Context: Battery state
 #: src/lib/i18n.ts
 msgid "Discharging"
 msgstr "Urladdar"
 
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Disk"
 msgstr ""
 
-#: src/components/routes/system/charts/disk-charts.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 msgid "Disk I/O"
 msgstr "Disk-I/O"
 
@@ -701,11 +1075,23 @@ msgstr "Disk-I/O"
 msgid "Disk IO Utilization"
 msgstr "Disk IO Utilization"
 
+#: src/components/containers-table/containers-table-columns.tsx
+msgid "Disk Read"
+msgstr "Diskläsning"
+
+#: src/components/routes/system.tsx
+#: src/components/routes/system.tsx
+msgid "Disk throughput of containers"
+msgstr "Diskgenomströmning för containrar"
+
+#: src/components/routes/system/charts/proxmox-charts.tsx
+msgid "Disk throughput of VMs and LXC containers"
+msgstr "Diskgenomströmning för VM:ar och LXC-containrar"
+
 #: src/components/routes/settings/general.tsx
 msgid "Disk unit"
 msgstr "Diskenhet"
 
-#: src/components/routes/system/charts/disk-charts.tsx
 #: src/components/routes/system/charts/disk-charts.tsx
 #: src/lib/alerts.ts
 msgid "Disk Usage"
@@ -715,10 +1101,26 @@ msgstr "Diskanvändning"
 msgid "Disk usage of {extraFsName}"
 msgstr "Diskanvändning av {extraFsName}"
 
-#: src/components/routes/system/info-bar.tsx
+#: src/components/containers-table/containers-table-columns.tsx
+msgid "Disk Write"
+msgstr "Diskskrivning"
+
+#: src/components/alert-banner-sheet.tsx
+#: src/components/ui/dialog.tsx
+#: src/components/ui/fullscreen-content-dialog.tsx
+#: src/components/ui/sheet.tsx
+#: src/components/ui/toast.tsx
+msgid "Dismiss"
+msgstr "Avfärda"
+
+#: src/components/routes/system/view-menu.tsx
 msgctxt "Layout display options"
 msgid "Display"
 msgstr "Visa"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "DNS Server"
+msgstr "DNS-server"
 
 #: src/components/alerts/alerts-sheet.tsx
 #: src/components/alerts/alerts-sheet.tsx
@@ -728,6 +1130,11 @@ msgstr ""
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Docker CPU Usage"
 msgstr "Docker CPU-användning"
+
+#: src/components/routes/system.tsx
+#: src/components/routes/system.tsx
+msgid "Docker Disk I/O"
+msgstr "Docker Disk-I/O"
 
 #: src/components/routes/system/charts/memory-charts.tsx
 msgid "Docker Memory Usage"
@@ -762,15 +1169,29 @@ msgstr "Ladda ner"
 msgid "Duration"
 msgstr "Varaktighet"
 
+#: src/components/routes/system/view-menu.tsx
+msgid "Dynamic"
+msgstr "Dynamisk"
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/system-actions-button.tsx
 msgid "Edit"
 msgstr "Redigera"
 
-#: src/components/add-system.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/components/tags/manage-tags-dialog.tsx
 msgid "Edit {foo}"
 msgstr "Redigera {foo}"
+
+#: src/components/add-system.tsx
+msgid "Edit System"
+msgstr "Redigera System"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Edit tag"
+msgstr "Redigera tagg"
 
 #: src/components/login/auth-form.tsx
 #: src/components/login/forgot-pass-form.tsx
@@ -804,6 +1225,10 @@ msgstr "Slutpunkts-URL"
 msgid "Endpoint URL to ping (required)"
 msgstr "Slutpunkts-URL att pinga (krävs)"
 
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Enter a domain name to look up. Put the resolver's IP in DNS Server."
+msgstr "Ange ett domännamn att slå upp. Ange resolverns IP i DNS-server."
+
 #: src/components/login/login.tsx
 msgid "Enter email address to reset password"
 msgstr "Ange e-postadress för att återställa lösenord"
@@ -824,7 +1249,13 @@ msgstr ""
 msgid "Ephemeral"
 msgstr "Flyktig"
 
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
+#: src/components/proxmox-table/guest-sheet.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
+#: src/components/routes/settings/api-keys.tsx
 #: src/components/routes/settings/config-yaml.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/heartbeat.tsx
@@ -837,12 +1268,25 @@ msgstr "Flyktig"
 msgid "Error"
 msgstr "Fel"
 
+#: src/components/routes/system/charts/network-errors-chart.tsx
+msgid "Errors Received"
+msgstr "Mottagna fel"
+
+#: src/components/routes/system/charts/network-errors-chart.tsx
+msgid "Errors Sent"
+msgstr "Skickade fel"
+
+#. TCP connection state
+#: src/components/routes/system/charts/tcp-connections-chart.tsx
+msgid "Established"
+msgstr "Etablerade"
+
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Example:"
 msgstr "Exempel:"
 
-#. placeholder {0}: alert.value
-#. placeholder {1}: info.unit
+#. placeholder {0}: shown.value
+#. placeholder {1}: shown.unit
 #. placeholder {2}: alert.min
 #: src/components/active-alerts.tsx
 msgid "Exceeds {0}{1} in last {2, plural, one {# minute} other {# minutes}}"
@@ -859,6 +1303,10 @@ msgstr ""
 #: src/components/routes/settings/config-yaml.tsx
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
 msgstr "Befintliga system som inte definieras i <0>config.yml</0> kommer att tas bort. Gör regelbundna säkerhetskopior."
+
+#: src/components/tags/tag-input.tsx
+msgid "Existing:"
+msgstr "Befintliga:"
 
 #: src/lib/alerts.ts
 msgid "Exists"
@@ -877,9 +1325,26 @@ msgstr "Förväntat {levelLabel}"
 msgid "Expected State"
 msgstr ""
 
+#: src/components/alerts-history-columns.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Expired"
+msgstr "Utgången"
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "Expires {expires}"
+msgstr "Går ut {expires}"
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "Expires after"
+msgstr "Går ut efter"
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Expires after one hour or on hub restart."
 msgstr "Upphör efter en timme eller vid hub-omstart."
+
+#: src/components/alerts/alerts-sheet.tsx
+#~ msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
+#~ msgstr "Går ut inom <0>{value, plural, one {# dag} other {# dagar}}</0>"
 
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "Export"
@@ -897,7 +1362,6 @@ msgstr "Exportera din nuvarande systemkonfiguration."
 msgid "Fahrenheit (°F)"
 msgstr ""
 
-#: src/components/systems-table/systems-table-columns.tsx
 #: src/lib/alerts.ts
 msgid "Failed"
 msgstr "Misslyckades"
@@ -906,9 +1370,30 @@ msgstr "Misslyckades"
 msgid "Failed Attributes:"
 msgstr "Misslyckade attribut:"
 
+#: src/lib/alerts.ts
+msgid "Failed Services"
+msgstr "Misslyckade tjänster"
+
 #: src/lib/api.ts
 msgid "Failed to authenticate"
 msgstr "Autentisering misslyckades"
+
+#: src/components/network-monitors-table/network-monitors-table.tsx
+msgid "Failed to delete monitors."
+msgstr "Det gick inte att ta bort monitorer."
+
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "Failed to load guest details"
+msgstr "Kunde inte läsa in gästdetaljer"
+
+#: src/components/systemd-table/systemd-table.tsx
+#: src/components/systemd-table/systemd-table.tsx
+msgid "Failed to load logs."
+msgstr "Det gick inte att läsa in loggar."
+
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Failed to load package updates"
+msgstr "Det gick inte att läsa in paketuppdateringar"
 
 #: src/components/agent-config/system-collector-policy.tsx
 #: src/components/routes/settings/agent-collectors.tsx
@@ -918,6 +1403,10 @@ msgstr "Autentisering misslyckades"
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Failed to save settings"
 msgstr "Kunde inte spara inställningar"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Failed to save tag"
+msgstr "Kunde inte spara taggen"
 
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Failed to send heartbeat"
@@ -931,17 +1420,26 @@ msgstr "Kunde inte skicka testavisering"
 msgid "Failed to update alert"
 msgstr "Kunde inte uppdatera larm"
 
+#: src/components/network-monitors-table/network-monitors-table.tsx
+msgid "Failed to update monitors."
+msgstr "Det gick inte att uppdatera monitorer."
+
 #. placeholder {0}: statusTotals[ServiceStatus.Failed]
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Failed: {0}"
 msgstr "Misslyckades: {0}"
 
-#: src/components/containers-table/containers-table.tsx
-#: src/components/routes/settings/alerts-history-data-table.tsx
+#: src/components/routes/system/charts/sensor-charts.tsx
+msgid "Fans"
+msgstr "Fläktar"
+
+#: src/components/tags/tag-filter-menu.tsx
+msgid "Filter by tag"
+msgstr "Filtrera efter tagg"
+
 #: src/components/routes/system/chart-card.tsx
-#: src/components/routes/system/smart-table.tsx
-#: src/components/systemd-table/systemd-table.tsx
-#: src/components/systems-table/systems-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/ui/data-table-settings.tsx
 msgid "Filter..."
 msgstr "Filtrera..."
 
@@ -961,6 +1459,12 @@ msgstr "Under <0>{min}</0> {min, plural, one {minut} other {minuter}}"
 msgid "Forgot password?"
 msgstr "Glömt lösenordet?"
 
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+msgctxt "Free space"
+msgid "Free"
+msgstr "Ledigt"
+
 #: src/components/add-system.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgctxt "Button to copy install command"
@@ -968,10 +1472,16 @@ msgid "FreeBSD command"
 msgstr "FreeBSD kommando"
 
 #. Context: Battery state
-#: src/components/routes/system/info-bar.tsx
+#: src/components/routes/system/view-menu.tsx
 #: src/lib/i18n.ts
 msgid "Full"
 msgstr ""
+
+#: src/components/containers-table/containers-table.tsx
+#: src/components/containers-table/containers-table.tsx
+#: src/components/systemd-table/systemd-table.tsx
+msgid "Fullscreen"
+msgstr "Helskärm"
 
 #. Context: General settings
 #: src/components/routes/settings/general.tsx
@@ -1003,12 +1513,27 @@ msgstr "GPU-strömförbrukning"
 msgid "GPU Usage"
 msgstr "GPU-användning"
 
-#: src/components/routes/system/info-bar.tsx
+#: src/components/tags/tag-color-picker.tsx
+msgid "Green"
+msgstr "Grön"
+
+#: src/components/routes/system/view-menu.tsx
 #: src/components/systems-table/systems-table.tsx
 msgid "Grid"
 msgstr "Rutnät"
 
+#: src/components/containers-table/containers-table.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
+#: src/components/routes/system/smart-table.tsx
+msgid "Group By"
+msgstr "Gruppera efter"
+
+#: src/components/systems-table/systems-table.tsx
+msgid "Group by tag"
+msgstr "Gruppera efter tagg"
+
 #: src/components/containers-table/containers-table-columns.tsx
+#: src/components/routes/system/storage-pools-table.tsx
 msgid "Health"
 msgstr "Hälsa"
 
@@ -1028,6 +1553,24 @@ msgstr "Heartbeat-övervakning"
 msgid "Heartbeat sent successfully"
 msgstr "Heartbeat skickades framgångsrikt"
 
+#: src/components/routes/system/package-updates-table.tsx
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Held back by a phased rollout."
+msgstr "Hålls tillbaka av en stegvis utrullning."
+
+#: src/components/logs-display.tsx
+msgid "Hide timestamps"
+msgstr "Dölj tidsstämplar"
+
+#: src/components/token-value.tsx
+#: src/components/token-value.tsx
+msgid "Hide token"
+msgstr "Dölj token"
+
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "High availability"
+msgstr "Hög tillgänglighet"
+
 #: src/components/add-system.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgctxt "Button to copy install command"
@@ -1037,6 +1580,10 @@ msgstr "Homebrew-kommando"
 #: src/components/add-system.tsx
 msgid "Host / IP"
 msgstr "Värd / IP"
+
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "Hostname"
+msgstr "Värdnamn"
 
 #: src/components/routes/settings/heartbeat.tsx
 msgid "HTTP Method"
@@ -1070,15 +1617,29 @@ msgstr "Vilande"
 msgid "If you've lost the password to your admin account, you may reset it using the following command."
 msgstr "Om du har glömt lösenordet till ditt administratörskonto kan du återställa det med följande kommando."
 
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Ignore TLS certificate errors"
+msgstr "Ignorera TLS-certifikatfel"
+
 #: src/components/containers-table/containers-table-columns.tsx
 msgctxt "Docker image"
 msgid "Image"
 msgstr "Avbild"
 
+#: src/components/containers-table/containers-table-columns.tsx
+#: src/components/containers-table/containers-table-columns.tsx
+msgctxt "Docker image"
+msgid "Image update available"
+msgstr "Bilduppdatering tillgänglig"
+
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/lib/alerts.ts
 msgid "Inactive"
 msgstr "Inaktiv"
+
+#: src/components/tags/tag-color-picker.tsx
+msgid "Indigo"
+msgstr ""
 
 #: src/components/agent-config/system-collector-policy.tsx
 msgid "Inherit global default"
@@ -1088,10 +1649,29 @@ msgstr ""
 msgid "Inherited"
 msgstr ""
 
+#: src/components/routes/system/charts/disk-charts.tsx
+#: src/lib/alerts.ts
+msgid "Inode Usage"
+msgstr "Inode-användning"
+
+#: src/components/routes/system/charts/disk-charts.tsx
+msgid "Inode usage of {extraFsName}"
+msgstr "Inode-användning för {extraFsName}"
+
+#: src/components/routes/system/charts/disk-charts.tsx
+#: src/components/routes/system/charts/disk-charts.tsx
+msgid "Inodes"
+msgstr "Inoder"
+
 #: src/components/agent-config/collector-policy-form.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Interval"
 msgstr "Intervall"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Interval (seconds)"
+msgstr "Intervall (sekunder)"
 
 #: src/components/agent-config/collector-policy-form.tsx
 msgid "Invalid"
@@ -1101,10 +1681,30 @@ msgstr ""
 msgid "Invalid email address."
 msgstr "Ogiltig e-postadress."
 
-#: src/components/lang-toggle.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "IP Version"
+msgstr "IP-version"
+
 #: src/components/routes/settings/general.tsx
 msgid "Language"
 msgstr "Språk"
+
+#: src/components/systemd-table/systemd-table.tsx
+msgid "Last duration"
+msgstr "Senaste varaktighet"
+
+#: src/components/systemd-table/systemd-table.tsx
+msgid "Last result"
+msgstr "Senaste resultat"
+
+#: src/components/systemd-table/systemd-table.tsx
+msgid "Last run"
+msgstr "Senaste körning"
+
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "Last Seen"
+msgstr "Senast sedd"
 
 #: src/components/systems-table/systems-table.tsx
 msgid "Layout"
@@ -1122,6 +1722,11 @@ msgstr "Livscykel"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "limit"
 msgstr "gräns"
+
+#: src/components/routes/system/view-menu.tsx
+msgctxt "Sync charts option: vertical line only"
+msgid "Line"
+msgstr "Linje"
 
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "Load Average"
@@ -1148,15 +1753,22 @@ msgstr "Belastning"
 msgid "Load state"
 msgstr "Laddningstillstånd"
 
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/systemd-table/systemd-table.tsx
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Loading..."
 msgstr "Laddar..."
+
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "Lock"
+msgstr "Lås"
 
 #: src/components/navbar.tsx
 #: src/components/navbar.tsx
 msgid "Log Out"
 msgstr "Logga ut"
 
+#: src/components/login/login.tsx
 #: src/components/login/login.tsx
 msgid "Login"
 msgstr "Logga in"
@@ -1169,6 +1781,7 @@ msgstr "Inloggningsförsök misslyckades"
 #: src/components/command-palette.tsx
 #: src/components/containers-table/containers-table.tsx
 #: src/components/navbar.tsx
+#: src/components/systemd-table/systemd-table.tsx
 msgid "Logs"
 msgstr "Loggar"
 
@@ -1176,13 +1789,33 @@ msgstr "Loggar"
 msgid "Looking instead for where to create alerts? Click the bell <0/> icons in the systems table."
 msgstr "Letar du istället efter var du skapar larm? Klicka på klockikonerna <0/> i systemtabellen."
 
+#: src/components/routes/system/charts/monitors-charts.tsx
+msgctxt "Packet loss"
+msgid "Loss"
+msgstr "Förlust"
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Loss 1h"
+msgstr "Förlust 1 h"
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Main PID"
 msgstr "Huvud-PID"
 
+#. Package version
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Major"
+msgstr "Större"
+
 #: src/components/routes/settings/layout.tsx
 msgid "Manage display and notification preferences."
 msgstr "Hantera visnings- och aviseringsinställningar."
+
+#: src/components/tags/manage-tags-dialog.tsx
+#: src/components/tags/tag-filter-menu.tsx
+#: src/components/tags/tag-filter-menu.tsx
+msgid "Manage tags"
+msgstr "Hantera taggar"
 
 #: src/components/add-system.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
@@ -1194,13 +1827,23 @@ msgstr "Manuella installationsinstruktioner"
 msgid "Max 1 min"
 msgstr ""
 
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Max 1h"
+msgstr "Max. 1 tim"
+
 #: src/components/containers-table/containers-table-columns.tsx
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/routes/system/info-bar.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 #: src/components/systemd-table/systemd-table.tsx
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Memory"
 msgstr "Minne"
+
+#: src/components/routes/system/view-menu.tsx
+msgid "Memory and disk usage"
+msgstr "Minnes- och diskanvändning"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Memory limit"
@@ -1217,8 +1860,25 @@ msgid "Memory Usage"
 msgstr "Minnesanvändning"
 
 #: src/components/routes/system/charts/memory-charts.tsx
-msgid "Memory usage of docker containers"
-msgstr "Minnesanvändning för dockercontainrar"
+msgid "Memory usage of containers"
+msgstr "Minnesanvändning för containrar"
+
+#: src/components/routes/system/charts/memory-charts.tsx
+#~ msgid "Memory usage of docker containers"
+#~ msgstr "Minnesanvändning för dockercontainrar"
+
+#: src/components/routes/system/charts/proxmox-charts.tsx
+msgid "Memory usage of VMs and LXC containers"
+msgstr "Minnesanvändning för VM:ar och LXC-containrar"
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Min 1h"
+msgstr "Min. 1 tim"
+
+#. Package version
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Minor"
+msgstr "Mindre"
 
 #: src/components/alerts/multi-alert-content.tsx
 #: src/components/alerts/multi-alert-rule.tsx
@@ -1230,22 +1890,79 @@ msgstr ""
 msgid "Model"
 msgstr "Modell"
 
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/system-actions-button.tsx
+msgid "Monitor"
+msgstr ""
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Monitors created"
+msgstr "Monitorer skapade"
+
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "Mountpoint"
+msgstr "Monteringspunkt"
+
+#: src/components/routes/system/view-menu.tsx
+msgid "Mouseover sync"
+msgstr "Synkronisering vid muspekning"
+
 #: src/components/add-system.tsx
 #: src/components/alerts-history-columns.tsx
 #: src/components/containers-table/containers-table-columns.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 #: src/components/systemd-table/systemd-table.tsx
+#: src/components/tags/manage-tags-dialog.tsx
 msgid "Name"
 msgstr "Namn"
 
 #: src/components/containers-table/containers-table-columns.tsx
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 msgid "Net"
 msgstr "Nät"
 
+#: src/components/routes/system.tsx
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "Network"
+msgstr "Nätverk"
+
+#: src/components/routes/system/charts/network-errors-chart.tsx
+#: src/components/routes/system/charts/network-errors-chart.tsx
+msgid "Network Errors & Discards"
+msgstr "Nätverksfel och kasserade paket"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Network Monitor"
+msgstr "Nätverksmonitor"
+
+#: src/lib/alerts.ts
+msgid "Network Monitor Loss"
+msgstr "Förlust för nätverksmonitor"
+
+#: src/components/command-palette.tsx
+#: src/components/navbar.tsx
+#: src/components/navbar.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
+#: src/components/routes/monitors.tsx
+msgid "Network Monitors"
+msgstr "Nätverksmonitorer"
+
 #: src/components/routes/system/charts/network-charts.tsx
-msgid "Network traffic of docker containers"
-msgstr "Nätverkstrafik för dockercontainrar"
+msgid "Network traffic of containers"
+msgstr "Nätverkstrafik för containrar"
+
+#: src/components/routes/system/charts/network-charts.tsx
+#~ msgid "Network traffic of docker containers"
+#~ msgstr "Nätverkstrafik för dockercontainrar"
 
 #: src/components/routes/system/charts/network-charts.tsx
 #: src/components/routes/system/network-sheet.tsx
@@ -1254,16 +1971,45 @@ msgstr "Nätverkstrafik för dockercontainrar"
 msgid "Network traffic of public interfaces"
 msgstr "Nätverkstrafik för publika gränssnitt"
 
+#: src/components/routes/system/charts/proxmox-charts.tsx
+msgid "Network traffic of VMs and LXC containers"
+msgstr "Nätverkstrafik för VM:ar och LXC-containrar"
+
 #. Context: Bytes or bits
 #: src/components/routes/settings/general.tsx
 msgid "Network unit"
 msgstr "Nätverksenhet"
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "Never"
+msgstr "Aldrig"
+
+#: src/components/tags/manage-tags-dialog.tsx
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "New tag"
+msgstr "Ny tagg"
+
+#: src/components/systemd-table/systemd-table.tsx
+msgid "Next run"
+msgstr "Nästa körning"
 
 #: src/components/systemd-table/systemd-table.tsx
 #: src/components/systemd-table/systemd-table.tsx
 #: src/components/systemd-table/systemd-table.tsx
 msgid "No"
 msgstr "Nej"
+
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "No detail data for this pool."
+msgstr "Det finns inga detaljerade data för denna pool."
+
+#: src/components/proxmox-table/proxmox-table.tsx
+msgid "No guests found."
+msgstr "Inga gäster hittades."
+
+#: src/components/systemd-table/systemd-table.tsx
+msgid "No logs found."
+msgstr "Inga loggar hittades."
 
 #: src/components/command-palette.tsx
 #: src/components/systemd-table/systemd-table.tsx
@@ -1273,7 +2019,10 @@ msgstr "Inga resultat hittades."
 #: src/components/containers-table/containers-table.tsx
 #: src/components/containers-table/containers-table.tsx
 #: src/components/containers-table/containers-table.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
+#: src/components/proxmox-table/proxmox-table.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
+#: src/components/routes/system/package-updates-table.tsx
 #: src/components/routes/system/smart-table.tsx
 #: src/components/systemd-table/systemd-table.tsx
 msgid "No results."
@@ -1283,18 +2032,57 @@ msgstr "Inga resultat."
 msgid "No S.M.A.R.T. attributes available for this device."
 msgstr "Inga S.M.A.R.T.-attribut tillgängliga för den här enheten."
 
+#: src/components/routes/system/chart-card.tsx
+msgctxt "Docker stack"
+msgid "No stacks found."
+msgstr "Inga stackar hittades."
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/systems-table/systems-table.tsx
 #: src/components/systems-table/systems-table.tsx
+#: src/components/tags/manage-tags-dialog.tsx
 msgid "No systems found."
 msgstr "Inga system hittades."
+
+#: src/components/tags/tag-group-label.tsx
+msgid "No tags"
+msgstr "Inga taggar"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "No tags yet. Create one, or add tags when editing a system."
+msgstr "Inga taggar än. Skapa en, eller lägg till taggar när du redigerar ett system."
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "No targets found."
+msgstr "Inga mål hittades."
 
 #: src/components/alerts/alerts-sheet.tsx
 msgid "No unsaved changes"
 msgstr ""
 
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "None"
+msgstr "Ingen"
+
+#: src/lib/alerts.ts
+msgid "Normal and security"
+msgstr "Vanliga och säkerhet"
+
+#: src/lib/alerts.ts
+msgid "Normal only"
+msgstr "Endast vanliga"
+
+#: src/lib/alerts.ts
+msgid "Normal updates are available"
+msgstr "Vanliga uppdateringar finns tillgängliga"
+
 #: src/lib/alerts.ts
 msgid "Not Exists"
 msgstr ""
+
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "Notes"
+msgstr "Anteckningar"
 
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
@@ -1302,13 +2090,39 @@ msgstr ""
 msgid "Notifications"
 msgstr "Aviseringar"
 
+#: src/lib/alerts.ts
+msgid "Notifications may include recent container log excerpts."
+msgstr "Aviseringar kan innehålla utdrag från de senaste containerloggarna."
+
 #: src/components/login/auth-form.tsx
 msgid "OAuth 2 / OIDC support"
 msgstr "Stöd för OAuth 2 / OIDC"
 
+#: src/components/routes/system/view-menu.tsx
+msgid "Off"
+msgstr "Av"
+
 #: src/components/routes/settings/config-yaml.tsx
 msgid "On each restart, systems in the database will be updated to match the systems defined in the file."
 msgstr "Vid varje omstart kommer systemen i databasen att uppdateras för att matcha systemen som definieras i filen."
+
+#. placeholder {0}: alert.value
+#: src/components/active-alerts.tsx
+msgid "One or more certificates expire within {0, plural, one {# day} other {# days}}"
+msgstr "Ett eller flera certifikat går ut inom {0, plural, one {# dag} other {# dagar}}"
+
+#: src/lib/alerts.ts
+msgid "One or more containers are unhealthy"
+msgstr "En eller flera containrar är i ett ohälsosamt tillstånd"
+
+#. placeholder {0}: alert.value
+#: src/components/active-alerts.tsx
+msgid "One or more monitors exceed {0}% loss"
+msgstr "En eller flera monitorer överstiger {0}% förlust"
+
+#: src/lib/alerts.ts
+msgid "One or more services are in a failed state"
+msgstr "En eller flera tjänster är i ett misslyckat tillstånd"
 
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -1319,19 +2133,52 @@ msgstr "Engångs"
 msgid "One-time password"
 msgstr "Engångslösenord"
 
+#: src/lib/alerts.ts
+msgid "Only apt, dnf and zypper report security updates"
+msgstr "Endast apt, dnf och zypper rapporterar säkerhetsuppdateringar"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Only you see the colors you pick."
+msgstr "Bara du ser färgerna du väljer."
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
 #: src/components/routes/system/smart-table.tsx
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/system-actions-button.tsx
 msgid "Open menu"
 msgstr "Öppna menyn"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Optional"
+msgstr "Valfritt"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Optional. Defaults to any status code below 400."
+msgstr "Valfritt. Standard är alla statuskoder under 400."
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Optional. Defaults to the agent's system resolver."
+msgstr "Valfritt. Använder som standard agentens systemresolver."
 
 #: src/components/login/auth-form.tsx
 msgid "Or continue with"
 msgstr "Eller fortsätt med"
 
+#: src/components/tags/tag-color-picker.tsx
+msgid "Orange"
+msgstr ""
+
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "OS"
+msgstr ""
+
+#. Package version
 #: src/components/routes/system/cpu-sheet.tsx
+#: src/components/routes/system/package-updates-table.tsx
 msgid "Other"
 msgstr "Annat"
 
@@ -1347,15 +2194,43 @@ msgstr ""
 msgid "Overwrite existing alerts"
 msgstr "Skriv över befintliga larm"
 
+#. Software package
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Package"
+msgstr "Paket"
+
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Package details will be refreshed when the system is back online."
+msgstr "Paketinformationen uppdateras när systemet är online igen."
+
+#: src/components/routes/system/package-updates-table.tsx
+#: src/lib/alerts.ts
+msgid "Package Updates"
+msgstr "Paketuppdateringar"
+
+#: src/lib/alerts.ts
+msgid "Package updates are available"
+msgstr "Paketuppdateringar finns tillgängliga"
+
+#: src/components/routes/system/charts/network-errors-chart.tsx
+msgid "Packet errors and discards since the previous data point"
+msgstr "Paketfel och kasserade paket sedan föregående datapunkt"
+
+#: src/components/routes/system/charts/monitors-charts.tsx
+msgid "Packet loss (%)"
+msgstr "Paketförlust (%)"
+
+#: src/components/command-palette.tsx
+#: src/components/command-palette.tsx
 #: src/components/command-palette.tsx
 #: src/components/command-palette.tsx
 #: src/components/command-palette.tsx
 msgid "Page"
 msgstr "Sida"
 
-#. placeholder {0}: table.getState().pagination.pageIndex + 1
-#. placeholder {1}: table.getPageCount()
-#: src/components/routes/settings/alerts-history-data-table.tsx
+#. placeholder {0}: pageIndex + 1
+#. placeholder {1}: Math.max(1, pageCount)
+#: src/components/ui/data-table-pagination.tsx
 msgid "Page {0} of {1}"
 msgstr "Sida {0} av {1}"
 
@@ -1373,6 +2248,10 @@ msgid "Password must be at least 8 characters."
 msgstr "Lösenordet måste vara minst 8 tecken."
 
 #: src/components/login/auth-form.tsx
+msgid "Password must be at most 71 characters."
+msgstr "Lösenordet får innehålla högst 71 tecken."
+
+#: src/components/login/auth-form.tsx
 msgid "Password must be less than 72 bytes."
 msgstr "Lösenordet måste vara mindre än 72 byte."
 
@@ -1384,10 +2263,18 @@ msgstr "Begäran om återställning av lösenord mottagen"
 msgid "Past"
 msgstr "Förbi"
 
-#: src/components/systems-table/systems-table-columns.tsx
+#. Package version
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Patch"
+msgstr ""
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
+#: src/components/system-actions-button.tsx
 msgid "Pause"
 msgstr "Paus"
 
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Paused"
 msgstr "Pausad"
@@ -1405,6 +2292,11 @@ msgstr "Nyttolastformat"
 msgid "Per-core average utilization"
 msgstr "Genomsnittlig användning per kärna"
 
+#: src/components/routes/system/view-menu.tsx
+msgctxt "Usage chart option: percent of total"
+msgid "Percent"
+msgstr "Procent"
+
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Percent of time the disk is busy with I/O"
 msgstr "Procent av tiden disken är upptagen med I/O"
@@ -1420,6 +2312,19 @@ msgstr ""
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Persistence"
 msgstr "Beständighet"
+
+#. Package updates held back by a phased rollout
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Phased: {phasedCount}"
+msgstr "Stegvis: {phasedCount}"
+
+#: src/components/routes/system/raw-capacity-label.tsx
+msgid "Physical device space. True usable capacity is unknown. Pool disk usage alerts are disabled."
+msgstr "Fysiskt enhetsutrymme. Den verkliga användbara kapaciteten är okänd. Varningar om diskanvändning för poolen är inaktiverade."
+
+#: src/components/tags/tag-color-picker.tsx
+msgid "Pink"
+msgstr "Rosa"
 
 #: src/components/routes/settings/notifications.tsx
 msgid "Please <0>configure an SMTP server</0> to ensure alerts are delivered."
@@ -1454,7 +2359,20 @@ msgstr "Vänligen se <0>dokumentationen</0> för instruktioner."
 msgid "Please sign in to your account"
 msgstr "Vänligen logga in på ditt konto"
 
+#: src/components/login/auth-form.tsx
+msgid "Please wait a moment and try again."
+msgstr "Vänta en stund och försök igen."
+
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "Pool Health"
+msgstr "Poolstatus"
+
+#: src/components/routes/system/charts/storage-pool-charts.tsx
+msgid "Pool Usage"
+msgstr "Poolanvändning"
+
 #: src/components/add-system.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "Port"
 msgstr ""
 
@@ -1477,6 +2395,10 @@ msgstr "Exakt användning vid den registrerade tidpunkten"
 msgid "Preferred Language"
 msgstr "Föredraget språk"
 
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "Pressure"
+msgstr "Belastningstryck"
+
 #: src/lib/alerts.ts
 msgid "Process Regex"
 msgstr ""
@@ -1493,10 +2415,48 @@ msgstr ""
 msgid "Process Status"
 msgstr ""
 
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Protocol"
+msgstr "Protokoll"
+
+#: src/components/routes/system/charts/proxmox-charts.tsx
+msgid "Proxmox CPU Usage"
+msgstr "Proxmox CPU-användning"
+
+#: src/components/routes/system/charts/proxmox-charts.tsx
+msgid "Proxmox Disk I/O"
+msgstr "Proxmox Disk-I/O"
+
+#: src/components/command-palette.tsx
+#: src/components/navbar.tsx
+#: src/components/navbar.tsx
+#: src/components/proxmox-table/proxmox-table.tsx
+#: src/components/proxmox-table/proxmox-table.tsx
+#: src/components/routes/proxmox.tsx
+msgid "Proxmox Guests"
+msgstr "Proxmox-gäster"
+
+#: src/components/routes/system/charts/proxmox-charts.tsx
+msgid "Proxmox Memory Usage"
+msgstr "Proxmox minnesanvändning"
+
+#: src/components/routes/system/charts/proxmox-charts.tsx
+msgid "Proxmox Network I/O"
+msgstr "Proxmox nätverks-I/O"
+
+#: src/components/routes/settings/tokens-fingerprints.tsx
+msgid "Public key"
+msgstr "Publik nyckel"
+
 #. Use 'Key' if your language requires many more characters
 #: src/components/add-system.tsx
 msgid "Public Key"
 msgstr "Offentlig nyckel"
+
+#: src/components/tags/tag-color-picker.tsx
+msgid "Purple"
+msgstr "Lila"
 
 #: src/components/routes/system/disk-io-sheet.tsx
 msgctxt "Disk I/O average queue depth"
@@ -1504,30 +2464,76 @@ msgid "Queue Depth"
 msgstr "Kö-djup"
 
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/components/routes/settings/quiet-hours.tsx
 msgid "Quiet Hours"
 msgstr "Tysta timmar"
 
+#: src/components/routes/system/swap-sheet.tsx
+msgid "Rate of pages being swapped in and out of physical memory"
+msgstr "Hastighet för sidor som växlas in i och ut ur det fysiska minnet"
+
+#: src/components/routes/system/raw-capacity-label.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "Raw"
+msgstr "Rå"
+
+#: src/components/routes/system/charts/storage-pool-charts.tsx
+msgid "Raw usage of storage pool {displayName}"
+msgstr "Rå användning av lagringspool {displayName}"
+
+#. Disk read
+#: src/components/routes/system/charts/network-charts.tsx
+msgid "read"
+msgstr "läsning"
+
+#. Disk read
 #. Disk read
 #: src/components/routes/system/charts/disk-charts.tsx
+#: src/components/routes/system/charts/storage-pool-charts.tsx
+#: src/components/routes/system/disk-io-sheet.tsx
 #: src/components/routes/system/disk-io-sheet.tsx
 #: src/components/routes/system/disk-io-sheet.tsx
 #: src/components/routes/system/disk-io-sheet.tsx
 msgid "Read"
 msgstr "Läs"
 
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "Read errors"
+msgstr "Läsfel"
+
+#: src/lib/alerts.ts
+msgid "Reboot"
+msgstr "Omstart"
+
 #: src/components/routes/system/charts/network-charts.tsx
 msgid "Received"
 msgstr "Mottaget"
 
+#: src/components/tags/tag-color-picker.tsx
+msgid "Red"
+msgstr "Röd"
+
 #: src/components/containers-table/containers-table.tsx
-#: src/components/containers-table/containers-table.tsx
+#: src/components/logs-display.tsx
 #: src/components/routes/system/smart-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/systemd-table/systemd-table.tsx
 msgid "Refresh"
 msgstr "Uppdatera"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Relationships"
 msgstr "Relationer"
+
+#: src/components/tags/tag-input.tsx
+msgid "Remove {tag}"
+msgstr "Ta bort {tag}"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Rename, recolor or delete tags, or add a tag to many systems at once."
+msgstr "Byt namn på, färga om eller ta bort taggar, eller lägg till en tagg på många system samtidigt."
 
 #: src/components/login/login.tsx
 msgid "Request a one-time password"
@@ -1559,30 +2565,68 @@ msgstr "Återställ lösenord"
 msgid "Resolved"
 msgstr "Löst"
 
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/routes/system/charts/monitors-charts.tsx
+#: src/components/routes/system/charts/monitors-charts.tsx
+msgid "Response"
+msgstr "Svar"
+
+#: src/components/network-monitors-table/network-monitors-table.tsx
+msgid "Response time monitoring from agents."
+msgstr "Övervakning av svarstid från agenter."
+
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Restarts"
 msgstr "Omstarter"
 
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/network-monitors-table/network-monitors-table.tsx
+#: src/components/system-actions-button.tsx
 msgid "Resume"
 msgstr "Återuppta"
 
+#: src/components/token-value.tsx
+#: src/components/token-value.tsx
+msgid "Reveal token"
+msgstr "Visa token"
+
+#. Package version
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Revision"
+msgstr ""
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "Revoke"
+msgstr "Återkalla"
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "Revoke all API keys"
+msgstr "Återkalla alla API-nycklar"
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "Revoking invalidates all of your API keys and signs you out of other devices. Changing your password has the same effect."
+msgstr "Återkallning ogiltigförklarar alla dina API-nycklar och loggar ut dig från andra enheter. Att byta lösenord har samma effekt."
+
+#: src/components/routes/system/charts/disk-charts.tsx
+#: src/components/routes/system/charts/disk-charts.tsx
+#: src/components/routes/system/charts/disk-charts.tsx
 #: src/components/systems-table/systems-table-columns.tsx
 msgctxt "Root disk label"
 msgid "Root"
-msgstr ""
+msgstr "Rot"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Rotate token"
 msgstr "Rotera token"
 
-#: src/components/routes/settings/alerts-history-data-table.tsx
+#: src/components/ui/data-table-pagination.tsx
 msgid "Rows per page"
 msgstr "Rader per sida"
 
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/lib/alerts.ts
 msgid "Running"
-msgstr ""
+msgstr "Körs"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Runtime Metrics"
@@ -1596,7 +2640,11 @@ msgstr "S.M.A.R.T.-detaljer"
 msgid "S.M.A.R.T. Self-Test"
 msgstr "S.M.A.R.T. själftest"
 
-#: src/components/add-system.tsx
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Save"
+msgstr "Spara"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "Save {foo}"
 msgstr "Spara {foo}"
 
@@ -1621,6 +2669,10 @@ msgstr ""
 msgid "Save Settings"
 msgstr "Spara inställningar"
 
+#: src/components/add-system.tsx
+msgid "Save System"
+msgstr "Spara System"
+
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "Sparad i databasen och upphör inte förrän du inaktiverar den."
@@ -1630,6 +2682,7 @@ msgid "Saving..."
 msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/components/systemd-table/systemd-table.tsx
 msgid "Schedule"
 msgstr "Schema"
 
@@ -1649,9 +2702,41 @@ msgstr "Sök"
 msgid "Search for systems or settings..."
 msgstr "Sök efter system eller inställningar..."
 
+#: src/components/routes/system/chart-card.tsx
+msgctxt "Docker stack"
+msgid "Search stacks"
+msgstr "Sök stackar"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Search systems"
+msgstr "Sök system"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Search targets"
+msgstr "Sök mål"
+
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Seconds between pings (default: 60)"
 msgstr "Sekunder mellan pingar (standard: 60)"
+
+#. Security update
+#: src/components/routes/system/package-updates-table.tsx
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Security"
+msgstr "Säkerhet"
+
+#: src/lib/alerts.ts
+msgid "Security only"
+msgstr "Endast säkerhet"
+
+#: src/lib/alerts.ts
+msgid "Security updates are available"
+msgstr "Säkerhetsuppdateringar finns tillgängliga"
+
+#: src/components/routes/system/package-updates-table.tsx
+msgid "Security: {securityCount}"
+msgstr "Säkerhet: {securityCount}"
 
 #: src/components/alerts/alerts-sheet.tsx
 msgid "See <0>notification settings</0> to configure how you receive alerts."
@@ -1660,6 +2745,41 @@ msgstr "Se <0>aviseringsinställningar</0> för att konfigurera hur du tar emot 
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Select {foo}"
 msgstr "Välj {foo}"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Select a system"
+msgstr "Välj ett system"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/ui/data-table-selection.tsx
+msgid "Select all"
+msgstr "Välj alla"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Select at least one system to save the tag."
+msgstr "Välj minst ett system för att spara taggen."
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+msgid "Select group"
+msgstr "Välj grupp"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Select matches"
+msgstr "Välj matchningar"
+
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/routes/settings/alerts-history-data-table.tsx
+msgid "Select row"
+msgstr "Välj rad"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Select systems"
+msgstr "Välj system"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Select targets"
+msgstr "Välj mål"
 
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Send a single heartbeat ping to verify your endpoint is working."
@@ -1672,6 +2792,10 @@ msgstr "Skicka periodiska utgående pingar till en extern övervakningstjänst s
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Send test heartbeat"
 msgstr "Skicka test-heartbeat"
+
+#: src/components/routes/settings/api-keys.tsx
+msgid "Send the key in the <0>Authorization</0> header of each request:"
+msgstr "Skicka nyckeln i <0>Authorization</0>-huvudet i varje förfrågan:"
 
 #: src/components/routes/system/charts/network-charts.tsx
 msgid "Sent"
@@ -1710,13 +2834,16 @@ msgstr "Ställ in procentuella tröskelvärden för mätarfärger."
 msgid "Set the following environment variables on your Beszel hub to enable heartbeat monitoring:"
 msgstr "Ställ in följande miljövariabler på din Beszel-hubb för att aktivera heartbeat-övervakning:"
 
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Set the tag name, its color and the systems that have it."
+msgstr "Ange taggens namn, färg och vilka system som har den."
+
 #: src/components/command-palette.tsx
 #: src/components/command-palette.tsx
 #: src/components/navbar.tsx
 #: src/components/navbar.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/layout.tsx
-#: src/components/routes/system/info-bar.tsx
 msgid "Settings"
 msgstr "Inställningar"
 
@@ -1724,21 +2851,54 @@ msgstr "Inställningar"
 msgid "Settings saved"
 msgstr "Inställningar sparade"
 
+#: src/components/command-palette.tsx
+#: src/components/tags/tag-badge.tsx
+msgid "Show systems tagged {tag}"
+msgstr "Visa system taggade {tag}"
+
+#: src/components/tags/tag-filter-menu.tsx
+msgid "Show systems with any of these tags"
+msgstr "Visa system med någon av dessa taggar"
+
+#: src/components/logs-display.tsx
+#: src/components/logs-display.tsx
+msgid "Show timestamps"
+msgstr "Visa tidsstämplar"
+
 #: src/components/login/auth-form.tsx
 msgid "Sign in"
 msgstr "Logga in"
+
+#: src/components/routes/system/charts/wifi-chart.tsx
+msgid "Signal strength of connected Wi-Fi interfaces"
+msgstr "Signalstyrka för anslutna Wi-Fi-gränssnitt"
+
+#: src/components/routes/system/view-menu.tsx
+msgctxt "Usage chart option: absolute sizes"
+msgid "Size"
+msgstr "Storlek"
 
 #: src/components/alerts/multi-alert-content.tsx
 msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
 msgstr ""
 
+#: src/components/tags/tag-color-picker.tsx
+msgid "Sky blue"
+msgstr "Himmelsblå"
+
 #: src/components/command-palette.tsx
 msgid "SMTP settings"
 msgstr "SMTP-inställningar"
 
-#: src/components/systems-table/systems-table.tsx
+#: src/components/ui/data-table-settings.tsx
 msgid "Sort By"
 msgstr "Sortera efter"
+
+#: src/components/containers-table/containers-table-columns.tsx
+#: src/components/containers-table/containers-table.tsx
+msgctxt "Docker stack"
+msgid "Stack"
+msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -1748,11 +2908,14 @@ msgstr "Starttid"
 #. Context: alert state (active or resolved)
 #: src/components/alerts-history-columns.tsx
 #: src/components/routes/settings/quiet-hours.tsx
+#: src/components/routes/system/storage-pools-table.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "State"
 msgstr "Tillstånd"
 
 #: src/components/containers-table/containers-table-columns.tsx
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/routes/system/smart-table.tsx
 #: src/components/systemd-table/systemd-table.tsx
 #: src/components/systems-table/systems-table.tsx
@@ -1760,13 +2923,44 @@ msgstr "Tillstånd"
 msgid "Status"
 msgstr ""
 
+#: src/components/tags/tag-badge.tsx
+msgid "Stop filtering by {tag}"
+msgstr "Sluta filtrera på {tag}"
+
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/lib/alerts.ts
 msgid "Stopped"
-msgstr ""
+msgstr "Stoppad"
 
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "Sub State"
 msgstr "Deltillstånd"
+
+#: src/components/proxmox-table/proxmox-table-columns.tsx
+msgid "Suspended"
+msgstr "Vilande"
+
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "Swap"
+msgstr ""
+
+#: src/components/routes/system/view-menu.tsx
+msgid "Swap chart"
+msgstr "Swap-diagram"
+
+#: src/components/routes/system/swap-sheet.tsx
+#: src/components/routes/system/swap-sheet.tsx
+msgid "Swap I/O"
+msgstr "Swap-I/O"
+
+#: src/components/routes/system/swap-sheet.tsx
+msgid "Swap In"
+msgstr "Swap in"
+
+#: src/components/routes/system/swap-sheet.tsx
+msgid "Swap Out"
+msgstr "Swap ut"
 
 #: src/components/routes/system/charts/memory-charts.tsx
 msgid "Swap space used by the system"
@@ -1780,22 +2974,28 @@ msgstr "Swap-användning"
 #: src/components/mode-toggle.tsx
 #: src/components/mode-toggle.tsx
 msgid "Switch theme"
-msgstr "Switch theme"
+msgstr "Byt tema"
 
-#: src/components/add-system.tsx
 #: src/components/alerts-history-columns.tsx
 #: src/components/containers-table/containers-table-columns.tsx
-#: src/components/navbar.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
 #: src/components/routes/system/smart-table.tsx
+#: src/components/routes/system/smart-table.tsx
 #: src/components/systems-table/systems-table-columns.tsx
 #: src/lib/alerts.ts
 msgid "System"
 msgstr ""
+
+#: src/components/routes/system/charts/sensor-charts.tsx
+msgid "System fan speeds (RPM)"
+msgstr "Systemfläkthastigheter (RPM)"
 
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "System load averages over time"
@@ -1806,6 +3006,9 @@ msgid "Systemd Services"
 msgstr "Systemd-tjänster"
 
 #: src/components/navbar.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/tags/manage-tags-dialog.tsx
 msgid "Systems"
 msgstr "System"
 
@@ -1817,18 +3020,57 @@ msgstr "System kan hanteras i en <0>config.yml</0>-fil i din datakatalog."
 msgid "Table"
 msgstr "Tabell"
 
-#: src/components/routes/system/info-bar.tsx
+#: src/components/routes/system/view-menu.tsx
 msgctxt "Tabs system layout option"
 msgid "Tabs"
 msgstr "Flikar"
 
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Tag created"
+msgstr "Taggen har skapats"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Tag deleted"
+msgstr "Taggen har tagits bort"
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "Tag updated"
+msgstr "Taggen har uppdaterats"
+
+#: src/components/add-system.tsx
+#: src/components/command-palette.tsx
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
+#: src/components/tags/tag-filter-menu.tsx
+msgid "Tags"
+msgstr "Taggar"
+
 #: src/components/alerts/multi-alert-content.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
 msgid "Target"
+msgstr "Mål"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "target[,protocol[,port[,interval[,server[,ipv4|ipv6[,name]]]]]]"
 msgstr ""
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Tasks"
 msgstr "Uppgifter"
+
+#: src/components/routes/system/charts/tcp-connections-chart.tsx
+msgid "TCP Connections"
+msgstr "TCP-anslutningar"
+
+#: src/components/routes/system/charts/tcp-connections-chart.tsx
+msgid "TCP sockets on the host by state. Connections inside containers aren't included."
+msgstr "TCP-sockets på värden efter tillstånd. Anslutningar inuti containrar ingår inte."
+
+#: src/components/tags/tag-color-picker.tsx
+msgid "Teal"
+msgstr "Blågrön"
 
 #. Temperature label in systems table
 #: src/components/routes/system/smart-table.tsx
@@ -1869,10 +3111,19 @@ msgstr "Den övergripande statusen är <0>ok</0> när alla system är uppe, <1>v
 msgid "Then log into the backend and reset your user account password in the users table."
 msgstr "Logga sedan in på backend och återställ ditt användarkontos lösenord i användartabellen."
 
-#: src/components/systems-table/systems-table-columns.tsx
+#: src/components/system-actions-button.tsx
 msgid "This action cannot be undone. This will permanently delete all current records for {name} from the database."
 msgstr "Den här åtgärden kan inte ångras. Detta kommer permanent att ta bort alla aktuella poster för {name} från databasen."
 
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "This tag already exists, so the two will be merged. This can't be undone."
+msgstr "Taggen finns redan, så de två slås samman. Det går inte att ångra."
+
+#: src/components/tags/manage-tags-dialog.tsx
+msgid "This tag already exists. It will be added to the selected systems."
+msgstr "Taggen finns redan. Den läggs till på de valda systemen."
+
+#: src/components/network-monitors-table/network-monitors-table.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "This will permanently delete all selected records from the database."
 msgstr "Detta kommer permanent att ta bort alla valda poster från databasen."
@@ -1886,12 +3137,25 @@ msgid "Throughput of {extraFsName}"
 msgstr "Genomströmning av {extraFsName}"
 
 #: src/components/routes/system/charts/disk-charts.tsx
-msgid "Throughput of root filesystem"
-msgstr "Genomströmning av rotfilsystemet"
+#~ msgid "Throughput of root filesystem"
+#~ msgstr "Genomströmning av rotfilsystemet"
+
+#: src/components/routes/system/charts/storage-pool-charts.tsx
+msgid "Throughput of storage pool {displayName}"
+msgstr "Genomströmning av lagringspool {displayName}"
 
 #: src/components/routes/settings/general.tsx
 msgid "Time format"
 msgstr "Tidsformat"
+
+#. TCP connection state
+#: src/components/routes/system/charts/tcp-connections-chart.tsx
+msgid "Time wait"
+msgstr ""
+
+#: src/components/systemd-table/systemd-table.tsx
+msgid "Timer"
+msgstr ""
 
 #: src/components/routes/settings/notifications.tsx
 msgid "To email(s)"
@@ -1901,6 +3165,15 @@ msgstr "Till e-postadress(er)"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Token"
 msgstr "Nyckel"
+
+#. placeholder {0}: fingerprint.expand.system.name
+#: src/components/routes/settings/tokens-fingerprints.tsx
+msgid "Token for {0}"
+msgstr "Token för {0}"
+
+#: src/components/token-value.tsx
+msgid "Token hidden"
+msgstr "Token dold"
 
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/layout.tsx
@@ -1915,6 +3188,15 @@ msgstr "Tokens tillåter agenter att ansluta och registrera. Fingeravtryck är s
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Tokens and fingerprints are used to authenticate WebSocket connections to the hub."
 msgstr "Tokens och fingeravtryck används för att autentisera WebSocket-anslutningar till hubben."
+
+#: src/components/login/auth-form.tsx
+msgid "Too many login attempts"
+msgstr "För många inloggningsförsök"
+
+#: src/components/routes/system/view-menu.tsx
+msgctxt "Sync charts option: vertical line and tooltip"
+msgid "Tooltip"
+msgstr "Verktygstips"
 
 #: src/components/ui/chart.tsx
 #: src/components/ui/chart.tsx
@@ -1932,9 +3214,11 @@ msgstr "Totalt skickad data för varje gränssnitt"
 #: src/components/routes/system/disk-io-sheet.tsx
 msgctxt "Disk I/O"
 msgid "Total time spent on read/write (can exceed 100%)"
-msgstr "Total time spent on read/write (can exceed 100%)"
+msgstr "Total tid för läsning/skrivning (kan överstiga 100 %)"
 
 #. placeholder {0}: data.length
+#. placeholder {0}: isOnline ? rows.length : cachedCounts[0] + phasedCount
+#: src/components/routes/system/package-updates-table.tsx
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Total: {0}"
 msgstr "Totalt: {0}"
@@ -1960,6 +3244,10 @@ msgid "Triggers when 5 minute load average exceeds a threshold"
 msgstr "Utlöses när 5-minuters genomsnittlig belastning överskrider ett tröskelvärde"
 
 #: src/lib/alerts.ts
+msgid "Triggers when a container's health check reports unhealthy"
+msgstr "Utlöses när en containers hälsokontroll rapporterar ett ohälsosamt tillstånd"
+
+#: src/lib/alerts.ts
 msgid "Triggers when a process matching the regex deviates from expected state"
 msgstr ""
 
@@ -1968,8 +3256,16 @@ msgid "Triggers when a systemd service deviates from expected state"
 msgstr ""
 
 #: src/lib/alerts.ts
+msgid "Triggers when an HTTPS certificate nears expiration"
+msgstr "Utlöses när ett HTTPS-certifikat närmar sig utgång"
+
+#: src/lib/alerts.ts
 msgid "Triggers when any sensor exceeds a threshold"
 msgstr "Utlöses när någon sensor överskrider ett tröskelvärde"
+
+#: src/lib/alerts.ts
+msgid "Triggers when any systemd service enters the failed state"
+msgstr "Utlöses när någon systemd-tjänst går över till ett misslyckat tillstånd"
 
 #: src/lib/alerts.ts
 msgid "Triggers when battery charge drops below a threshold"
@@ -1992,8 +3288,16 @@ msgid "Triggers when container memory usage exceeds a threshold"
 msgstr "Triggers when container memory usage exceeds a threshold"
 
 #: src/lib/alerts.ts
-msgid "Triggers when CPU iowait exceeds a threshold"
-msgstr "Triggers when CPU iowait exceeds a threshold"
+msgid "Triggers when CPU I/O wait exceeds a threshold"
+msgstr "Utlöses när CPU I/O-väntetiden överskrider ett tröskelvärde"
+
+#: src/lib/alerts.ts
+#~ msgid "Triggers when CPU iowait exceeds a threshold"
+#~ msgstr "Triggers when CPU iowait exceeds a threshold"
+
+#: src/lib/alerts.ts
+msgid "Triggers when CPU steal time exceeds a threshold"
+msgstr "Utlöses när CPU steal-tiden överskrider ett tröskelvärde"
 
 #: src/lib/alerts.ts
 msgid "Triggers when CPU usage exceeds a threshold"
@@ -2012,8 +3316,20 @@ msgid "Triggers when GPU usage exceeds a threshold"
 msgstr "Utlöses när GPU-användning överskrider ett tröskelvärde"
 
 #: src/lib/alerts.ts
+msgid "Triggers when inode usage of any filesystem exceeds a threshold"
+msgstr "Utlöses när inode-användningen för något filsystem överskrider ett tröskelvärde"
+
+#: src/lib/alerts.ts
 msgid "Triggers when memory usage exceeds a threshold"
 msgstr "Utlöses när minnesanvändningen överskrider ett tröskelvärde"
+
+#: src/lib/alerts.ts
+msgid "Triggers when one hour loss exceeds a threshold"
+msgstr "Utlöses när förlusten under en timme överstiger ett tröskelvärde"
+
+#: src/lib/alerts.ts
+msgid "Triggers when package updates are available"
+msgstr "Utlöses när paketuppdateringar finns tillgängliga"
 
 #: src/lib/alerts.ts
 msgid "Triggers when status switches between up and down"
@@ -2024,18 +3340,30 @@ msgid "Triggers when swap usage exceeds a threshold"
 msgstr "Triggers when swap usage exceeds a threshold"
 
 #: src/lib/alerts.ts
+msgid "Triggers when the system restarts"
+msgstr "Utlöses när systemet startar om"
+
+#: src/lib/alerts.ts
 msgid "Triggers when usage of any disk exceeds a threshold"
 msgstr "Utlöses när användningen av någon disk överskrider ett tröskelvärde"
 
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/system/smart-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/lib/alerts.ts
 msgid "Type"
 msgstr "Typ"
 
+#: src/components/proxmox-table/proxmox-table.tsx
+msgid "Unable to get Proxmox guests from {names}. Check the agent logs for details."
+msgstr "Det gick inte att hämta Proxmox-gäster från {names}. Se agentens loggar för mer information."
+
+#: src/lib/alerts.ts
 #: src/lib/alerts.ts
 msgid "Unhealthy"
-msgstr ""
+msgstr "Osund"
 
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unit file"
@@ -2048,10 +3376,14 @@ msgstr "Enhetsinställningar"
 
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
+#: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Universal token"
 msgstr "Universell nyckel"
 
 #. Context: Battery state
+#: src/components/proxmox-table/proxmox-table-columns.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/systems-table/systems-table-columns.tsx
 #: src/lib/i18n.ts
 msgid "Unknown"
 msgstr "Okänd"
@@ -2079,12 +3411,20 @@ msgstr "Upp"
 msgid "Up ({upSystemsLength})"
 msgstr "Upp ({upSystemsLength})"
 
+#: src/components/routes/system/package-updates-table.tsx
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "Up to date"
+msgstr "Uppdaterad"
+
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "Update"
 msgstr "Uppdatera"
 
 #: src/components/containers-table/containers-table-columns.tsx
+#: src/components/network-monitors-table/network-monitors-columns.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/routes/system/smart-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "Updated"
 msgstr "Uppdaterad"
@@ -2093,29 +3433,49 @@ msgstr "Uppdaterad"
 msgid "Updated every 10 minutes."
 msgstr "Uppdateras var 10:e minut."
 
+#: src/components/routes/system.tsx
+#: src/components/systems-table/systems-table-columns.tsx
+msgid "Updates"
+msgstr "Uppdateringar"
+
 #: src/components/routes/system/network-sheet.tsx
 msgid "Upload"
 msgstr "Ladda upp"
 
+#: src/components/proxmox-table/guest-sheet.tsx
+#: src/components/proxmox-table/proxmox-table-columns.tsx
 #: src/components/routes/system/info-bar.tsx
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Uptime"
 msgstr "Drifttid"
 
 #: src/components/routes/system/charts/disk-charts.tsx
+#: src/components/routes/system/charts/disk-charts.tsx
 #: src/components/routes/system/charts/gpu-charts.tsx
 #: src/components/routes/system/charts/gpu-charts.tsx
 #: src/components/routes/system/charts/gpu-charts.tsx
+#: src/components/routes/system/charts/storage-pool-charts.tsx
 #: src/components/routes/system/cpu-sheet.tsx
 msgid "Usage"
 msgstr "Användning"
 
 #: src/components/routes/system/charts/disk-charts.tsx
-msgid "Usage of root partition"
-msgstr "Användning av rotpartitionen"
+#~ msgid "Usage of root partition"
+#~ msgstr "Användning av rotpartitionen"
+
+#: src/components/routes/system/charts/storage-pool-charts.tsx
+msgid "Usage of storage pool {displayName}"
+msgstr "Användning av lagringspool {displayName}"
+
+#: src/components/network-monitors-table/monitor-dialog.tsx
+msgid "Use for self-signed certificates."
+msgstr "Använd för självsignerade certifikat."
 
 #: src/components/routes/system/charts/memory-charts.tsx
 #: src/components/routes/system/charts/memory-charts.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
 msgid "Used"
 msgstr "Använt"
 
@@ -2133,13 +3493,28 @@ msgstr "Användning"
 msgid "Value"
 msgstr "Värde"
 
-#: src/components/systems-table/systems-table.tsx
+#: src/components/proxmox-table/guest-sheet.tsx
+msgid "vCPUs"
+msgstr ""
+
+#: src/components/routes/system/view-menu.tsx
+#: src/components/ui/data-table-settings.tsx
 msgid "View"
 msgstr "Visa"
 
+#: src/components/active-alerts.tsx
+msgid "View alerts"
+msgstr "Visa larm"
+
+#: src/components/alert-banner-sheet.tsx
+msgid "View details"
+msgstr "Visa detaljer"
+
+#: src/components/routes/system/charts/network-errors-chart.tsx
 #: src/components/routes/system/cpu-sheet.tsx
 #: src/components/routes/system/disk-io-sheet.tsx
 #: src/components/routes/system/network-sheet.tsx
+#: src/components/routes/system/swap-sheet.tsx
 msgid "View more"
 msgstr "Visa mer"
 
@@ -2147,10 +3522,11 @@ msgstr "Visa mer"
 msgid "View your 200 most recent alerts."
 msgstr "Visa dina 200 senaste larm."
 
-#: src/components/systems-table/systems-table.tsx
+#: src/components/ui/data-table-settings.tsx
 msgid "Visible Fields"
 msgstr "Synliga fält"
 
+#: src/components/charts/chart-no-values.tsx
 #: src/components/routes/system/chart-card.tsx
 msgid "Waiting for enough records to display"
 msgstr "Väntar på tillräckligt med poster att visa"
@@ -2179,9 +3555,18 @@ msgstr "Webhook / Push-aviseringar"
 msgid "When enabled, this token allows agents to self-register without prior system creation."
 msgstr "När aktiverad tillåter denna token agenter att självregistrera utan föregående systemskapande."
 
+#: src/components/routes/system/view-menu.tsx
+msgctxt "Swap chart option: only when swap was used"
+msgid "When used"
+msgstr "Vid användning"
+
 #: src/components/routes/settings/heartbeat.tsx
 msgid "When using POST, each heartbeat includes a JSON payload with system status summary, list of down systems, and triggered alerts."
 msgstr "När POST används inkluderar varje heartbeat en JSON-nyttolast med systemstatussammanfattning, lista över nere system och utlösta larm."
+
+#: src/components/routes/system/charts/wifi-chart.tsx
+msgid "Wi-Fi signal"
+msgstr "Wi-Fi-signal"
 
 #: src/components/add-system.tsx
 #: src/components/routes/settings/tokens-fingerprints.tsx
@@ -2190,12 +3575,24 @@ msgid "Windows command"
 msgstr "Windows-kommando"
 
 #. Disk write
+#: src/components/routes/system/charts/network-charts.tsx
+msgid "write"
+msgstr "skrivning"
+
+#. Disk write
+#. Disk write
 #: src/components/routes/system/charts/disk-charts.tsx
+#: src/components/routes/system/charts/storage-pool-charts.tsx
+#: src/components/routes/system/disk-io-sheet.tsx
 #: src/components/routes/system/disk-io-sheet.tsx
 #: src/components/routes/system/disk-io-sheet.tsx
 #: src/components/routes/system/disk-io-sheet.tsx
 msgid "Write"
 msgstr "Skriv"
+
+#: src/components/routes/system/storage-pools-table.tsx
+msgid "Write errors"
+msgstr "Skrivfel"
 
 #: src/components/routes/settings/layout.tsx
 msgid "YAML Config"
@@ -2204,6 +3601,10 @@ msgstr "YAML-konfiguration"
 #: src/components/routes/settings/config-yaml.tsx
 msgid "YAML Configuration"
 msgstr "YAML-konfiguration"
+
+#: src/components/tags/tag-color-picker.tsx
+msgid "Yellow"
+msgstr "Gul"
 
 #: src/components/systemd-table/systemd-table.tsx
 #: src/components/systemd-table/systemd-table.tsx

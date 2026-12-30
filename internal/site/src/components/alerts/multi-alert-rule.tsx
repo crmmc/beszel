@@ -132,77 +132,75 @@ export function MultiAlertRule({
 					className={`h-8 flex-1 min-w-24${targetError ? " border-destructive" : ""}`}
 					autoFocus={!rule}
 				/>
-			{hasLevelOptions && (
-				<Select value={String(value)} onValueChange={handleLevelChange}>
-					<SelectTrigger className="h-8 w-[110px] text-xs">
-						<SelectValue />
-					</SelectTrigger>
-					<SelectContent>
-						{alertData.levelOptions?.map((opt) => (
-							<SelectItem key={opt.value} value={String(opt.value)}>
-								{opt.label()}
-							</SelectItem>
-						))}
-					</SelectContent>
-				</Select>
-			)}
-			{!isBooleanType && !hasLevelOptions && (
-				<Suspense fallback={null}>
+				{hasLevelOptions && (
+					<Select value={String(value)} onValueChange={handleLevelChange}>
+						<SelectTrigger className="h-8 w-[110px] text-xs">
+							<SelectValue />
+						</SelectTrigger>
+						<SelectContent>
+							{alertData.levelOptions?.map((opt) => (
+								<SelectItem key={opt.value} value={String(opt.value)}>
+									{opt.label()}
+								</SelectItem>
+							))}
+						</SelectContent>
+					</Select>
+				)}
+				{!isBooleanType && !hasLevelOptions && (
+					<Suspense fallback={null}>
+						<Input
+							type="number"
+							value={value}
+							onChange={(e) => {
+								let val = parseFloat(e.target.value)
+								if (!Number.isNaN(val)) {
+									if (alertData.max != null) val = Math.min(val, alertData.max)
+									if (alertData.min != null) val = Math.max(val, alertData.min)
+									const persistedTarget = getPersistedTarget()
+									setValue(val)
+									sendUpsert(persistedTarget, val, min)
+									syncRule(persistedTarget, val, min)
+								}
+							}}
+							step={alertData.step ?? 1}
+							min={alertData.min ?? 1}
+							max={alertData.max ?? 99}
+							className="w-16 h-8 text-center px-1"
+						/>
+						<span className="text-xs text-muted-foreground whitespace-nowrap">{alertData.unit}</span>
+					</Suspense>
+				)}
+				{!hasFixedMin && (
 					<Input
 						type="number"
-						value={value}
+						value={min}
 						onChange={(e) => {
-							let val = parseFloat(e.target.value)
+							let val = parseInt(e.target.value, 10)
 							if (!Number.isNaN(val)) {
-								if (alertData.max != null) val = Math.min(val, alertData.max)
-								if (alertData.min != null) val = Math.max(val, alertData.min)
+								val = Math.max(1, Math.min(val, 60))
 								const persistedTarget = getPersistedTarget()
-								setValue(val)
-								sendUpsert(persistedTarget, val, min)
-								syncRule(persistedTarget, val, min)
+								setMin(val)
+								sendUpsert(persistedTarget, value, val)
+								syncRule(persistedTarget, value, val)
 							}
 						}}
-						step={alertData.step ?? 1}
-						min={alertData.min ?? 1}
-						max={alertData.max ?? 99}
-						className="w-16 h-8 text-center px-1"
+						min={1}
+						max={60}
+						className="w-14 h-8 text-center px-1"
+						title={t`Minutes`}
 					/>
-					<span className="text-xs text-muted-foreground whitespace-nowrap">{alertData.unit}</span>
-				</Suspense>
-			)}
-			{!hasFixedMin && (
-				<Input
-					type="number"
-					value={min}
-					onChange={(e) => {
-						let val = parseInt(e.target.value, 10)
-						if (!Number.isNaN(val)) {
-							val = Math.max(1, Math.min(val, 60))
-							const persistedTarget = getPersistedTarget()
-							setMin(val)
-							sendUpsert(persistedTarget, value, val)
-							syncRule(persistedTarget, value, val)
-						}
-					}}
-					min={1}
-					max={60}
-					className="w-14 h-8 text-center px-1"
-					title={t`Minutes`}
-				/>
-			)}
-			<Button
-				variant="ghost"
-				size="icon"
-				className="h-8 w-8 shrink-0"
-				onMouseDown={(e) => e.preventDefault()}
-				onClick={handleDelete}
-			>
-				<XIcon className="h-3.5 w-3.5" />
-			</Button>
+				)}
+				<Button
+					variant="ghost"
+					size="icon"
+					className="h-8 w-8 shrink-0"
+					onMouseDown={(e) => e.preventDefault()}
+					onClick={handleDelete}
+				>
+					<XIcon className="h-3.5 w-3.5" />
+				</Button>
+			</div>
+			{targetError && <p className="text-xs text-destructive mt-1 px-2">{targetError}</p>}
 		</div>
-		{targetError && (
-			<p className="text-xs text-destructive mt-1 px-2">{targetError}</p>
-		)}
-	</div>
 	)
 }

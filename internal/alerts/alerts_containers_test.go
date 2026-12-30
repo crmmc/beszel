@@ -10,9 +10,9 @@ import (
 	"github.com/henrygd/beszel/internal/entities/container"
 	beszelTests "github.com/henrygd/beszel/internal/tests"
 
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/types"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -58,7 +58,7 @@ func TestDockerStatusAlert(t *testing.T) {
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(20 * time.Millisecond)
 
 	statusAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": statusAlert.Id})
@@ -72,7 +72,7 @@ func TestDockerStatusAlert(t *testing.T) {
 
 	systemRecord.SetRaw("updated", futureTime.Format(types.DefaultDateLayout))
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(20 * time.Millisecond)
 
 	statusAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": statusAlert.Id})
@@ -103,7 +103,7 @@ func TestDockerHealthAlert(t *testing.T) {
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(20 * time.Millisecond)
 
 	healthAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": healthAlert.Id})
@@ -134,7 +134,7 @@ func TestDockerCPUAlert(t *testing.T) {
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(20 * time.Millisecond)
 
 	cpuAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": cpuAlert.Id})
@@ -179,7 +179,7 @@ func TestDockerAllRuleIgnoresSpecificTargetsFromOtherUsers(t *testing.T) {
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(20 * time.Millisecond)
 
 	allAlert = findAlert(t, hub, allAlert.Id)
@@ -210,7 +210,7 @@ func TestDockerMemoryAlert(t *testing.T) {
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(20 * time.Millisecond)
 
 	memAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": memAlert.Id})
@@ -239,7 +239,7 @@ func TestDockerStateSeverityDowngrade(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -251,7 +251,7 @@ func TestDockerStateSeverityDowngrade(t *testing.T) {
 	futureTime := time.Now().UTC().Add(90 * time.Second)
 	insertContainerStats(t, hub, systemRecord.Id, containers, 80*time.Second)
 	setSystemUpdated(t, hub, systemRecord, futureTime)
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -281,7 +281,7 @@ func TestDockerAlertNoMatchingContainer(t *testing.T) {
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(20 * time.Millisecond)
 
 	alert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": alert.Id})
@@ -311,7 +311,7 @@ func TestDockerStateAbsentTargetTriggers(t *testing.T) {
 	require.NoError(t, hub.SaveNoValidate(systemRecord))
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(20 * time.Millisecond)
 
 	alert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": alert.Id})

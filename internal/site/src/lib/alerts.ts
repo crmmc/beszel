@@ -1,13 +1,35 @@
 import { t } from "@lingui/core/macro"
-import { CpuIcon, HardDriveIcon, MemoryStickIcon, ServerIcon, ActivityIcon } from "lucide-react"
+import {
+	ActivityIcon,
+	ContainerIcon,
+	CpuIcon,
+	FilesIcon,
+	HardDriveIcon,
+	MemoryStickIcon,
+	NetworkIcon,
+	PackageOpenIcon,
+	RotateCcwIcon,
+	ServerCrashIcon,
+	ServerIcon,
+	ShieldCheckIcon,
+} from "lucide-react"
+import { computed } from "nanostores"
 import type { RecordSubscription } from "pocketbase"
 import { EthernetIcon, GpuIcon, DockerIcon } from "@/components/ui/icons"
 import { $alerts } from "@/lib/stores"
 import type { AlertInfo, AlertRecord } from "@/types"
 import { pb } from "./api"
+import { formatTemperature, toFixedFloat, updateFavicon } from "./utils"
 import { ThermometerIcon, BatteryMediumIcon, HourglassIcon } from "@/components/ui/icons"
 
-export { getAlertsByName, getFirstAlert } from "./alert-map"
+/** Threshold value and unit as shown to the user. Temperature thresholds are stored in Celsius and follow the temperature unit setting. */
+export function formatAlertValue(name: string, value: number): { value: number; unit: string } {
+	if (name === "Temperature") {
+		const temp = formatTemperature(value)
+		return { value: toFixedFloat(temp.value, 1), unit: temp.unit }
+	}
+	return { value, unit: alertInfo[name]?.unit ?? "" }
+}
 
 /** Alert info for each alert type */
 export const alertInfo: Record<string, AlertInfo> = {
@@ -25,6 +47,18 @@ export const alertInfo: Record<string, AlertInfo> = {
 		icon: CpuIcon,
 		desc: () => t`Triggers when CPU usage exceeds a threshold`,
 	},
+	CPUIOWait: {
+		name: () => t`CPU I/O Wait`,
+		unit: "%",
+		icon: CpuIcon,
+		desc: () => t`Triggers when CPU I/O wait exceeds a threshold`,
+	},
+	CPUSteal: {
+		name: () => t`CPU Steal Time`,
+		unit: "%",
+		icon: CpuIcon,
+		desc: () => t`Triggers when CPU steal time exceeds a threshold`,
+	},
 	Memory: {
 		name: () => t`Memory Usage`,
 		unit: "%",
@@ -37,12 +71,45 @@ export const alertInfo: Record<string, AlertInfo> = {
 		icon: HardDriveIcon,
 		desc: () => t`Triggers when usage of any disk exceeds a threshold`,
 	},
+	Inodes: {
+		name: () => t`Inode Usage`,
+		unit: "%",
+		icon: FilesIcon,
+		desc: () => t`Triggers when inode usage of any filesystem exceeds a threshold`,
+	},
 	Bandwidth: {
 		name: () => t`Bandwidth`,
 		unit: " MB/s",
 		icon: EthernetIcon,
 		desc: () => t`Triggers when combined up/down exceeds a threshold`,
 		max: 250,
+		// 1000 to match the hub, which converts bandwidth with 1000 * 1000
+		units: [
+			{ unit: " MB/s", factor: 1, min: 1, max: 250, step: 1, inputStep: 0.1 },
+			{ unit: " GB/s", factor: 1000, min: 0.1, max: 5, step: 0.1 },
+		],
+	},
+	NetworkMonitorLoss: {
+		name: () => t`Network Monitor Loss`,
+		unit: "%",
+		icon: NetworkIcon,
+		desc: () => t`Triggers when one hour loss exceeds a threshold`,
+		// note: () => t`Uses available history after three probes.`,
+		noDuration: true,
+		min: 0,
+		max: 99.9,
+		step: 0.1,
+		start: 5,
+	},
+	NetworkMonitorCert: {
+		name: () => t`Certificate Expiration`,
+		unit: " days",
+		icon: ShieldCheckIcon,
+		desc: () => t`Triggers when an HTTPS certificate nears expiration`,
+		noDuration: true,
+		min: 1,
+		max: 365,
+		start: 14,
 	},
 	GPU: {
 		name: () => t`GPU Usage`,
@@ -60,7 +127,7 @@ export const alertInfo: Record<string, AlertInfo> = {
 		name: () => t`Load Average 1m`,
 		unit: "",
 		icon: HourglassIcon,
-		max: 100,
+		max: 1000, // high enough for servers with hundreds of threads (#2726)
 		min: 0.1,
 		start: 10,
 		step: 0.1,
@@ -70,7 +137,7 @@ export const alertInfo: Record<string, AlertInfo> = {
 		name: () => t`Load Average 5m`,
 		unit: "",
 		icon: HourglassIcon,
-		max: 100,
+		max: 1000, // high enough for servers with hundreds of threads (#2726)
 		min: 0.1,
 		start: 10,
 		step: 0.1,
@@ -81,7 +148,7 @@ export const alertInfo: Record<string, AlertInfo> = {
 		unit: "",
 		icon: HourglassIcon,
 		min: 0.1,
-		max: 100,
+		max: 1000, // high enough for servers with hundreds of threads (#2726)
 		start: 10,
 		step: 0.1,
 		desc: () => t`Triggers when 15 minute load average exceeds a threshold`,
@@ -94,6 +161,58 @@ export const alertInfo: Record<string, AlertInfo> = {
 		start: 20,
 		invert: true,
 	},
+	ContainerHealth: {
+		name: () => t`Container Health`,
+		unit: "",
+		icon: ContainerIcon,
+		desc: () => t`Triggers when a container's health check reports unhealthy`,
+		note: () => t`Notifications may include recent container log excerpts.`,
+		triggeredDesc: () => t`One or more containers are unhealthy`,
+		singleDesc: () => `${t`Container`} ${t`Unhealthy`}`,
+	},
+	PackageUpdates: {
+		name: () => t`Package Updates`,
+		unit: "",
+		icon: PackageOpenIcon,
+		desc: () => t`Triggers when package updates are available`,
+		// value: 0 normal and security, 1 security only, 2 normal only
+		triggeredDesc: (value) =>
+			value === 1
+				? t`Security updates are available`
+				: value === 2
+					? t`Normal updates are available`
+					: t`Package updates are available`,
+		/** Fires when the agent reports updates - it only checks for them periodically */
+		noDuration: true,
+		noThreshold: true,
+		valueOptions: {
+			label: () => t`Type`,
+			options: [
+				{ value: 0, label: () => t`Normal and security` },
+				{ value: 1, label: () => t`Security only` },
+				{ value: 2, label: () => t`Normal only` },
+			],
+		},
+		note: () => t`Only apt, dnf and zypper report security updates`,
+	},
+	SystemdFailed: {
+		name: () => t`Failed Services`,
+		unit: "",
+		icon: ServerCrashIcon,
+		desc: () => t`Triggers when any systemd service enters the failed state`,
+		triggeredDesc: () => t`One or more services are in a failed state`,
+		/** Fires on first observation - the agent only polls systemd every 10 minutes */
+		noDuration: true,
+		noThreshold: true,
+	},
+	Reboot: {
+		name: () => t`Reboot`,
+		unit: "",
+		icon: RotateCcwIcon,
+		desc: () => t`Triggers when the system restarts`,
+		noDuration: true,
+		noThreshold: true,
+	},
 	Swap: {
 		name: () => t`Swap Usage`,
 		unit: "%",
@@ -105,12 +224,6 @@ export const alertInfo: Record<string, AlertInfo> = {
 		unit: "%",
 		icon: HardDriveIcon,
 		desc: () => t`Triggers when disk IO utilization exceeds a threshold`,
-	},
-	CPUIOwait: {
-		name: () => t`CPU IOwait`,
-		unit: "%",
-		icon: CpuIcon,
-		desc: () => t`Triggers when CPU iowait exceeds a threshold`,
 	},
 	GPUMemory: {
 		name: () => t`GPU Memory`,
@@ -184,6 +297,21 @@ export const alertInfo: Record<string, AlertInfo> = {
 	},
 } as const
 
+/** Triggered alerts of a known type, shared by the active alerts banner and the favicon */
+export const $activeAlerts = computed($alerts, (alerts) => {
+	const activeAlerts: AlertRecord[] = []
+	for (const systemAlerts of Object.values(alerts)) {
+		for (const alert of systemAlerts.values()) {
+			if (alert.triggered > 0 && alert.name in alertInfo) {
+				activeAlerts.push(alert)
+			}
+		}
+	}
+	return activeAlerts
+})
+
+export { getAlertsByName, getFirstAlert } from "./alert-map"
+
 /** Helper to manage user alerts */
 export const alertManager = (() => {
 	const collection = pb.collection<AlertRecord>("alerts")
@@ -191,6 +319,9 @@ export const alertManager = (() => {
 
 	/** Fields to fetch from alerts collection */
 	const fields = "id,name,system,value,min,triggered,target"
+
+	// show the number of active alerts on the favicon
+	$activeAlerts.listen((activeAlerts) => updateFavicon(activeAlerts.length))
 
 	/** Fetch alerts from collection */
 	async function fetchAlerts(): Promise<AlertRecord[]> {

@@ -3,15 +3,14 @@ package alerts
 import (
 	"database/sql"
 	"errors"
-	"net"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
-	"strings"
 
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"github.com/henrygd/beszel/internal/hub/utils"
+	"github.com/nicholas-fedor/shoutrrr"
 )
 
 type userAlertUpsertRequest struct {
@@ -62,6 +61,9 @@ func UpsertUserAlerts(e *core.RequestEvent) error {
 	if err != nil || userID == "" || !isValidUpsertRequest(reqData) {
 		return e.BadRequestError("Bad data", err)
 	}
+	if msg := networkMonitorThresholdError(reqData.Name, reqData.Value); msg != "" {
+		return e.BadRequestError(msg, nil)
+	}
 
 	_, err = saveUserAlertChanges(e.App, userAlertChanges{UserID: userID, Upserts: []userAlertUpsertRequest{reqData}})
 	if err != nil {
@@ -78,6 +80,11 @@ func BatchUserAlerts(e *core.RequestEvent) error {
 	err := e.BindBody(&reqData)
 	if err != nil || userID == "" || !isValidBatchRequest(reqData) {
 		return e.BadRequestError("Bad data", err)
+	}
+	for _, upsert := range reqData.Upserts {
+		if msg := networkMonitorThresholdError(upsert.Name, upsert.Value); msg != "" {
+			return e.BadRequestError(msg, nil)
+		}
 	}
 
 	deleted, err := saveUserAlertChanges(e.App, userAlertChanges{
@@ -135,6 +142,9 @@ func upsertUserAlerts(txApp core.App, userID string, upserts []userAlertUpsertRe
 	store := userAlertStore{app: txApp, collection: alertsCollection, userID: userID}
 	for _, reqData := range upserts {
 		for _, systemID := range reqData.Systems {
+			if !userHasSystem(txApp, userID, systemID) {
+				continue
+			}
 			if err := upsertUserAlert(store, systemID, reqData); err != nil {
 				return err
 			}
@@ -144,6 +154,12 @@ func upsertUserAlerts(txApp core.App, userID string, upserts []userAlertUpsertRe
 }
 
 func upsertUserAlert(store userAlertStore, systemID string, reqData userAlertUpsertRequest) error {
+	if isNetworkMonitorAlert(reqData.Name) {
+		if msg := networkMonitorThresholdError(reqData.Name, reqData.Value); msg != "" {
+			return errors.New(msg)
+		}
+		reqData.Min = 0
+	}
 	if reqData.Name == "ProcessStatus" {
 		if reqData.Target == "" {
 			return errors.New("target (regex pattern) is required for ProcessStatus")
@@ -177,6 +193,9 @@ func deleteUserAlerts(txApp core.App, userID string, deletes []userAlertDeleteRe
 	var numDeleted uint16
 	for _, reqData := range deletes {
 		for _, systemID := range reqData.Systems {
+			if !userHasSystem(txApp, userID, systemID) {
+				continue
+			}
 			query := userAlertQuery{SystemID: systemID, Name: reqData.Name, UserID: userID, Target: reqData.Target}
 			deleted, err := deleteUserAlert(txApp, query)
 			if err != nil {
@@ -239,6 +258,15 @@ func isValidDeleteRequest(reqData userAlertDeleteRequest) bool {
 	return reqData.Name != "" && len(reqData.Systems) > 0
 }
 
+func userHasSystem(app core.App, userID, systemID string) bool {
+	system, err := app.FindRecordById("systems", systemID)
+	if err != nil {
+		return false
+	}
+	shareAll, _ := utils.GetEnv("SHARE_ALL_SYSTEMS")
+	return shareAll == "true" || slices.Contains(system.GetStringSlice("users"), userID)
+}
+
 // SendTestNotification handles API request to send a test notification to a specified Shoutrrr URL
 func (am *AlertManager) SendTestNotification(e *core.RequestEvent) error {
 	var data struct {
@@ -248,62 +276,16 @@ func (am *AlertManager) SendTestNotification(e *core.RequestEvent) error {
 	if err != nil || data.URL == "" {
 		return e.BadRequestError("URL is required", err)
 	}
-	// Only allow admins to send test notifications to internal URLs
+	send := shoutrrr.Send
 	if !e.Auth.IsSuperuser() && e.Auth.GetString("role") != "admin" {
-		internalURL, err := isInternalURL(data.URL)
-		if err != nil {
-			return e.BadRequestError(err.Error(), nil)
-		}
-		if internalURL {
-			return e.ForbiddenError("Only admins can send to internal destinations", nil)
-		}
+		send = sendPublicNotification
 	}
-	err = am.SendShoutrrrAlert(data.URL, "Test Alert", "This is a notification from Beszel.", am.hub.Settings().Meta.AppURL, "View Beszel")
+	err = am.sendShoutrrrAlert(data.URL, "Test Alert", "This is a notification from Beszel.", am.hub.Settings().Meta.AppURL, "View Beszel", send)
+	if errors.Is(err, errInternalDestination) || errors.Is(err, errUnrestrictedService) {
+		return e.ForbiddenError(err.Error(), nil)
+	}
 	if err != nil {
 		return e.JSON(200, map[string]string{"err": err.Error()})
 	}
 	return e.JSON(200, map[string]bool{"err": false})
-}
-
-// isInternalURL checks if the given shoutrrr URL points to an internal destination (localhost or private IP)
-func isInternalURL(rawURL string) (bool, error) {
-	parsedURL, err := url.Parse(rawURL)
-	if err != nil {
-		return false, err
-	}
-
-	host := parsedURL.Hostname()
-	if host == "" {
-		return false, nil
-	}
-
-	if strings.EqualFold(host, "localhost") {
-		return true, nil
-	}
-
-	if ip := net.ParseIP(host); ip != nil {
-		return isInternalIP(ip), nil
-	}
-
-	// Some Shoutrrr URLs use the host position for service identifiers rather than a
-	// network hostname (for example, discord://token@webhookid). Restrict DNS lookups
-	// to names that look like actual hostnames so valid service URLs keep working.
-	if !strings.Contains(host, ".") {
-		return false, nil
-	}
-
-	ips, err := net.LookupIP(host)
-	if err != nil {
-		return false, nil
-	}
-
-	if slices.ContainsFunc(ips, isInternalIP) {
-		return true, nil
-	}
-
-	return false, nil
-}
-
-func isInternalIP(ip net.IP) bool {
-	return ip.IsPrivate() || ip.IsLoopback() || ip.IsUnspecified()
 }

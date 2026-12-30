@@ -10,8 +10,8 @@ import (
 	"github.com/henrygd/beszel/internal/entities/system"
 	beszelTests "github.com/henrygd/beszel/internal/tests"
 
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/tools/types"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -169,7 +169,7 @@ func TestDiskIOAlert(t *testing.T) {
 	assert.True(t, diskIOAlert.GetBool("triggered"), "DiskIO 85% should trigger at threshold 80%")
 }
 
-func TestCPUIOwaitAlert(t *testing.T) {
+func TestCPUIOWaitAlert(t *testing.T) {
 	hub, user := beszelTests.GetHubWithUser(t)
 	defer hub.Cleanup()
 
@@ -178,7 +178,7 @@ func TestCPUIOwaitAlert(t *testing.T) {
 	systemRecord := systems[0]
 
 	iowaitAlert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
-		"name": "CPUIOwait", "system": systemRecord.Id, "user": user.Id, "value": 20, "min": 1,
+		"name": "CPUIOWait", "system": systemRecord.Id, "user": user.Id, "value": 20, "min": 1,
 	})
 	require.NoError(t, err)
 
@@ -195,7 +195,7 @@ func TestCPUIOwaitAlert(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 
 	iowaitAlert, _ = hub.FindFirstRecordByFilter("alerts", "id={:id}", dbx.Params{"id": iowaitAlert.Id})
-	assert.True(t, iowaitAlert.GetBool("triggered"), "CPUIOwait 25% should trigger at threshold 20%")
+	assert.True(t, iowaitAlert.GetBool("triggered"), "CPUIOWait 25% should trigger at threshold 20%")
 }
 
 func TestGPUMemoryAlert(t *testing.T) {

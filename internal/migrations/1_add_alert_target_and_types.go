@@ -1,8 +1,10 @@
 package migrations
 
 import (
-	"github.com/pocketbase/pocketbase/core"
-	m "github.com/pocketbase/pocketbase/migrations"
+	"slices"
+
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	m "ganigeorgiev.com/pocketbase/pocketbase/migrations"
 )
 
 func init() {
@@ -13,18 +15,24 @@ func init() {
 		}
 
 		// Add target text field
-		collection.Fields.Add(&core.TextField{
-			Name: "target",
-		})
+		if collection.Fields.GetByName("target") == nil {
+			collection.Fields.Add(&core.TextField{
+				Name: "target",
+			})
+		}
 
 		// Extend name select field with new values
 		nameField := collection.Fields.GetByName("name")
 		if selectField, ok := nameField.(*core.SelectField); ok {
-			selectField.Values = append(selectField.Values,
-				"Swap", "DiskIO", "CPUIOwait", "GPUMemory",
+			for _, value := range []string{
+				"Swap", "DiskIO", "CPUIOWait", "GPUMemory",
 				"DockerStatus", "DockerHealth", "DockerCPU", "DockerMemory",
 				"ServiceStatus",
-			)
+			} {
+				if !slices.Contains(selectField.Values, value) {
+					selectField.Values = append(selectField.Values, value)
+				}
+			}
 		}
 
 		if err := app.Save(collection); err != nil {
@@ -34,7 +42,7 @@ func init() {
 		// Drop old unique index and create new one with target
 		_, err = app.DB().NewQuery(`
 			DROP INDEX IF EXISTS idx_MnhEt21L5r;
-			CREATE UNIQUE INDEX idx_alerts_user_system_name_target ON alerts (user, system, name, target);
+			CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_user_system_name_target ON alerts (user, system, name, target);
 		`).Execute()
 		return err
 	}, func(app core.App) error {

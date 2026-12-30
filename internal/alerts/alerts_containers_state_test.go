@@ -9,9 +9,9 @@ import (
 	"github.com/henrygd/beszel/internal/entities/container"
 	beszelTests "github.com/henrygd/beszel/internal/tests"
 
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/types"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -52,7 +52,7 @@ func TestDockerStateExpectHealthyRestartingIsMinor(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -80,7 +80,7 @@ func TestDockerUnhealthyRequiresHealthcheckFailure(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -90,7 +90,7 @@ func TestDockerUnhealthyRequiresHealthcheckFailure(t *testing.T) {
 	futureTime := time.Now().UTC().Add(90 * time.Second)
 	insertContainerStats(t, hub, systemRecord.Id, containers, 80*time.Second)
 	setSystemUpdated(t, hub, systemRecord, futureTime)
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -122,7 +122,7 @@ func TestDockerStateAllTargetsRequiresDurationPerContainer(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -150,7 +150,7 @@ func TestDockerStateAllTargetsTriggersAfterPerContainerDuration(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -176,7 +176,7 @@ func TestDockerStateLegacyTargetRecordDoesNotRecover(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -202,7 +202,7 @@ func TestDockerMetricMissingTargetRecovers(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -227,7 +227,7 @@ func TestDockerStateMissingTargetEmptySampleTriggers(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -252,7 +252,7 @@ func TestDockerMetricMissingTargetEmptySampleRecovers(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -283,7 +283,7 @@ func TestDockerMetricAllRuleNoEligibleContainersRecovers(t *testing.T) {
 	setSystemUpdated(t, hub, systemRecord, time.Now())
 
 	am := hub.GetAlertManager()
-	require.NoError(t, am.HandleContainerAlerts(systemRecord))
+	require.NoError(t, am.HandleDockerAlerts(systemRecord))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)

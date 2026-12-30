@@ -9,7 +9,7 @@ import (
 	hubconfig "github.com/henrygd/beszel/internal/hub/agentconfig"
 	_ "github.com/henrygd/beszel/internal/migrations"
 	"github.com/henrygd/beszel/internal/tests"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/stretchr/testify/require"
 )
 

@@ -14,6 +14,7 @@ import (
 type systemdManager struct {
 	hasFreshStats   bool
 	refreshInterval time.Duration
+	logsEnabled   bool
 }
 
 // newSystemdManager creates a new systemdManager.
@@ -43,4 +44,8 @@ func (sm *systemdManager) getServiceDetails(string) (systemd.ServiceDetails, err
 func (sm *systemdManager) ApplyPolicy(policy shared.CollectorPolicy) {
 	sm.hasFreshStats = false
 	sm.refreshInterval = time.Duration(policy.IntervalSeconds) * time.Second
+}
+
+func (sm *systemdManager) getServiceLogs(string) (string, error) {
+	return "", errors.New("systemd manager unavailable")
 }

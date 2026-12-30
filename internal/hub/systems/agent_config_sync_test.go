@@ -12,7 +12,7 @@ import (
 	hubconfig "github.com/henrygd/beszel/internal/hub/agentconfig"
 	_ "github.com/henrygd/beszel/internal/migrations"
 	"github.com/henrygd/beszel/internal/tests"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 	"github.com/stretchr/testify/require"
 )
 
@@ -76,7 +76,7 @@ func TestSyncAgentConfigKeepsPreviousStatusOnTransportError(t *testing.T) {
 	defer hub.Cleanup()
 	record := createAgentConfigSyncSystem(t, hub, user.Id)
 	store := hubconfig.NewStore(hub)
-	previous := shared.Status{AppliedVersion: 9}
+	previous := shared.Status{AppliedVersion: 9, Collectors: []shared.CollectorStatus{}}
 	require.NoError(t, store.SaveStatus(record.Id, previous))
 	require.NoError(t, store.SaveOverride(record.Id, &shared.Policy{
 		Version: 10,

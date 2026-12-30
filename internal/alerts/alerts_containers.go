@@ -7,9 +7,9 @@ import (
 
 	"github.com/henrygd/beszel/internal/entities/container"
 
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/types"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 var dockerAlertNames = map[string]struct{}{
@@ -116,7 +116,7 @@ func containerDeviation(c *container.Stats, expectedState uint8) uint8 {
 	return containerDeviationByState(canonicalContainerState(c), c.Health, expectedState)
 }
 
-func (am *AlertManager) HandleContainerAlerts(systemRecord *core.Record) error {
+func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 	allAlerts := am.alertsCache.GetSystemAlerts(systemRecord.Id)
 	var dockerAlerts []CachedAlertData
 	for _, a := range allAlerts {

@@ -9,7 +9,7 @@ import (
 
 	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	beszelTests "github.com/henrygd/beszel/internal/tests"
-	pbTests "github.com/pocketbase/pocketbase/tests"
+	pbTests "ganigeorgiev.com/pocketbase/pocketbase/tests"
 	"github.com/stretchr/testify/require"
 )
 

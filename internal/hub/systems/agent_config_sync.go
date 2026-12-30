@@ -13,6 +13,9 @@ import (
 const agentConfigSyncTimeout = 5 * time.Second
 
 func (sys *System) SyncAgentConfig(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	policy, err := hubconfig.NewStore(sys.manager.hub).Resolve(sys.Id)
 	if err != nil {
 		return err
@@ -21,6 +24,9 @@ func (sys *System) SyncAgentConfig(ctx context.Context) error {
 }
 
 func (sys *System) syncAgentConfigIfNeeded() error {
+	if sys.manager == nil || sys.manager.hub == nil {
+		return nil
+	}
 	policy, err := hubconfig.NewStore(sys.manager.hub).Resolve(sys.Id)
 	if err != nil || policy.Version == 0 || policy.Version <= sys.lastAgentConfigVersion {
 		return err

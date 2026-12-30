@@ -14,6 +14,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -73,6 +74,125 @@ func (dm *dockerManager) cycleCpuDeltas(cacheTimeMs uint16) {
 	if dm.lastCpuSystem[cacheTimeMs] != nil {
 		clear(dm.lastCpuSystem[cacheTimeMs])
 	}
+}
+
+func testBlockIOStats(readBytes, writeBytes uint64) *container.BlkioStats {
+	return &container.BlkioStats{IoServiceBytesRecursive: []container.BlkioStatEntry{
+		{Op: "read", Value: readBytes},
+		{Op: "write", Value: writeBytes},
+	}}
+}
+
+func TestCalculateBlockIORates(t *testing.T) {
+	null := &container.BlkioStats{}
+	empty := &container.BlkioStats{IoServiceBytesRecursive: []container.BlkioStatEntry{}}
+	idle := &[2]uint64{}
+
+	type step struct {
+		at    time.Duration // when Docker read the stats
+		stats *container.BlkioStats
+		want  *[2]uint64
+	}
+	tests := []struct {
+		name  string
+		steps []step
+	}{
+		{"rates per second", []step{
+			{0, testBlockIOStats(100, 200), idle},
+			{2500 * time.Millisecond, testBlockIOStats(2600, 5200), &[2]uint64{1000, 2000}},
+		}},
+		{"counter reset", []step{
+			{0, testBlockIOStats(1000, 1000), idle},
+			{time.Second, testBlockIOStats(100, 2000), &[2]uint64{0, 1000}},
+			{2 * time.Second, testBlockIOStats(600, 2700), &[2]uint64{500, 700}},
+		}},
+		{"no time elapsed", []step{
+			{0, testBlockIOStats(100, 200), idle},
+			{0, testBlockIOStats(200, 400), idle},
+		}},
+		{"sums devices and ignores other operations", []step{
+			{0, empty, idle},
+			{time.Second, &container.BlkioStats{IoServiceBytesRecursive: []container.BlkioStatEntry{
+				{Op: "Read", Value: 1}, {Op: "Write", Value: 10}, {Op: "Total", Value: 11}, // cgroup v1
+				{Op: "read", Value: 2}, {Op: "write", Value: 20}, {Op: "", Value: 5},
+			}}, &[2]uint64{3, 30}},
+		}},
+		{"not reported", []step{
+			{0, nil, nil},
+			{time.Second, null, nil},
+		}},
+		// the first I/O must not be lost or spread over the idle time before it
+		{"first I/O after null", []step{
+			{0, null, nil},
+			{time.Hour, null, nil},
+			{time.Hour + time.Second, testBlockIOStats(1000, 2000), &[2]uint64{1000, 2000}},
+		}},
+		{"missing counters keep the baseline", []step{
+			{0, testBlockIOStats(1_000_000, 2_000_000), idle},
+			{time.Second, nil, nil},
+			{2 * time.Second, null, idle},
+			{4 * time.Second, testBlockIOStats(1_000_400, 2_000_800), &[2]uint64{100, 200}},
+		}},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			dm := &dockerManager{lastBlockIO: make(map[uint16]map[string]blockIOSample)}
+			for i, step := range test.steps {
+				got := dm.calculateBlockIORates("container", step.stats, 1000, time.Unix(100, 0).Add(step.at))
+				assert.Equal(t, step.want, got, "step %d", i)
+			}
+		})
+	}
+
+	t.Run("containers and cache times are separate", func(t *testing.T) {
+		dm := &dockerManager{lastBlockIO: make(map[uint16]map[string]blockIOSample)}
+		start := time.Unix(100, 0)
+		later := start.Add(time.Second)
+		dm.calculateBlockIORates("one", testBlockIOStats(100, 200), 1000, start)
+		assert.Equal(t, idle, dm.calculateBlockIORates("two", null, 1000, start), "null is idle once another container reports data")
+		assert.Equal(t, idle, dm.calculateBlockIORates("one", testBlockIOStats(500, 500), 60000, later))
+		assert.Equal(t, &[2]uint64{0, 100}, dm.calculateBlockIORates("one", testBlockIOStats(100, 300), 1000, later))
+		assert.Equal(t, &[2]uint64{7, 8}, dm.calculateBlockIORates("two", testBlockIOStats(7, 8), 1000, later))
+	})
+}
+
+// Reads the stats of one container through getDockerStats while it runs, stops and is removed.
+func TestGetDockerStatsDiskIOLifecycle(t *testing.T) {
+	const running = `[{"Id":"0123456789abcdef","Names":["/job"],"State":"running","Status":"Up 5 minutes","Image":"job"}]`
+	const exited = `[{"Id":"0123456789abcdef","Names":["/job"],"State":"exited","Status":"Exited (0) 3 minutes ago","Image":"job"}]`
+	list := running
+	written := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/stats") {
+			fmt.Fprint(w, list)
+			return
+		}
+		written += 5000
+		read := time.Unix(int64(written/1000), 0).UTC().Format(time.RFC3339Nano) // 5 seconds apart
+		fmt.Fprintf(w, `{"read":%q,"memory_stats":{"usage":1000},"blkio_stats":{"io_service_bytes_recursive":[{"op":"write","value":%d}]}}`, read, written)
+	}))
+	defer server.Close()
+	t.Setenv("DOCKER_HOST", strings.Replace(server.URL, "http://", "tcp://", 1))
+	t.Setenv("DOCKER_STOPPED_CONTAINERS", "true")
+	dm := newDockerManager(&Agent{})
+
+	diskIO := func() *[2]uint64 {
+		stats, err := dm.getDockerStats(1000)
+		require.NoError(t, err)
+		require.Len(t, stats, 1)
+		return stats[0].DiskIO
+	}
+	assert.Equal(t, &[2]uint64{0, 0}, diskIO())
+	assert.Equal(t, &[2]uint64{0, 1000}, diskIO())
+
+	list = exited
+	assert.Nil(t, diskIO(), "a stopped container must not keep its last rate")
+
+	list = `[]`
+	stats, err := dm.getDockerStats(1000)
+	require.NoError(t, err)
+	assert.Empty(t, stats)
+	assert.Empty(t, dm.lastBlockIO[1000], "samples of removed containers are dropped")
 }
 
 func TestCalculateMemoryUsage(t *testing.T) {
@@ -353,8 +473,6 @@ func TestUpdateContainerStatsValues(t *testing.T) {
 		Name:         "test-container",
 		Cpu:          0.0,
 		Mem:          0.0,
-		NetworkSent:  0.0,
-		NetworkRecv:  0.0,
 		PrevReadTime: time.Time{},
 	}
 
@@ -370,9 +488,9 @@ func TestUpdateContainerStatsValues(t *testing.T) {
 	// Check bandwidth (raw bytes)
 	assert.Equal(t, [2]uint64{524288, 262144}, stats.Bandwidth)
 
-	// Deprecated fields still populated for backward compatibility with older hubs
-	assert.Equal(t, 0.5, stats.NetworkSent)  // 524288 bytes = 0.5 MB
-	assert.Equal(t, 0.25, stats.NetworkRecv) // 262144 bytes = 0.25 MB
+	// Deprecated fields are no longer populated
+	assert.Zero(t, stats.NetworkSent)
+	assert.Zero(t, stats.NetworkRecv)
 
 	// Check read time
 	assert.Equal(t, testTime, stats.PrevReadTime)
@@ -780,6 +898,7 @@ func TestGetDockerStatsChecksDockerVersionAfterContainerList(t *testing.T) {
 
 			stats, err := dm.getDockerStats(defaultCacheTimeMs)
 			require.NoError(t, err)
+			require.NotNil(t, stats, "A successful empty snapshot must remain distinguishable from a collection failure")
 			assert.Empty(t, stats)
 			assert.True(t, dm.dockerVersionChecked)
 			assert.Equal(t, tt.expectedGood, dm.goodDockerVersion)
@@ -793,6 +912,7 @@ func TestGetDockerStatsChecksDockerVersionAfterContainerList(t *testing.T) {
 
 			stats, err = dm.getDockerStats(defaultCacheTimeMs)
 			require.NoError(t, err)
+			require.NotNil(t, stats, "A successful empty snapshot must remain distinguishable from a collection failure")
 			assert.Empty(t, stats)
 			assert.Equal(t, tt.expectedGood, dm.goodDockerVersion)
 			assert.Equal(t, tt.expectedPodman, dm.usingPodman)
@@ -853,6 +973,24 @@ func TestGetDockerStatsRetriesVersionCheckUntilSuccess(t *testing.T) {
 	assert.Empty(t, stats)
 	assert.Equal(t, 3, requestCounts["/containers/json"])
 	assert.Equal(t, 2, requestCounts["/version"])
+}
+
+// A failed decode must not break later decodes. Previously the reused json.Decoder
+// stayed desynced after one truncated response, breaking decode until restart.
+func TestDecodeRecoversFromError(t *testing.T) {
+	dm := &dockerManager{}
+
+	// truncated JSON: body reads fine, decode fails
+	var bad []container.ApiInfo
+	err := dm.decode(&http.Response{Body: io.NopCloser(strings.NewReader(`[{"Id":"abc`))}, &bad)
+	require.Error(t, err)
+
+	// the next decode must still succeed
+	var good []container.ApiInfo
+	err = dm.decode(&http.Response{Body: io.NopCloser(strings.NewReader(`[{"Id":"abcdef012345","Names":["/ok"]}]`))}, &good)
+	require.NoError(t, err)
+	require.Len(t, good, 1)
+	assert.Equal(t, "abcdef012345", good[0].Id)
 }
 
 func TestCycleCpuDeltas(t *testing.T) {
@@ -995,8 +1133,6 @@ func TestContainerStatsInitialization(t *testing.T) {
 	assert.Equal(t, "test-container", stats.Name)
 	assert.Equal(t, 0.0, stats.Cpu)
 	assert.Equal(t, 0.0, stats.Mem)
-	assert.Equal(t, 0.0, stats.NetworkSent)
-	assert.Equal(t, 0.0, stats.NetworkRecv)
 	assert.Equal(t, time.Time{}, stats.PrevReadTime)
 
 	// Test updating values
@@ -1006,9 +1142,6 @@ func TestContainerStatsInitialization(t *testing.T) {
 	assert.Equal(t, 45.67, stats.Cpu)
 	assert.Equal(t, 2.0, stats.Mem)
 	assert.Equal(t, [2]uint64{1048576, 524288}, stats.Bandwidth)
-	// Deprecated fields still populated for backward compatibility with older hubs
-	assert.Equal(t, 1.0, stats.NetworkSent) // 1048576 bytes = 1 MB
-	assert.Equal(t, 0.5, stats.NetworkRecv) // 524288 bytes = 0.5 MB
 	assert.Equal(t, testTime, stats.PrevReadTime)
 }
 
@@ -1052,6 +1185,199 @@ func TestCpuPercentageCalculationWithRealData(t *testing.T) {
 	actualPct := apiStats2.CalculateCpuPercentLinux(apiStats1.CPUStats.CPUUsage.TotalUsage, apiStats1.CPUStats.SystemUsage)
 
 	assert.InDelta(t, expectedPct, actualPct, 0.01)
+}
+
+func TestCpuPercentageHandlesCounterRollback(t *testing.T) {
+	// If a stats response is processed after a newer one for the same container,
+	// or an accounting counter resets, the current total can be lower than the
+	// stored previous value. Unsigned subtraction wraps to ~2^64 instead of
+	// going negative, so the percentage explodes, validateCpuPercentage rejects
+	// the sample, and the whole collection is discarded - network stats too.
+	stats := &container.ApiStats{
+		CPUStats: container.CPUStats{
+			CPUUsage:    container.CPUUsage{TotalUsage: 1_000_000},
+			SystemUsage: 20_000_000,
+		},
+	}
+
+	// Container counter went backwards.
+	assert.Equal(t, 0.0, stats.CalculateCpuPercentLinux(2_000_000, 10_000_000))
+	// System counter went backwards.
+	assert.Equal(t, 0.0, stats.CalculateCpuPercentLinux(500_000, 30_000_000))
+	// A normal forward sample is unaffected: 500000 / 10000000 * 100 = 5%.
+	assert.InDelta(t, 5.0, stats.CalculateCpuPercentLinux(500_000, 10_000_000), 0.001)
+}
+
+func TestCpuPercentageWindowsHandlesCounterRollback(t *testing.T) {
+	now := time.Now()
+	stats := &container.ApiStats{
+		Read:     now,
+		NumProcs: 4,
+		CPUStats: container.CPUStats{
+			CPUUsage: container.CPUUsage{TotalUsage: 1_000_000},
+		},
+	}
+	prevRead := now.Add(-time.Second)
+
+	// Container counter went backwards.
+	assert.Equal(t, 0.0, stats.CalculateCpuPercentWindows(2_000_000, prevRead))
+	// A normal forward sample is unaffected.
+	assert.Greater(t, stats.CalculateCpuPercentWindows(500_000, prevRead), 0.0)
+}
+
+func TestCalculateCpuPercentPodman(t *testing.T) {
+	baseTime := time.Date(2026, 3, 15, 12, 0, 0, 0, time.UTC)
+
+	tests := []struct {
+		name             string
+		prevCpuContainer uint64
+		prevRead         time.Time
+		currentUsage     uint64
+		currentRead      time.Time
+		onlineCPUs       uint32
+		expectedPct      float64
+	}{
+		{
+			name: "normal calculation",
+			// container used 2ms of CPU over 1s with 2 CPUs → 0.1%
+			prevCpuContainer: 1_000_000_000,
+			prevRead:         baseTime,
+			currentUsage:     1_002_000_000, // +2ms CPU time
+			currentRead:      baseTime.Add(time.Second),
+			onlineCPUs:       2,
+			expectedPct:      0.1, // 2e6 / (1e9 * 2) * 100
+		},
+		{
+			name:             "first run returns zero",
+			prevCpuContainer: 0,
+			prevRead:         baseTime,
+			currentUsage:     5_000_000,
+			currentRead:      baseTime.Add(time.Second),
+			onlineCPUs:       4,
+			expectedPct:      0.0,
+		},
+		{
+			name:             "zero online cpus returns zero",
+			prevCpuContainer: 1_000_000_000,
+			prevRead:         baseTime,
+			currentUsage:     1_010_000_000,
+			currentRead:      baseTime.Add(time.Second),
+			onlineCPUs:       0,
+			expectedPct:      0.0,
+		},
+		{
+			name:             "same read time returns zero",
+			prevCpuContainer: 1_000_000_000,
+			prevRead:         baseTime,
+			currentUsage:     1_010_000_000,
+			currentRead:      baseTime, // no elapsed time
+			onlineCPUs:       2,
+			expectedPct:      0.0,
+		},
+		{
+			name:             "counter rollback returns zero",
+			prevCpuContainer: 2_000_000_000,
+			prevRead:         baseTime,
+			currentUsage:     1_000_000_000,
+			currentRead:      baseTime.Add(time.Second),
+			onlineCPUs:       2,
+			expectedPct:      0.0,
+		},
+		{
+			name: "100% single cpu",
+			// container consumed a full CPU-second over 1s on a 1-CPU host → 100%
+			prevCpuContainer: 1_000_000_000,
+			prevRead:         baseTime,
+			currentUsage:     2_000_000_000, // +1s CPU time
+			currentRead:      baseTime.Add(time.Second),
+			onlineCPUs:       1,
+			expectedPct:      100.0, // 1e9 / (1e9 * 1) * 100
+		},
+		{
+			name: "high utilization on multi-cpu host",
+			// container used 800ms on a 4-CPU host over 1s → 20%
+			prevCpuContainer: 10_000_000_000,
+			prevRead:         baseTime,
+			currentUsage:     10_800_000_000,
+			currentRead:      baseTime.Add(time.Second),
+			onlineCPUs:       4,
+			expectedPct:      20.0, // 800e6 / (1e9 * 4) * 100
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &container.ApiStats{
+				Read: tt.currentRead,
+				CPUStats: container.CPUStats{
+					CPUUsage:   container.CPUUsage{TotalUsage: tt.currentUsage},
+					OnlineCPUs: tt.onlineCPUs,
+				},
+			}
+			got := s.CalculateCpuPercentPodman(tt.prevCpuContainer, tt.prevRead)
+			assert.InDelta(t, tt.expectedPct, got, 0.001, "test %q", tt.name)
+		})
+	}
+}
+
+func TestUpdateContainerStatsPodmanCpuCalculation(t *testing.T) {
+	// Verify that Podman containers use the time-based CPU calculation
+	// when online_cpus is provided in the stats response.
+	// container used 20ms CPU over 1s with 2 CPUs → 1%
+	prevReadTime := time.Date(2026, 3, 15, 21, 26, 58, 0, time.UTC) // 1 second before stats read
+	const prevCpuUsage = uint64(5_000_000_000)
+
+	dm := &dockerManager{
+		client: &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			switch req.URL.EscapedPath() {
+			case "/containers/0123456789ab/stats":
+				return &http.Response{
+					StatusCode: http.StatusOK,
+					Status:     "200 OK",
+					Header:     make(http.Header),
+					Body: io.NopCloser(strings.NewReader(`{
+						"read":"2026-03-15T21:26:59Z",
+						"cpu_stats":{"cpu_usage":{"total_usage":5020000000},"system_cpu_usage":9999999,"online_cpus":2},
+						"memory_stats":{"usage":1048576,"stats":{"inactive_file":262144}},
+						"networks":{"eth0":{"rx_bytes":0,"tx_bytes":0}}
+					}`)),
+					Request: req,
+				}, nil
+			default:
+				return nil, fmt.Errorf("unexpected path: %s", req.URL.EscapedPath())
+			}
+		})},
+		containerStatsMap: make(map[string]*container.Stats),
+		usingPodman:       true,
+		lastCpuContainer: map[uint16]map[string]uint64{
+			defaultCacheTimeMs: {"0123456789ab": prevCpuUsage},
+		},
+		lastCpuSystem: map[uint16]map[string]uint64{
+			defaultCacheTimeMs: {"0123456789ab": 1}, // intentionally tiny — should NOT be used
+		},
+		lastCpuReadTime: map[uint16]map[string]time.Time{
+			defaultCacheTimeMs: {"0123456789ab": prevReadTime},
+		},
+		networkSentTrackers: make(map[uint16]*deltatracker.DeltaTracker[string, uint64]),
+		networkRecvTrackers: make(map[uint16]*deltatracker.DeltaTracker[string, uint64]),
+		lastNetworkReadTime: make(map[uint16]map[string]time.Time),
+	}
+
+	ctr := &container.ApiInfo{
+		IdShort: "0123456789ab",
+		Names:   []string{"/myapp"},
+		Status:  "Up 5 minutes",
+		Image:   "myapp:latest",
+	}
+
+	err := dm.updateContainerStats(ctr, defaultCacheTimeMs)
+	require.NoError(t, err)
+
+	// cpu delta = 5020000000 - 5000000000 = 20000000 ns (20ms)
+	// elapsed = 1s = 1000000000 ns, online_cpus = 2
+	// expected = 20000000 / (1000000000 * 2) * 100 = 1.0%
+	expectedCpu := 1.0
+	assert.InDelta(t, expectedCpu, dm.containerStatsMap[ctr.IdShort].Cpu, 0.01)
 }
 
 func TestNetworkStatsCalculationWithRealData(t *testing.T) {
@@ -1117,6 +1443,64 @@ func TestNetworkStatsCalculationWithRealData(t *testing.T) {
 	assert.Equal(t, uint64(0), recv3)
 }
 
+func TestNetworkStatsCounterDecreaseDoesNotUnderflow(t *testing.T) {
+	tests := []struct {
+		name   string
+		before map[string]container.NetworkStats
+		after  map[string]container.NetworkStats
+	}{
+		{
+			name:   "container restarted",
+			before: map[string]container.NetworkStats{"eth0": {TxBytes: 5_000_000, RxBytes: 8_000_000}},
+			after:  map[string]container.NetworkStats{"eth0": {TxBytes: 2_000, RxBytes: 3_000}},
+		},
+		{
+			name: "interface removed",
+			before: map[string]container.NetworkStats{
+				"eth0": {TxBytes: 1_000_000_000, RxBytes: 2_000_000_000},
+				"eth1": {TxBytes: 500_000_000, RxBytes: 500_000_000},
+			},
+			after: map[string]container.NetworkStats{"eth0": {TxBytes: 1_010_000_000, RxBytes: 2_010_000_000}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dm := &dockerManager{
+				networkSentTrackers: make(map[uint16]*deltatracker.DeltaTracker[string, uint64]),
+				networkRecvTrackers: make(map[uint16]*deltatracker.DeltaTracker[string, uint64]),
+				lastNetworkReadTime: make(map[uint16]map[string]time.Time),
+			}
+			ctr := &container.ApiInfo{IdShort: "test-container"}
+			cacheTimeMs := uint16(60000)
+			nextCycle := func() {
+				dm.cycleNetworkDeltasForCacheTime(cacheTimeMs)
+				dm.lastNetworkReadTime[cacheTimeMs] = map[string]time.Time{
+					"test-container": time.Now().Add(-1000 * time.Millisecond),
+				}
+			}
+
+			_, _ = dm.calculateNetworkStats(ctr, &container.ApiStats{Networks: tt.before}, "test", cacheTimeMs)
+			nextCycle()
+
+			// Summed counters went down: skip this cycle rather than wrap around or report a spike
+			sent, recv := dm.calculateNetworkStats(ctr, &container.ApiStats{Networks: tt.after}, "test", cacheTimeMs)
+			assert.Equal(t, uint64(0), sent)
+			assert.Equal(t, uint64(0), recv)
+
+			// Next cycle measures from the new baseline
+			nextCycle()
+			grown := make(map[string]container.NetworkStats, len(tt.after))
+			for name, v := range tt.after {
+				grown[name] = container.NetworkStats{TxBytes: v.TxBytes + 1_000, RxBytes: v.RxBytes + 2_000}
+			}
+			sent, recv = dm.calculateNetworkStats(ctr, &container.ApiStats{Networks: grown}, "test", cacheTimeMs)
+			assert.InDelta(t, 1_000, sent, 10)
+			assert.InDelta(t, 2_000, recv, 20)
+		})
+	}
+}
+
 func TestContainerStatsEndToEndWithRealData(t *testing.T) {
 	// Load minimal container stats
 	data, err := os.ReadFile("test-data/container.json")
@@ -1171,9 +1555,6 @@ func TestContainerStatsEndToEndWithRealData(t *testing.T) {
 	assert.Equal(t, cpuPct, testStats.Cpu)
 	assert.Equal(t, utils.BytesToMegabytes(float64(usedMemory)), testStats.Mem)
 	assert.Equal(t, [2]uint64{1000000, 500000}, testStats.Bandwidth)
-	// Deprecated fields still populated for backward compatibility with older hubs
-	assert.Equal(t, utils.BytesToMegabytes(1000000), testStats.NetworkSent)
-	assert.Equal(t, utils.BytesToMegabytes(500000), testStats.NetworkRecv)
 	assert.Equal(t, testTime, testStats.PrevReadTime)
 }
 
@@ -1513,7 +1894,6 @@ func TestUpdateContainerStatsUsesPodmanInspectHealthFallback(t *testing.T) {
 			}
 		})},
 		containerStatsMap:   make(map[string]*container.Stats),
-		apiStats:            &container.ApiStats{},
 		usingPodman:         true,
 		lastCpuContainer:    make(map[uint16]map[string]uint64),
 		lastCpuSystem:       make(map[uint16]map[string]uint64),
@@ -1916,12 +2296,36 @@ func TestConvertContainerPortsToString(t *testing.T) {
 			expected: "80, 443",
 		},
 		{
+			name: "ipv4 and ipv6 wildcard bindings are deduplicated",
+			ports: []port{
+				{PublicPort: 80, IP: "0.0.0.0"},
+				{PublicPort: 80, IP: "::"},
+			},
+			expected: "80",
+		},
+		{
 			name: "multiple ports with different IPs",
 			ports: []port{
 				{PublicPort: 80, IP: "0.0.0.0"},
 				{PublicPort: 443, IP: "1.2.3.4"},
 			},
 			expected: "80, 1.2.3.4:443",
+		},
+		{
+			name: "same port bound to multiple IPs shows all entries",
+			ports: []port{
+				{PublicPort: 65533, IP: "172.16.151.72"},
+				{PublicPort: 65533, IP: "172.16.156.25"},
+			},
+			expected: "172.16.151.72:65533, 172.16.156.25:65533",
+		},
+		{
+			name: "same port bound to IPv4 and IPv6",
+			ports: []port{
+				{PublicPort: 65534, IP: "172.16.151.72"},
+				{PublicPort: 65534, IP: "fd04:38e2:98c6:3fd::72"},
+			},
+			expected: "172.16.151.72:65534, fd04:38e2:98c6:3fd::72:65534",
 		},
 		{
 			name: "ports slice is nilled after call",
@@ -1947,4 +2351,67 @@ func TestConvertContainerPortsToString(t *testing.T) {
 			assert.Nil(t, ctr.Ports, "ctr.Ports should be nil after formatContainerPorts")
 		})
 	}
+}
+
+func TestGetDockerStatsStoppedContainersOptIn(t *testing.T) {
+	var mu sync.Mutex
+	var listQuery string
+	var statsPaths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.EscapedPath()
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case path == "/containers/json":
+			listQuery = r.URL.RawQuery
+			if r.URL.Query().Get("all") == "1" {
+				fmt.Fprint(w, `[
+					{"Id":"aaaaaaaaaaaa1111","Names":["/web"],"Image":"web:1","State":"running","Status":"Up 3 days"},
+					{"Id":"bbbbbbbbbbbb2222","Names":["/job"],"Image":"job:1","State":"exited","Status":"Exited (1) 2 hours ago"}
+				]`)
+				return
+			}
+			fmt.Fprint(w, `[{"Id":"aaaaaaaaaaaa1111","Names":["/web"],"Image":"web:1","State":"running","Status":"Up 3 days"}]`)
+		case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/stats"):
+			statsPaths = append(statsPaths, path)
+			fmt.Fprint(w, `{"memory_stats":{"usage":1048576}}`)
+		default:
+			t.Errorf("unexpected path: %s", path)
+		}
+	}))
+	defer server.Close()
+
+	statusByName := func(stats []*container.Stats) map[string]string {
+		out := make(map[string]string, len(stats))
+		for _, s := range stats {
+			out[s.Name] = s.Status
+		}
+		return out
+	}
+
+	t.Run("default lists running containers only", func(t *testing.T) {
+		listQuery, statsPaths = "", nil
+		dm := newDockerManagerForVersionTest(server)
+		dm.dockerVersionChecked = true
+		dm.imageUpdatesDisabled = true
+
+		stats, err := dm.getDockerStats(defaultCacheTimeMs)
+		require.NoError(t, err)
+		assert.Empty(t, listQuery)
+		assert.Equal(t, map[string]string{"web": "Up 3 days"}, statusByName(stats))
+	})
+
+	t.Run("opt-in lists stopped containers without fetching their stats", func(t *testing.T) {
+		listQuery, statsPaths = "", nil
+		dm := newDockerManagerForVersionTest(server)
+		dm.dockerVersionChecked = true
+		dm.imageUpdatesDisabled = true
+		dm.includeStopped = true
+
+		stats, err := dm.getDockerStats(defaultCacheTimeMs)
+		require.NoError(t, err)
+		assert.Equal(t, "all=1", listQuery)
+		assert.Equal(t, map[string]string{"web": "Up 3 days", "job": "Exited (1) 2 hours ago"}, statusByName(stats))
+		assert.Equal(t, []string{"/containers/aaaaaaaaaaaa/stats"}, statsPaths)
+	})
 }

@@ -23,6 +23,7 @@ export { AlertContent }
 export type { AlertContentProps } from "./alert-content"
 
 const alertKeys = Object.keys(alertInfo) as (keyof typeof alertInfo)[]
+export const alertsSheetClassName = "max-h-full overflow-auto w-160 !max-w-full p-4 sm:p-6"
 const systemAlertKeys = alertKeys.filter((k) => !k.startsWith("Docker"))
 const dockerAlertKeys = alertKeys.filter((k) => k.startsWith("Docker"))
 
@@ -40,7 +41,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({
 	onDirtyChange,
 }: {
 	system: SystemRecord
-	onDirtyChange: (dirty: boolean) => void
+	onDirtyChange?: (dirty: boolean) => void
 }) {
 	const alerts = useStore($alerts)
 	const systems = useStore($systems)
@@ -65,7 +66,7 @@ export const AlertDialogContent = memo(function AlertDialogContent({
 	)
 
 	useEffect(() => {
-		onDirtyChange(hasChanges)
+		onDirtyChange?.(hasChanges)
 	}, [hasChanges, onDirtyChange])
 
 	useEffect(() => {
