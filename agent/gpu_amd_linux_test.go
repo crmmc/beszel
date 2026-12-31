@@ -616,7 +616,7 @@ func TestRocmSmiPausesWhileDisabled(t *testing.T) {
 	pidFile := filepath.Join(dir, "rocm.pid")
 	launchFile := filepath.Join(dir, "rocm.launches")
 	script := `#!/bin/sh
-echo $$ > "$ROCM_TEST_PIDFILE"
+printf '%s' "$$" > "$ROCM_TEST_PIDFILE"
 echo 1 >> "$ROCM_TEST_LAUNCHFILE"
 printf '%s\n' '{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphics Package Power (W)": "28.159", "GUID": "34756", "GPU use (%)": "0", "VRAM Total Memory (B)": "536870912", "VRAM Total Used Memory (B)": "445550592", "Card Series": "Rembrandt [Radeon 680M]"}}'
 exec /bin/sleep 20
