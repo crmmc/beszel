@@ -30,6 +30,10 @@ func (am *AlertManager) Stop() {
 			am.servicePendingAlerts.Delete(key)
 			return true
 		})
+		am.containerKnownMu.Lock()
+		am.containerKnown = nil
+		am.containerKnownGen = nil
+		am.containerKnownMu.Unlock()
 	})
 }
 

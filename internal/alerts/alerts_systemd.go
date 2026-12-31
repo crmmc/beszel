@@ -42,17 +42,13 @@ func (am *AlertManager) HandleSystemdAlerts(systemRecord *core.Record) error {
 	if err != nil {
 		return err
 	}
-	if total == 0 {
+	if total == 0 && !confirmedEmptySystemdSnapshot(systemRecord, nil) {
 		// No rows normally means no systemd data for this system (agent without
 		// systemd, or not yet reported), which must not be treated as a recovery.
 		// Read info only in this ambiguous case. The record being saved is used
 		// instead of data because dashboard polling can replace the system's
 		// in-memory payload concurrently.
-		var currentInfo system.Info
-		if err := systemRecord.UnmarshalJSONField("info", &currentInfo); err != nil ||
-			len(currentInfo.Services) == 0 || currentInfo.Services[0] != 0 {
-			return nil
-		}
+		return nil
 	}
 
 	systemName := systemRecord.GetString("name")
@@ -80,19 +76,7 @@ func (am *AlertManager) HandleSystemdAlerts(systemRecord *core.Record) error {
 // written in one cycle shares a single updated timestamp, so the newest timestamp
 // identifies exactly the services the agent last reported.
 func (am *AlertManager) queryServiceStates(systemID string) (total int, failed []string, err error) {
-	var rows []struct {
-		Name  string               `db:"name"`
-		State systemd.ServiceState `db:"state"`
-	}
-	err = am.hub.DB().
-		Select("name", "state").
-		From("systemd_services").
-		Where(dbx.NewExp(
-			"system={:system} AND updated=(SELECT MAX(updated) FROM systemd_services WHERE system={:system})",
-			dbx.Params{"system": systemID},
-		)).
-		OrderBy("name").
-		All(&rows)
+	rows, err := am.queryLatestServiceStates(systemID)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -102,6 +86,44 @@ func (am *AlertManager) queryServiceStates(systemID string) (total int, failed [
 		}
 	}
 	return len(rows), failed, nil
+}
+
+type serviceStateRow struct {
+	Name  string               `db:"name"`
+	State systemd.ServiceState `db:"state"`
+}
+
+// queryLatestServiceStates returns the rows from the most recent systemd_services
+// snapshot for a system, ordered by service name.
+func (am *AlertManager) queryLatestServiceStates(systemID string) ([]serviceStateRow, error) {
+	var rows []serviceStateRow
+	err := am.hub.DB().
+		Select("name", "state").
+		From("systemd_services").
+		Where(dbx.NewExp(
+			"system={:system} AND updated=(SELECT MAX(updated) FROM systemd_services WHERE system={:system})",
+			dbx.Params{"system": systemID},
+		)).
+		OrderBy("name").
+		All(&rows)
+	if err != nil {
+		return nil, err
+	}
+	return rows, nil
+}
+
+// confirmedEmptySystemdSnapshot reports whether the system is known to report
+// zero systemd services, either from an explicit fresh empty payload or from the
+// persisted service count. Missing data without either signal is not empty.
+func confirmedEmptySystemdSnapshot(systemRecord *core.Record, data *system.CombinedData) bool {
+	if data != nil && data.SystemdServicesUpdated && len(data.SystemdServices) == 0 {
+		return true
+	}
+	var currentInfo system.Info
+	if err := systemRecord.UnmarshalJSONField("info", &currentInfo); err != nil {
+		return false
+	}
+	return len(currentInfo.Services) > 0 && currentInfo.Services[0] == 0
 }
 
 // sendSystemdAlert sends a failed or recovered systemd services alert to the alert's user.

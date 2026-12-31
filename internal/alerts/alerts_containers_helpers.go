@@ -1,9 +1,15 @@
 package alerts
 
 import (
+	"encoding/json"
 	"fmt"
+	"time"
 
+	"github.com/henrygd/beszel/internal/entities/container"
+
+	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 const sampleDurationTolerance = 1.2
@@ -16,6 +22,89 @@ type containerMetric struct {
 type containerStateMetric struct {
 	count        uint8
 	maxDeviation uint8
+}
+
+type containerStatSample struct {
+	statTime   time.Time
+	containers []container.Stats
+}
+
+type containerStatRow struct {
+	Stats   []byte         `db:"stats"`
+	Created types.DateTime `db:"created"`
+}
+
+func parseContainerStatSamples(rows []containerStatRow) []containerStatSample {
+	samples := make([]containerStatSample, 0, len(rows))
+	for _, row := range rows {
+		var containers []container.Stats
+		if err := json.Unmarshal(row.Stats, &containers); err != nil {
+			continue
+		}
+		samples = append(samples, containerStatSample{
+			statTime:   row.Created.Time().Add(-containerStatCreatedSkew),
+			containers: containers,
+		})
+	}
+	return samples
+}
+
+func evaluateEmptyTargetDockerState(
+	samples []containerStatSample,
+	alertData CachedAlertData,
+	specificTargets specificContainerTargets,
+	alertTime time.Time,
+	known map[string]time.Time,
+) map[string]*containerStateMetric {
+	// Learning pass over all fetched samples, including pre-window lookback history.
+	for _, sample := range samples {
+		for i := range sample.containers {
+			c := &sample.containers[i]
+			if specificTargets.has(alertData, c.Name) {
+				continue
+			}
+			if c.Status == "" && c.State == "" {
+				continue
+			}
+			if existing, ok := known[c.Name]; !ok || sample.statTime.Before(existing) {
+				known[c.Name] = sample.statTime
+			}
+		}
+	}
+
+	metrics := make(map[string]*containerStateMetric)
+	expectedState := uint8(alertData.Value)
+	for _, sample := range samples {
+		if sample.statTime.Before(alertTime) {
+			continue
+		}
+		present := make(map[string]struct{}, len(sample.containers))
+		for i := range sample.containers {
+			c := &sample.containers[i]
+			if specificTargets.has(alertData, c.Name) {
+				continue
+			}
+			present[c.Name] = struct{}{}
+			// Legacy entries have no readable state; presence still counts, but no deviation.
+			if c.Status == "" && c.State == "" {
+				continue
+			}
+			recordContainerStateMetric(metrics, c.Name, containerDeviation(c, expectedState))
+		}
+		for name, firstSeen := range known {
+			if specificTargets.has(alertData, name) {
+				continue
+			}
+			if _, ok := present[name]; ok {
+				continue
+			}
+			if firstSeen.After(sample.statTime) {
+				continue
+			}
+			recordContainerStateMetric(metrics, name, containerDeviationByState("exited", container.DockerHealthNone, expectedState))
+		}
+	}
+	return metrics
 }
 
 type specificTargetScope struct {
@@ -48,6 +137,86 @@ func (targets specificContainerTargets) has(alert CachedAlertData, containerName
 	}
 	_, ok := containers[containerName]
 	return ok
+}
+
+func (am *AlertManager) ensureContainerKnownLocked() {
+	if am.containerKnown == nil {
+		am.containerKnown = make(map[string]map[string]time.Time)
+	}
+	if am.containerKnownGen == nil {
+		am.containerKnownGen = make(map[string]uint64)
+	}
+}
+
+func (am *AlertManager) snapshotKnownContainers(systemID string) (map[string]time.Time, uint64) {
+	am.containerKnownMu.Lock()
+	defer am.containerKnownMu.Unlock()
+	am.ensureContainerKnownLocked()
+	known := make(map[string]time.Time, len(am.containerKnown[systemID]))
+	for name, firstSeen := range am.containerKnown[systemID] {
+		known[name] = firstSeen
+	}
+	return known, am.containerKnownGen[systemID]
+}
+
+func (am *AlertManager) mergeKnownContainers(systemID string, gen uint64, observed map[string]time.Time) {
+	am.containerKnownMu.Lock()
+	defer am.containerKnownMu.Unlock()
+	am.ensureContainerKnownLocked()
+	if am.containerKnownGen[systemID] != gen {
+		return
+	}
+	if len(observed) == 0 {
+		return
+	}
+	known := am.containerKnown[systemID]
+	if known == nil {
+		known = make(map[string]time.Time, len(observed))
+		am.containerKnown[systemID] = known
+	}
+	for name, firstSeen := range observed {
+		existing, ok := known[name]
+		if !ok || firstSeen.Before(existing) {
+			known[name] = firstSeen
+		}
+	}
+}
+
+func (am *AlertManager) clearKnownContainers(systemID string) {
+	am.containerKnownMu.Lock()
+	defer am.containerKnownMu.Unlock()
+	am.ensureContainerKnownLocked()
+	delete(am.containerKnown, systemID)
+	am.containerKnownGen[systemID]++
+}
+
+func (am *AlertManager) clearKnownContainersOnSystemDelete(e *core.RecordEvent) error {
+	am.clearKnownContainers(e.Record.Id)
+	return e.Next()
+}
+
+func (am *AlertManager) clearKnownContainersOnAlertDelete(e *core.RecordEvent) error {
+	record := e.Record
+	if record.GetString("name") != "DockerState" || record.GetString("target") != "" {
+		return e.Next()
+	}
+	systemID := record.GetString("system")
+	if systemID == "" {
+		return e.Next()
+	}
+	remaining, err := am.hub.CountRecords("alerts", dbx.HashExp{
+		"system": systemID,
+		"name":   "DockerState",
+		"target": "",
+	})
+	if err != nil {
+		am.hub.Logger().Debug("Failed to query remaining empty-target DockerState alerts", "system", systemID, "err", err)
+		return e.Next()
+	}
+	if remaining == 0 {
+		am.clearKnownContainers(systemID)
+	}
+	return e.Next()
 }
 
 func isDurationSatisfied(count, min uint8) bool {
