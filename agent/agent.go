@@ -356,6 +356,9 @@ func (a *Agent) applyCollectorPolicy() {
 	if a.gpuManager != nil {
 		a.gpuManager.ApplyPolicy(a.collectorEnabled(shared.CollectorGPU))
 	}
+	if a.sensorConfig != nil {
+		a.sensorConfig.setSkipGPU(!a.collectorEnabled(shared.CollectorGPU))
+	}
 	if a.monitorManager != nil {
 		a.monitorManager.SetEnabled(a.collectorEnabled(shared.CollectorNetworkMonitors))
 	}

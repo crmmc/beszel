@@ -87,7 +87,7 @@ func (a *Agent) readFansWithTimeout(getSensors func() ([]fanSensor, error)) (map
 			sensors = a.sensorConfig.filterFans(sensors)
 		}
 		return readFanSensors(sensors), nil
-	})
+	}, nil)
 }
 
 // readHwmonFans walks the given hwmon root (typically /sys/class/hwmon) and
@@ -169,12 +169,18 @@ func (config *SensorConfig) filterFanKeys(fans map[string]uint16) map[string]uin
 // filterFans drops GPU chips when GPU collection is disabled and fans excluded by FAN_SENSORS in a
 // single pass, without touching the shared cache backing array.
 func (config *SensorConfig) filterFans(sensors []fanSensor) []fanSensor {
+	skipGPU := false
+	if config != nil {
+		config.mu.RLock()
+		skipGPU = config.skipGPU
+		config.mu.RUnlock()
+	}
 	kept := make([]fanSensor, 0, len(sensors))
 	for _, sensor := range sensors {
-		if config.skipGPU && isGpuChipName(sensor.chip) {
+		if skipGPU && isGpuChipName(sensor.chip) {
 			continue
 		}
-		if !config.fanSensors.allows(sensor.key) {
+		if config != nil && !config.fanSensors.allows(sensor.key) {
 			continue
 		}
 		kept = append(kept, sensor)

@@ -11,11 +11,13 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/henrygd/beszel/agent/utils"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 
 	"github.com/shirou/gopsutil/v4/common"
@@ -34,15 +36,20 @@ type getTempsFn func(ctx context.Context) ([]sensors.TemperatureStat, error)
 
 type SensorConfig struct {
 	context        context.Context
+	baseContext    context.Context
 	sensors        sensorFilter
 	primarySensor  string
 	timeout        time.Duration
 	skipCollection bool
-	skipGPU        bool
 	skipFans       bool
 	fanSensors     sensorFilter
-	sensorShadow   string
 	firstRun       bool
+
+	mu             sync.RWMutex
+	skipGPU        bool
+	sensorShadow   string
+	retiredShadows []string
+	tempsInflight  *atomic.Bool
 }
 
 func (a *Agent) newSensorConfig() *SensorConfig {
@@ -52,7 +59,8 @@ func (a *Agent) newSensorConfig() *SensorConfig {
 	skipCollection := sensorsSet && sensorsEnvVal == ""
 	sensorsTimeout, _ := utils.GetEnv("SENSORS_TIMEOUT")
 
-	config := a.newSensorConfigWithEnv(primarySensor, sysSensors, sensorsEnvVal, sensorsTimeout, skipCollection, false)
+	config := a.newSensorConfigWithEnv(primarySensor, sysSensors, sensorsEnvVal, sensorsTimeout, skipCollection, !a.collectorEnabled(shared.CollectorGPU))
+	config.tempsInflight = &a.tempsReading
 
 	// FAN_SENSORS uses the same syntax as SENSORS, matched against fan keys
 	fanSensorsEnvVal, fanSensorsSet := utils.GetEnv("FAN_SENSORS")
@@ -91,13 +99,14 @@ func (a *Agent) newSensorConfigWithEnv(primarySensor, sysSensors, sensorsEnvVal,
 			common.EnvKey, common.EnvMap{common.HostSysEnvKey: sysSensors},
 		)
 	}
+	config.baseContext = config.context
 	if skipGPU && runtime.GOOS == "linux" {
 		// gopsutil reads every temp*_input before results can be filtered, so
 		// point it at a shadow tree built from the effective sysfs root instead.
-		if shadow, err := buildNonGpuSysShadow(effectiveSysRoot(config.context)); err == nil {
+		if shadow, err := buildNonGpuSysShadow(effectiveSysRoot(config.baseContext)); err == nil {
 			slog.Info("GPU collection disabled, using non-GPU sensor sysfs shadow", "path", shadow)
 			config.sensorShadow = shadow
-			config.context = context.WithValue(config.context,
+			config.context = context.WithValue(config.baseContext,
 				common.EnvKey, common.EnvMap{common.HostSysEnvKey: shadow},
 			)
 		} else {
@@ -106,6 +115,87 @@ func (a *Agent) newSensorConfigWithEnv(primarySensor, sysSensors, sensorsEnvVal,
 	}
 
 	return config
+}
+
+// setSkipGPU synchronizes the post-read GPU filter and, on Linux, the non-GPU
+// sysfs shadow used to keep gopsutil from reading GPU device files.
+func (sc *SensorConfig) setSkipGPU(skip bool) {
+	if sc == nil {
+		return
+	}
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if sc.skipGPU == skip {
+		return
+	}
+	base := sc.baseContext
+	if base == nil {
+		base = context.Background()
+	}
+	if !skip {
+		sc.context = base
+		if sc.sensorShadow != "" {
+			shadow := sc.sensorShadow
+			sc.sensorShadow = ""
+			if sc.tempsInflight != nil && sc.tempsInflight.Load() {
+				sc.retiredShadows = append(sc.retiredShadows, shadow)
+			} else {
+				sc.removeShadowLocked(shadow)
+			}
+		}
+		sc.skipGPU = false
+		sc.cleanupRetiredShadowsLocked()
+		return
+	}
+
+	sc.skipGPU = true
+	if runtime.GOOS != "linux" {
+		return
+	}
+	if sc.sensorShadow != "" {
+		sc.context = context.WithValue(base, common.EnvKey, common.EnvMap{common.HostSysEnvKey: sc.sensorShadow})
+		return
+	}
+	shadow, err := buildNonGpuSysShadow(effectiveSysRoot(base))
+	if err != nil {
+		slog.Warn("GPU sensor shadow unavailable, falling back to post-read filtering", "err", err)
+		sc.context = base
+		return
+	}
+	slog.Info("GPU collection disabled, using non-GPU sensor sysfs shadow", "path", shadow)
+	sc.sensorShadow = shadow
+	sc.context = context.WithValue(base, common.EnvKey, common.EnvMap{common.HostSysEnvKey: shadow})
+}
+
+func (sc *SensorConfig) removeShadowLocked(shadow string) {
+	if shadow == "" {
+		return
+	}
+	if err := os.RemoveAll(shadow); err != nil {
+		slog.Warn("Error removing sensor sysfs shadow", "path", shadow, "err", err)
+	}
+}
+
+func (sc *SensorConfig) cleanupRetiredShadows() {
+	if sc == nil {
+		return
+	}
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	sc.cleanupRetiredShadowsLocked()
+}
+
+func (sc *SensorConfig) cleanupRetiredShadowsLocked() {
+	if len(sc.retiredShadows) == 0 {
+		return
+	}
+	if sc.tempsInflight != nil && sc.tempsInflight.Load() {
+		return
+	}
+	for _, shadow := range sc.retiredShadows {
+		sc.removeShadowLocked(shadow)
+	}
+	sc.retiredShadows = nil
 }
 
 // sensorFilter is a parsed SENSORS-style list of sensor names
@@ -139,6 +229,12 @@ func parseSensorFilter(val string) sensorFilter {
 	return filter
 }
 
+// sensorTempsGetter is indirected for tests that need to inject raw sensor
+// readings while still exercising updateTemperatures' post-read filtering.
+var sensorTempsGetter getTempsFn = func(ctx context.Context) ([]sensors.TemperatureStat, error) {
+	return getSensorTemps(ctx)
+}
+
 // updateTemperatures updates the agent with the latest sensor temperatures
 func (a *Agent) updateTemperatures(systemStats *system.Stats) {
 	// reset high temp (GPU temperatures can still set it when sensors are skipped)
@@ -150,11 +246,18 @@ func (a *Agent) updateTemperatures(systemStats *system.Stats) {
 		return
 	}
 
-	temps, err := a.getTempsWithTimeout(getSensorTemps)
+	skipGPU := false
+	if a.sensorConfig != nil {
+		a.sensorConfig.mu.RLock()
+		skipGPU = a.sensorConfig.skipGPU
+		a.sensorConfig.mu.RUnlock()
+	}
+
+	temps, err := a.getTempsWithTimeout(sensorTempsGetter)
 	if err != nil {
 		// retry once on panic (gopsutil/issues/1832)
 		if !errors.Is(err, errTemperatureFetchTimeout) && !errors.Is(err, errSensorReadInFlight) {
-			temps, err = a.getTempsWithTimeout(getSensorTemps)
+			temps, err = a.getTempsWithTimeout(sensorTempsGetter)
 		}
 		if err != nil {
 			slog.Warn("Error updating temperatures", "err", err)
@@ -202,7 +305,7 @@ func (a *Agent) updateTemperatures(systemStats *system.Stats) {
 		if !isValidSensor(sensorName, a.sensorConfig) {
 			continue
 		}
-		if a.sensorConfig.skipGPU && isGpuSensorKey(sensorName) {
+		if skipGPU && isGpuSensorKey(sensorName) {
 			continue
 		}
 		// set dashboard temperature
@@ -216,29 +319,54 @@ func (a *Agent) updateTemperatures(systemStats *system.Stats) {
 	}
 }
 
+func (a *Agent) sensorContext() context.Context {
+	if a.sensorConfig == nil {
+		return context.Background()
+	}
+	a.sensorConfig.mu.RLock()
+	defer a.sensorConfig.mu.RUnlock()
+	if a.sensorConfig.context == nil {
+		return context.Background()
+	}
+	return a.sensorConfig.context
+}
+
 // getTempsWithPanicRecovery wraps sensors.TemperaturesWithContext to recover from panics (gopsutil/issues/1832)
 func (a *Agent) getTempsWithPanicRecovery(getTemps getTempsFn) (temps []sensors.TemperatureStat, err error) {
+	return a.getTempsWithPanicRecoveryWithContext(a.sensorContext(), getTemps)
+}
+
+func (a *Agent) getTempsWithPanicRecoveryWithContext(ctx context.Context, getTemps getTempsFn) (temps []sensors.TemperatureStat, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			err = fmt.Errorf("panic: %v", r)
 		}
 	}()
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	// get sensor data (error ignored intentionally as it may be only with one sensor)
-	temps, _ = getTemps(a.sensorConfig.context)
+	temps, _ = getTemps(ctx)
 	return
 }
 
 func (a *Agent) getTempsWithTimeout(getTemps getTempsFn) ([]sensors.TemperatureStat, error) {
+	sc := a.sensorConfig
 	// Use a longer timeout on the first run to allow for initialization
 	// (e.g. Windows LHM subprocess startup)
-	timeout := a.sensorConfig.timeout
-	if a.sensorConfig.firstRun {
-		a.sensorConfig.firstRun = false
+	sc.mu.Lock()
+	timeout := sc.timeout
+	if sc.firstRun {
+		sc.firstRun = false
 		timeout = 10 * time.Second
 	}
+	sc.mu.Unlock()
+	ctx := a.sensorContext()
 
 	return readWithTimeout(&a.tempsReading, timeout, errTemperatureFetchTimeout, func() ([]sensors.TemperatureStat, error) {
-		return a.getTempsWithPanicRecovery(getTemps)
+		return a.getTempsWithPanicRecoveryWithContext(ctx, getTemps)
+	}, func() {
+		sc.cleanupRetiredShadows()
 	})
 }
 
@@ -246,7 +374,7 @@ func (a *Agent) getTempsWithTimeout(getTemps getTempsFn) ([]sensors.TemperatureS
 // finish within timeout. A sysfs read blocked in the kernel can't be cancelled,
 // so inflight stays set until it returns and later calls get errSensorReadInFlight
 // instead of stacking up another blocked goroutine on every poll.
-func readWithTimeout[T any](inflight *atomic.Bool, timeout time.Duration, timeoutErr error, read func() (T, error)) (T, error) {
+func readWithTimeout[T any](inflight *atomic.Bool, timeout time.Duration, timeoutErr error, read func() (T, error), onComplete func()) (T, error) {
 	var zero T
 	if !inflight.CompareAndSwap(false, true) {
 		return zero, errSensorReadInFlight
@@ -260,6 +388,9 @@ func readWithTimeout[T any](inflight *atomic.Bool, timeout time.Duration, timeou
 	go func() {
 		value, err := read()
 		inflight.Store(false)
+		if onComplete != nil {
+			onComplete()
+		}
 		resultCh <- result{value, err}
 	}()
 
@@ -337,14 +468,22 @@ func effectiveSysRoot(ctx context.Context) string {
 }
 
 func (config *SensorConfig) cleanupSensorShadow() {
-	if config.sensorShadow == "" {
+	if config == nil {
 		return
 	}
-	if err := os.RemoveAll(config.sensorShadow); err != nil {
-		slog.Warn("Error removing sensor sysfs shadow", "path", config.sensorShadow, "err", err)
-		return
+	config.mu.Lock()
+	defer config.mu.Unlock()
+	if config.sensorShadow != "" {
+		if err := os.RemoveAll(config.sensorShadow); err != nil {
+			slog.Warn("Error removing sensor sysfs shadow", "path", config.sensorShadow, "err", err)
+		} else {
+			config.sensorShadow = ""
+		}
 	}
-	config.sensorShadow = ""
+	for _, shadow := range config.retiredShadows {
+		config.removeShadowLocked(shadow)
+	}
+	config.retiredShadows = nil
 }
 
 func (a *Agent) cleanupSensorShadow() {

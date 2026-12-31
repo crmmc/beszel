@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 
 	"github.com/shirou/gopsutil/v4/common"
@@ -978,4 +980,249 @@ func TestUpdateTemperaturesExcludedSensorKeepsNames(t *testing.T) {
 		"nvme_sensor_2_1": 41,
 		"coretemp_core_0": 55,
 	}, stats.Temperatures)
+}
+
+func applyTestGPUPolicy(t *testing.T, state *collectorPolicyState, enabled bool) {
+	t.Helper()
+	policy := shared.BuiltInDefault()
+	for i := range policy.Collectors {
+		if policy.Collectors[i].Name == shared.CollectorGPU {
+			policy.Collectors[i].Enabled = enabled
+		}
+	}
+	state.Apply(policy)
+}
+
+func newTestGPUPolicyState(t *testing.T, enabled bool) *collectorPolicyState {
+	t.Helper()
+	state := newCollectorPolicyState(t.TempDir())
+	applyTestGPUPolicy(t, state, enabled)
+	return state
+}
+
+func TestNewSensorConfigHonorsGPUDisabledPolicy(t *testing.T) {
+	sysRoot := t.TempDir()
+	writeFile(t, filepath.Join(sysRoot, "class", "hwmon", "hwmon0", "name"), "coretemp\n")
+	t.Setenv("BESZEL_AGENT_SYS_SENSORS", sysRoot)
+
+	agent := &Agent{collectorPolicy: newTestGPUPolicyState(t, false)}
+	config := agent.newSensorConfig()
+	t.Cleanup(config.cleanupSensorShadow)
+
+	require.True(t, config.skipGPU, "newSensorConfig must honor the initial GPU collector policy")
+	if runtime.GOOS != "linux" {
+		assert.Empty(t, config.sensorShadow)
+		return
+	}
+	require.NotEmpty(t, config.sensorShadow)
+	assert.DirExists(t, config.sensorShadow)
+	envMap, ok := config.context.Value(common.EnvKey).(common.EnvMap)
+	require.True(t, ok)
+	assert.Equal(t, config.sensorShadow, envMap[common.HostSysEnvKey])
+}
+
+func TestApplyCollectorPolicySyncsSensorSkipGPU(t *testing.T) {
+	sysRoot := t.TempDir()
+	writeFile(t, filepath.Join(sysRoot, "class", "hwmon", "hwmon0", "name"), "coretemp\n")
+	writeFile(t, filepath.Join(sysRoot, "class", "hwmon", "hwmon1", "name"), "xe\n")
+
+	state := newTestGPUPolicyState(t, true)
+	agent := &Agent{collectorPolicy: state}
+	agent.sensorConfig = agent.newSensorConfigWithEnv("", sysRoot, "", "2s", false, false)
+	t.Cleanup(agent.cleanupSensorShadow)
+
+	applyTestGPUPolicy(t, state, false)
+	start := time.Now()
+	agent.applyCollectorPolicy()
+	assert.Less(t, time.Since(start), 5*time.Second, "policy sync must apply synchronously")
+	require.True(t, agent.sensorConfig.skipGPU)
+	shadow := ""
+	if runtime.GOOS == "linux" {
+		require.NotEmpty(t, agent.sensorConfig.sensorShadow)
+		shadow = agent.sensorConfig.sensorShadow
+		assert.DirExists(t, shadow)
+		envMap, ok := agent.sensorConfig.context.Value(common.EnvKey).(common.EnvMap)
+		require.True(t, ok)
+		assert.Equal(t, shadow, envMap[common.HostSysEnvKey])
+
+		// Repeated application must be a no-op.
+		agent.applyCollectorPolicy()
+		assert.Equal(t, shadow, agent.sensorConfig.sensorShadow)
+	}
+
+	applyTestGPUPolicy(t, state, true)
+	agent.applyCollectorPolicy()
+	assert.False(t, agent.sensorConfig.skipGPU)
+	assert.Empty(t, agent.sensorConfig.sensorShadow)
+	envMap, ok := agent.sensorConfig.context.Value(common.EnvKey).(common.EnvMap)
+	require.True(t, ok)
+	assert.Equal(t, sysRoot, envMap[common.HostSysEnvKey])
+	if shadow != "" {
+		assert.NoDirExists(t, shadow, "enable must remove the shadow")
+	}
+}
+
+func TestSensorShadowLifecycle(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		return
+	}
+
+	t.Run("disable creates shadow and enable restores base context", func(t *testing.T) {
+		sysRoot := t.TempDir()
+		writeFile(t, filepath.Join(sysRoot, "class", "hwmon", "hwmon0", "name"), "coretemp\n")
+		writeFile(t, filepath.Join(sysRoot, "class", "hwmon", "hwmon1", "name"), "xe\n")
+		t.Setenv("BESZEL_AGENT_SYS_SENSORS", sysRoot)
+
+		state := newTestGPUPolicyState(t, true)
+		agent := &Agent{collectorPolicy: state}
+		agent.sensorConfig = agent.newSensorConfig()
+		t.Cleanup(agent.cleanupSensorShadow)
+		require.False(t, agent.sensorConfig.skipGPU)
+
+		applyTestGPUPolicy(t, state, false)
+		agent.applyCollectorPolicy()
+		shadow := agent.sensorConfig.sensorShadow
+		require.NotEmpty(t, shadow)
+		assert.True(t, agent.sensorConfig.skipGPU)
+		assert.DirExists(t, filepath.Join(shadow, "class", "hwmon"))
+		assert.NoDirExists(t, filepath.Join(shadow, "class", "hwmon", "hwmon1"))
+		envMap, ok := agent.sensorConfig.context.Value(common.EnvKey).(common.EnvMap)
+		require.True(t, ok)
+		assert.Equal(t, shadow, envMap[common.HostSysEnvKey])
+
+		// Applying the same disabled policy again must not rebuild the shadow.
+		agent.applyCollectorPolicy()
+		assert.Equal(t, shadow, agent.sensorConfig.sensorShadow)
+
+		applyTestGPUPolicy(t, state, true)
+		agent.applyCollectorPolicy()
+		assert.False(t, agent.sensorConfig.skipGPU)
+		assert.Empty(t, agent.sensorConfig.sensorShadow)
+		assert.NoDirExists(t, shadow, "enable must remove the shadow directory")
+		envMap, ok = agent.sensorConfig.context.Value(common.EnvKey).(common.EnvMap)
+		require.True(t, ok)
+		assert.Equal(t, sysRoot, envMap[common.HostSysEnvKey], "enable must restore the base SYS_SENSORS root")
+	})
+
+	t.Run("in-flight read defers shadow removal", func(t *testing.T) {
+		sysRoot := t.TempDir()
+		writeFile(t, filepath.Join(sysRoot, "class", "hwmon", "hwmon0", "name"), "coretemp\n")
+		t.Setenv("BESZEL_AGENT_SYS_SENSORS", sysRoot)
+
+		state := newTestGPUPolicyState(t, true)
+		agent := &Agent{collectorPolicy: state}
+		agent.sensorConfig = agent.newSensorConfig()
+		t.Cleanup(agent.cleanupSensorShadow)
+
+		agent.tempsReading.Store(true)
+		applyTestGPUPolicy(t, state, false)
+		agent.applyCollectorPolicy()
+		shadow := agent.sensorConfig.sensorShadow
+		require.NotEmpty(t, shadow)
+		require.DirExists(t, shadow)
+
+		applyTestGPUPolicy(t, state, true)
+		agent.applyCollectorPolicy()
+		assert.False(t, agent.sensorConfig.skipGPU)
+		assert.Empty(t, agent.sensorConfig.sensorShadow)
+		assert.DirExists(t, shadow, "old shadow must stay while a sensor read is in flight")
+		envMap, ok := agent.sensorConfig.context.Value(common.EnvKey).(common.EnvMap)
+		require.True(t, ok)
+		assert.Equal(t, sysRoot, envMap[common.HostSysEnvKey], "context must be restored immediately")
+
+		agent.tempsReading.Store(false)
+		temps, err := agent.getTempsWithTimeout(func(context.Context) ([]sensors.TemperatureStat, error) {
+			return []sensors.TemperatureStat{{SensorKey: "coretemp", Temperature: 40}}, nil
+		})
+		require.NoError(t, err)
+		require.Len(t, temps, 1)
+		assert.NoDirExists(t, shadow, "retired shadow must be removed once in-flight reads finish")
+	})
+}
+
+func TestApplyCollectorPolicySensorNilSafe(t *testing.T) {
+	agent := &Agent{collectorPolicy: newTestGPUPolicyState(t, false)}
+	require.NotPanics(t, func() { agent.applyCollectorPolicy() })
+}
+
+func TestSensorShadowBuildFailureFallsBackToPostFilter(t *testing.T) {
+	brokenRoot := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(brokenRoot, "class"), []byte("not a directory"), 0o644))
+	logs := captureWarnings(t)
+
+	var config *SensorConfig
+	require.NotPanics(t, func() {
+		config = (&Agent{}).newSensorConfigWithEnv("", brokenRoot, "", "2s", false, true)
+	})
+	require.NotNil(t, config)
+	assert.True(t, config.skipGPU, "post-read filtering must remain enabled after shadow build failure")
+	assert.Empty(t, config.sensorShadow)
+	envMap, ok := config.context.Value(common.EnvKey).(common.EnvMap)
+	require.True(t, ok, "original SYS_SENSORS base context must be preserved")
+	assert.Equal(t, brokenRoot, envMap[common.HostSysEnvKey])
+	if runtime.GOOS == "linux" {
+		assert.Contains(t, logs.String(), "GPU sensor shadow unavailable")
+	}
+}
+
+func TestSensorShadowBuildFailureKeepsNonGpuTemperatures(t *testing.T) {
+	originalGetter := sensorTempsGetter
+	t.Cleanup(func() { sensorTempsGetter = originalGetter })
+	sensorTempsGetter = func(context.Context) ([]sensors.TemperatureStat, error) {
+		return []sensors.TemperatureStat{
+			{SensorKey: "amdgpu", Temperature: 70},
+			{SensorKey: "coretemp", Temperature: 40},
+		}, nil
+	}
+
+	brokenRoot := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(brokenRoot, "class"), []byte("not a directory"), 0o644))
+	agent := &Agent{systemInfo: system.Info{}}
+	agent.sensorConfig = agent.newSensorConfigWithEnv("", brokenRoot, "", "2s", false, true)
+	t.Cleanup(agent.cleanupSensorShadow)
+
+	stats := &system.Stats{}
+	agent.updateTemperatures(stats)
+	require.Contains(t, stats.Temperatures, "coretemp")
+	assert.Equal(t, 40.0, stats.Temperatures["coretemp"])
+	assert.NotContains(t, stats.Temperatures, "amdgpu", "GPU temperatures must be filtered after shadow fallback")
+}
+
+func TestSensorShadowConcurrentToggleRace(t *testing.T) {
+	sysRoot := t.TempDir()
+	writeFile(t, filepath.Join(sysRoot, "class", "hwmon", "hwmon0", "name"), "coretemp\n")
+	writeFile(t, filepath.Join(sysRoot, "class", "hwmon", "hwmon1", "name"), "xe\n")
+	t.Setenv("BESZEL_AGENT_SYS_SENSORS", sysRoot)
+
+	agent := &Agent{collectorPolicy: newTestGPUPolicyState(t, true)}
+	agent.sensorConfig = agent.newSensorConfig()
+	t.Cleanup(agent.cleanupSensorShadow)
+	fans := []fanSensor{
+		{key: "xe_fan1", path: "/x", chip: "xe"},
+		{key: "nct6798_fan1", path: "/y", chip: "nct6798"},
+	}
+
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := range 20 {
+				agent.sensorConfig.setSkipGPU(i%2 == 0)
+			}
+		}()
+	}
+	for range 2 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 20 {
+				_, _ = agent.getTempsWithTimeout(func(context.Context) ([]sensors.TemperatureStat, error) {
+					return []sensors.TemperatureStat{{SensorKey: "coretemp", Temperature: 40}}, nil
+				})
+				_ = agent.sensorConfig.filterFans(fans)
+			}
+		}()
+	}
+	wg.Wait()
 }

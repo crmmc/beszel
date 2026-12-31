@@ -243,13 +243,11 @@ func (a *Agent) getSystemStats(cacheTimeMs uint16) system.Stats {
 	// temperatures
 	// TODO: maybe refactor to methods on systemStats
 	if a.collectorEnabled(shared.CollectorSensors) {
-		a.sensorConfig.skipGPU = !a.collectorEnabled(shared.CollectorGPU)
 		a.updateTemperatures(&systemStats)
 	}
 
 	// fan speeds (Linux sysfs hwmon, Windows LHM)
 	if a.collectorEnabled(shared.CollectorFans) {
-		a.sensorConfig.skipGPU = !a.collectorEnabled(shared.CollectorGPU)
 		a.updateFans(&systemStats)
 	}
 

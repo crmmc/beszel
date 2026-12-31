@@ -4,7 +4,9 @@ package agent
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -12,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -1349,6 +1352,7 @@ func TestCollectorStartHelpers(t *testing.T) {
 					GpuDataMap: make(map[string]*system.GPUData),
 				}
 			}
+			t.Cleanup(func() { tt.gm.ApplyPolicy(false) })
 			switch tt.command {
 			case nvidiaSmiCmd:
 				tt.gm.startNvidiaSmiCollector("4")
@@ -1381,6 +1385,7 @@ func TestNewGPUManagerPriorityNvtopFallback(t *testing.T) {
 	gm, err := NewGPUManager()
 	require.NoError(t, err)
 	require.NotNil(t, gm)
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
 
 	waitGPUs(t, gm, "0")
 	gm.Lock()
@@ -1407,6 +1412,7 @@ func TestNewGPUManagerPriorityMixedCollectors(t *testing.T) {
 	gm, err := NewGPUManager()
 	require.NoError(t, err)
 	require.NotNil(t, gm)
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
 
 	waitGPUs(t, gm, "i0", "34756")
 	gm.Lock()
@@ -1454,6 +1460,7 @@ func TestNewGPUManagerConfiguredNvmlBypassesCapabilityGate(t *testing.T) {
 	if err == nil {
 		// Native NVML can be available even with no tools on PATH.
 		require.NotNil(t, gm)
+		t.Cleanup(func() { gm.ApplyPolicy(false) })
 		return
 	}
 	require.Nil(t, gm)
@@ -1471,6 +1478,7 @@ func TestNewGPUManagerJetsonIgnoresCollectorConfig(t *testing.T) {
 	gm, err := NewGPUManager()
 	require.NoError(t, err)
 	require.NotNil(t, gm)
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
 
 	waitGPUs(t, gm, "0")
 	gm.Lock()
@@ -2253,4 +2261,344 @@ func TestGPURetryDelay(t *testing.T) {
 	for _, tt := range tests {
 		assert.Equal(t, tt.want, retryDelay(retryWaitTime, tt.failures), tt.failures)
 	}
+}
+
+const (
+	fixtureNvidiaLine      = "0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100\n"
+	fixtureTegrastatsLine  = "11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 80% tj@70C VDD_GPU_SOC 1000mW\n"
+	fixtureNvtopJSON       = `[{"device_name":"NVIDIA Test GPU","temp":"52C","power_draw":"31W","gpu_util":"25%","mem_total":"4294967296","mem_used":"536870912","processes":[]}]` + "\n"
+	fixtureRocmJSON        = `{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphics Package Power (W)": "28.159", "GUID": "34756", "GPU use (%)": "0", "VRAM Total Memory (B)": "536870912", "VRAM Total Used Memory (B)": "445550592", "Card Series": "Rembrandt [Radeon 680M]"}}` + "\n"
+	fixtureMacmonLine      = `{"all_power":0.6468324661254883,"ane_power":0.0,"cpu_power":0.6359732151031494,"ecpu_usage":[2061,0.1726151406764984],"gpu_power":0.010859241709113121,"gpu_ram_power":0.000965250947047025,"gpu_usage":[503,0.013633215799927711],"memory":{"ram_total":17179869184,"ram_usage":12322914304,"swap_total":0,"swap_usage":0},"pcpu_usage":[1248,0.11792058497667313],"ram_power":0.14885640144348145,"sys_power":10.4955415725708,"temp":{"cpu_temp_avg":23.041261672973633,"gpu_temp_avg":29.44516944885254},"timestamp":"2026-02-17T19:34:27.942556+00:00"}` + "\n"
+	fixturePowermetricsOut = "**** GPU usage ****\nGPU idle residency:  99.03%\nGPU Power: 4 mW\n"
+)
+
+func fixtureIntelStream() string {
+	return intelJSONStream(false,
+		intelJSONSample(1.5, 4.13, map[string]float64{"Render/3D": 12.34, "Video": 5}),
+		intelJSONSample(2.0, 2.69, map[string]float64{"Render/3D": 20, "Video": 8}),
+	) + "\n"
+}
+
+func gpuProcessAlive(pid int) bool {
+	process, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	err = process.Signal(syscall.Signal(0))
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+func TestGPUCollectorStreamStopsOnDisable(t *testing.T) {
+	intelOutput := fixtureIntelStream()
+	tests := []struct {
+		name    string
+		command string
+		output  string
+		gpuID   string
+		start   func(*GPUManager)
+		parse   func(*GPUManager) bool
+	}{
+		{
+			name:    "nvidia-smi stream",
+			command: nvidiaSmiCmd,
+			output:  fixtureNvidiaLine,
+			gpuID:   "0",
+			start:   func(gm *GPUManager) { gm.startNvidiaSmiCollector("4") },
+			parse:   func(gm *GPUManager) bool { return gm.parseNvidiaData([]byte(fixtureNvidiaLine)) },
+		},
+		{
+			name:    "tegrastats stream",
+			command: tegraStatsCmd,
+			output:  fixtureTegrastatsLine,
+			gpuID:   "0",
+			start:   func(gm *GPUManager) { gm.startTegraStatsCollector("3700") },
+		},
+		{
+			name:    "intel_gpu_top stream",
+			command: intelGpuStatsCmd,
+			output:  intelOutput,
+			gpuID:   "i0",
+			start:   func(gm *GPUManager) { gm.startIntelCollector() },
+			parse: func(gm *GPUManager) bool {
+				return gm.updateIntelFromStats(&intelGpuStats{
+					PowerGPU: 5,
+					PowerPkg: 10,
+					Engines:  map[string]float64{"Render/3D": 30},
+				})
+			},
+		},
+		{
+			name:    "nvtop stream",
+			command: nvtopCmd,
+			output:  fixtureNvtopJSON,
+			gpuID:   "n0",
+			start:   func(gm *GPUManager) { gm.startNvtopCollector("30", nil) },
+			parse:   func(gm *GPUManager) bool { return gm.parseNvtopData([]byte(fixtureNvtopJSON)) },
+		},
+		{
+			name:    "rocm-smi one-shot hold",
+			command: rocmSmiCmd,
+			output:  fixtureRocmJSON,
+			gpuID:   "34756",
+			start:   func(gm *GPUManager) { gm.startRocmSmiCollector(4300 * time.Millisecond) },
+			parse:   func(gm *GPUManager) bool { return gm.parseAmdData([]byte(fixtureRocmJSON)) },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("PATH", dir)
+			argsFile := gpuCommandFixture(t, dir, tt.command, tt.output)
+			enableGPUCommandHold(t, argsFile)
+
+			gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+			gm.startOnce.Do(func() {})
+			t.Cleanup(func() {
+				gm.ApplyPolicy(false)
+				killGPUCommandFixture(argsFile)
+			})
+
+			parse := tt.parse
+			if tt.command == tegraStatsCmd {
+				// Capture a parser before the collector replaces the map entry, so the
+				// disabled-parser check can invoke the Jetson closure without reinserting data.
+				parser := gm.getJetsonParser()
+				parse = func(*GPUManager) bool { return parser([]byte(tt.output)) }
+			}
+
+			tt.start(gm)
+			waitGPUs(t, gm, tt.gpuID)
+			pid := gpuFixturePID(t, argsFile)
+
+			gm.ApplyPolicy(false)
+			require.Eventually(t, func() bool { return !gpuProcessAlive(pid) }, 5*time.Second, 20*time.Millisecond,
+				"fixture child process must exit within 5s after disable")
+
+			for tick := range 2 {
+				assert.False(t, parse(gm), "parser tick %d must not publish while disabled", tick+1)
+			}
+			gm.Lock()
+			assert.Empty(t, gm.GpuDataMap)
+			gm.Unlock()
+			assert.Nil(t, gm.GetCurrentData(defaultDataCacheTimeMs))
+
+			gm.ApplyPolicy(true)
+			require.Eventually(t, func() bool {
+				gm.Lock()
+				defer gm.Unlock()
+				gpu := gm.GpuDataMap[tt.gpuID]
+				return gpu != nil && gpu.Count > 0
+			}, 10*time.Second, 20*time.Millisecond, "GPU data must resume after re-enable")
+		})
+	}
+}
+
+func TestGPUManagerParsersIgnoreDataWhenDisabled(t *testing.T) {
+	tests := []struct {
+		name  string
+		parse func(*GPUManager) bool
+	}{
+		{
+			name:  "nvidia parser",
+			parse: func(gm *GPUManager) bool { return gm.parseNvidiaData([]byte(fixtureNvidiaLine)) },
+		},
+		{
+			name:  "amd parser",
+			parse: func(gm *GPUManager) bool { return gm.parseAmdData([]byte(fixtureRocmJSON)) },
+		},
+		{
+			name:  "nvtop parser",
+			parse: func(gm *GPUManager) bool { return gm.parseNvtopData([]byte(fixtureNvtopJSON)) },
+		},
+		{
+			name: "intel writer",
+			parse: func(gm *GPUManager) bool {
+				return gm.updateIntelFromStats(&intelGpuStats{
+					PowerGPU: 5,
+					PowerPkg: 10,
+					Engines:  map[string]float64{"Render/3D": 30},
+				})
+			},
+		},
+		{
+			name: "intel stream parser",
+			parse: func(gm *GPUManager) bool {
+				return gm.parseIntelJSONStream(strings.NewReader(fixtureIntelStream())) == nil
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+			gm.disabled.Store(true)
+			assert.False(t, tt.parse(gm))
+			gm.Lock()
+			assert.Empty(t, gm.GpuDataMap)
+			gm.Unlock()
+		})
+	}
+
+	t.Run("jetson parser", func(t *testing.T) {
+		gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+		parser := gm.getJetsonParser()
+		gm.ApplyPolicy(false)
+		assert.False(t, parser([]byte(fixtureTegrastatsLine)))
+		gm.Lock()
+		assert.Empty(t, gm.GpuDataMap)
+		gm.Unlock()
+	})
+}
+
+func TestGPUManagerJetsonParserRepopulatesAfterReenable(t *testing.T) {
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
+
+	parser := gm.getJetsonParser()
+	require.True(t, parser([]byte("11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 40% tj@55C VDD_GPU_SOC 1000mW")))
+	require.True(t, parser([]byte("11-14-2024 22:54:33 RAM 2048/4096MB GR3D_FREQ 60% tj@65C VDD_GPU_SOC 1200mW")))
+
+	gm.Lock()
+	gpu := gm.GpuDataMap["0"]
+	require.NotNil(t, gpu)
+	assert.Equal(t, 2.0, gpu.Count)
+	assert.Equal(t, 100.0, gpu.Usage)
+	gm.Unlock()
+
+	gm.ApplyPolicy(false)
+	assert.False(t, parser([]byte("11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 20% tj@50C VDD_GPU_SOC 1000mW")))
+	gm.Lock()
+	assert.Empty(t, gm.GpuDataMap)
+	gm.Unlock()
+
+	gm.ApplyPolicy(true)
+	require.True(t, parser([]byte("11-14-2024 22:54:33 RAM 512/4096MB GR3D_FREQ 25% tj@52C VDD_GPU_SOC 800mW")))
+
+	gm.Lock()
+	defer gm.Unlock()
+	gpu = gm.GpuDataMap["0"]
+	require.NotNil(t, gpu, "Jetson parser must repopulate the map after re-enable")
+	assert.Equal(t, "GPU", gpu.Name)
+	assert.Equal(t, 1.0, gpu.Count, "Count must start at 1 after re-enable")
+	assert.Equal(t, 25.0, gpu.Usage, "pre-disable usage must not carry over")
+	assert.InDelta(t, 0.8, gpu.Power, 0.001)
+	assert.InDelta(t, 52.0, gpu.Temperature, 0.001)
+	assert.InDelta(t, 512.0, gpu.MemoryUsed, 0.001)
+	assert.InDelta(t, 4096.0, gpu.MemoryTotal, 0.001)
+}
+
+func TestGPUManagerApplyPolicyLifecycleContext(t *testing.T) {
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
+
+	first := gm.runContext()
+	require.NoError(t, first.Err())
+	require.Equal(t, first, gm.runContext(), "runContext must reuse the live lifecycle context")
+
+	gm.ApplyPolicy(false)
+	require.ErrorIs(t, first.Err(), context.Canceled, "disable must cancel the lifecycle context")
+	require.ErrorIs(t, gm.runContext().Err(), context.Canceled, "runContext must be cancelled while disabled")
+
+	gm.ApplyPolicy(true)
+	second := gm.runContext()
+	require.NotEqual(t, first, second)
+	require.NoError(t, second.Err())
+
+	gm.ApplyPolicy(true)
+	require.Equal(t, second, gm.runContext(), "repeated enable must keep the existing lifecycle context")
+	require.NoError(t, second.Err())
+
+	gm.ApplyPolicy(false)
+	require.ErrorIs(t, second.Err(), context.Canceled)
+}
+
+func TestGPUManagerPolicyWakeInterruptsLongSleep(t *testing.T) {
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	wake := gm.wakeChan()
+	require.NotNil(t, wake)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		gm.sleepWithWake(wake, 5*time.Minute)
+	}()
+	gm.ApplyPolicy(false)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("policy change did not interrupt sleep")
+	}
+}
+
+func TestGPUManagerReenableResumesWithinTimeout(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	argsFile := gpuCommandFixture(t, dir, nvidiaSmiCmd, fixtureNvidiaLine)
+	enableGPUCommandHold(t, argsFile)
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	t.Cleanup(func() {
+		gm.ApplyPolicy(false)
+		killGPUCommandFixture(argsFile)
+	})
+	gm.startNvidiaSmiCollector("4")
+	waitGPUs(t, gm, "0")
+	pid := gpuFixturePID(t, argsFile)
+
+	gm.ApplyPolicy(false)
+	require.Eventually(t, func() bool { return !gpuProcessAlive(pid) }, 5*time.Second, 20*time.Millisecond)
+	gm.ApplyPolicy(true)
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		gpu := gm.GpuDataMap["0"]
+		return gpu != nil && gpu.Count > 0
+	}, 10*time.Second, 20*time.Millisecond, "GPU data must resume within 10s of re-enable")
+}
+
+func TestGPUManagerRepeatedEnableDoesNotRestartStream(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	argsFile := gpuCommandFixture(t, dir, nvidiaSmiCmd, fixtureNvidiaLine)
+	enableGPUCommandHold(t, argsFile)
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	t.Cleanup(func() {
+		gm.ApplyPolicy(false)
+		killGPUCommandFixture(argsFile)
+	})
+	gm.startNvidiaSmiCollector("4")
+	waitGPUs(t, gm, "0")
+	pid := gpuFixturePID(t, argsFile)
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		return gm.GpuDataMap["0"].Count >= 2
+	}, 5*time.Second, 20*time.Millisecond)
+
+	gm.Lock()
+	countBefore := gm.GpuDataMap["0"].Count
+	gm.Unlock()
+
+	gm.ApplyPolicy(true)
+	gm.ApplyPolicy(true)
+
+	gm.Lock()
+	countAfter := gm.GpuDataMap["0"].Count
+	gm.Unlock()
+	require.GreaterOrEqual(t, countAfter, countBefore, "repeated enable must not reset accumulated GPU data")
+	require.Equal(t, 1, gpuFixtureLaunchCount(t, argsFile), "repeated enable must not restart the stream child")
+	require.Equal(t, pid, gpuFixturePID(t, argsFile), "repeated enable must keep the same stream PID")
+
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		return gm.GpuDataMap["0"].Count > countBefore
+	}, 5*time.Second, 20*time.Millisecond, "stream must keep producing samples")
+	require.Equal(t, 1, gpuFixtureLaunchCount(t, argsFile))
 }

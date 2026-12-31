@@ -2,6 +2,7 @@ package agent
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -27,8 +28,14 @@ type intelGpuStats struct {
 
 // updateIntelFromStats updates aggregated GPU data from a single intelGpuStats sample
 func (gm *GPUManager) updateIntelFromStats(sample *intelGpuStats) bool {
+	if gm.disabled.Load() {
+		return false
+	}
 	gm.Lock()
 	defer gm.Unlock()
+	if gm.disabled.Load() {
+		return false
+	}
 
 	// only one gpu for now - cmd doesn't provide all by default
 	id := "i0" // prefix with i to avoid conflicts with nvidia card ids
@@ -59,7 +66,8 @@ func (gm *GPUManager) collectIntelStats() (err error) {
 	if dev, ok := utils.GetEnv("INTEL_GPU_DEVICE"); ok && dev != "" {
 		args = append(args, "-d", dev)
 	}
-	cmd := exec.Command(intelGpuStatsCmd, args...)
+	ctx := gm.runContext()
+	cmd := exec.CommandContext(ctx, intelGpuStatsCmd, args...)
 	// Avoid blocking if intel_gpu_top writes to stderr
 	cmd.Stderr = io.Discard
 	stdout, err := cmd.StdoutPipe()
@@ -83,8 +91,20 @@ func (gm *GPUManager) collectIntelStats() (err error) {
 		}
 	}()
 
-	if err := gm.parseIntelJSONStream(stdout); err != nil {
+	if err := gm.parseIntelJSONStreamContext(ctx, stdout); err != nil {
+		if gm.disabled.Load() {
+			return errNoValidData
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		return err
+	}
+	if gm.disabled.Load() {
+		return errNoValidData
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	// The closing "]" is printed as the process exits, so read to EOF to let
 	// it finish instead of killing it.
@@ -99,6 +119,10 @@ func (gm *GPUManager) collectIntelStats() (err error) {
 // commas between objects inside the array; those are tolerated by reading
 // successive objects rather than decoding the whole stream as one JSON array.
 func (gm *GPUManager) parseIntelJSONStream(r io.Reader) error {
+	return gm.parseIntelJSONStreamContext(context.Background(), r)
+}
+
+func (gm *GPUManager) parseIntelJSONStreamContext(ctx context.Context, r io.Reader) error {
 	er := &eofReader{r: r}
 	br := bufio.NewReader(er)
 
@@ -108,6 +132,12 @@ func (gm *GPUManager) parseIntelJSONStream(r io.Reader) error {
 	// buf is reused across samples; json.Unmarshal does not retain its input.
 	var buf []byte
 	for {
+		if gm.disabled.Load() {
+			return errNoValidData
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		obj, err := nextIntelJSONObject(br, buf)
 		if err != nil {
 			if err == io.EOF {
@@ -133,6 +163,12 @@ func (gm *GPUManager) parseIntelJSONStream(r io.Reader) error {
 		if !skippedFirstDataRow {
 			skippedFirstDataRow = true
 			continue
+		}
+		if gm.disabled.Load() {
+			return errNoValidData
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		stats := parseIntelJSONSample(sample)
 		if !validIntelPower(stats.PowerGPU) || !validIntelPower(stats.PowerPkg) {

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -519,4 +520,277 @@ func TestAddTimerJobDetails(t *testing.T) {
 			assert.Equal(t, tt.expected, details)
 		})
 	}
+}
+
+func newTestSystemdManager(refreshStats func(uint64) bool) *systemdManager {
+	return &systemdManager{
+		serviceStatsMap: make(map[string]*systemd.Service),
+		refreshInterval: defaultSystemdRefreshInterval,
+		refreshNow:      make(chan struct{}, 1),
+		refreshStats:    refreshStats,
+	}
+}
+
+func testSystemdPolicy(enabled bool, interval uint32) shared.CollectorPolicy {
+	return shared.CollectorPolicy{Name: shared.CollectorSystemd, Enabled: enabled, IntervalSeconds: interval}
+}
+
+func requireSystemdSignal(t *testing.T, sm *systemdManager) {
+	t.Helper()
+	select {
+	case <-sm.refreshNow:
+	case <-time.After(time.Second):
+		t.Fatal("expected refresh signal")
+	}
+}
+
+func requireNoSystemdSignal(t *testing.T, sm *systemdManager) {
+	t.Helper()
+	select {
+	case <-sm.refreshNow:
+		t.Fatal("unexpected refresh signal")
+	default:
+	}
+}
+
+func systemdFresh(sm *systemdManager) bool {
+	sm.Lock()
+	defer sm.Unlock()
+	return sm.hasFreshStats
+}
+
+func TestSystemdApplyPolicySignalsOnlyOnChange(t *testing.T) {
+	sm := newTestSystemdManager(nil)
+	sm.isRunning = true
+	sm.enabled = true
+	sm.refreshInterval = 120 * time.Second
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 120))
+	requireNoSystemdSignal(t, sm)
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 60))
+	requireSystemdSignal(t, sm)
+
+	sm.hasFreshStats = true
+	sm.ApplyPolicy(testSystemdPolicy(false, 60))
+	requireSystemdSignal(t, sm)
+	require.False(t, sm.hasFreshStats)
+
+	sm.ApplyPolicy(testSystemdPolicy(false, 30))
+	requireNoSystemdSignal(t, sm)
+	require.False(t, sm.hasFreshStats)
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 30))
+	requireSystemdSignal(t, sm)
+}
+
+func TestSystemdWorkerCollectsWithUnchangedPolicy(t *testing.T) {
+	var count atomic.Int32
+	sm := newTestSystemdManager(nil)
+	sm.refreshStats = func(gen uint64) bool {
+		count.Add(1)
+		sm.Lock()
+		sm.serviceStatsMap["test.service"] = &systemd.Service{Name: "test", State: systemd.StatusFailed}
+		sm.Unlock()
+		return true
+	}
+	t.Cleanup(func() { sm.ApplyPolicy(testSystemdPolicy(false, 1)) })
+
+	policy := testSystemdPolicy(true, 1)
+	sm.ApplyPolicy(policy)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && count.Load() < 3 {
+		// Repeated unchanged policy polls must not reset the worker timer.
+		sm.ApplyPolicy(policy)
+		time.Sleep(10 * time.Millisecond)
+	}
+	require.GreaterOrEqual(t, int(count.Load()), 3, "collections must increase across configured intervals")
+	sm.Lock()
+	require.Len(t, sm.serviceStatsMap, 1)
+	sm.Unlock()
+}
+
+func TestSystemdRefreshBranchCollects(t *testing.T) {
+	var count atomic.Int32
+	sm := newTestSystemdManager(func(gen uint64) bool {
+		count.Add(1)
+		return true
+	})
+	t.Cleanup(func() { sm.ApplyPolicy(testSystemdPolicy(false, 600)) })
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	require.Eventually(t, func() bool { return count.Load() >= 1 }, 2*time.Second, 10*time.Millisecond)
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 300))
+	require.Eventually(t, func() bool { return count.Load() >= 2 }, 2*time.Second, 10*time.Millisecond,
+		"interval change while enabled must collect immediately")
+
+	beforeDisable := count.Load()
+	sm.ApplyPolicy(testSystemdPolicy(false, 300))
+	time.Sleep(100 * time.Millisecond)
+	require.Equal(t, beforeDisable, count.Load(), "disabled refresh signal must not collect")
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 300))
+	require.Eventually(t, func() bool { return count.Load() > beforeDisable }, 2*time.Second, 10*time.Millisecond,
+		"re-enable must collect immediately")
+}
+
+func TestSystemdDisableEnableCollects(t *testing.T) {
+	var count atomic.Int32
+	sm := newTestSystemdManager(func(gen uint64) bool {
+		count.Add(1)
+		return true
+	})
+	t.Cleanup(func() { sm.ApplyPolicy(testSystemdPolicy(false, 600)) })
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	require.Eventually(t, func() bool { return count.Load() >= 1 }, 2*time.Second, 10*time.Millisecond)
+
+	sm.ApplyPolicy(testSystemdPolicy(false, 600))
+	before := count.Load()
+	time.Sleep(100 * time.Millisecond)
+	require.Equal(t, before, count.Load())
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	require.Eventually(t, func() bool { return count.Load() > before }, 2*time.Second, 10*time.Millisecond,
+		"re-enabling a parked worker must collect")
+}
+
+func TestSystemdDisableDuringCollectionDoesNotMarkFresh(t *testing.T) {
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var calls atomic.Int32
+	sm := newTestSystemdManager(func(gen uint64) bool {
+		if calls.Add(1) == 1 {
+			close(started)
+			<-release
+		}
+		return true
+	})
+	t.Cleanup(func() { sm.ApplyPolicy(testSystemdPolicy(false, 600)) })
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	select {
+	case <-started:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not start its first collection")
+	}
+
+	sm.ApplyPolicy(testSystemdPolicy(false, 600))
+	close(release)
+	time.Sleep(100 * time.Millisecond)
+	require.False(t, systemdFresh(sm), "collection completed during disable must not mark fresh")
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	require.Eventually(t, func() bool { return systemdFresh(sm) }, 5*time.Second, 10*time.Millisecond,
+		"a new collection after re-enable must mark fresh")
+}
+
+func TestSystemdDisableEnableDuringCollectionDoesNotMarkFresh(t *testing.T) {
+	firstStarted := make(chan struct{})
+	releaseFirst := make(chan struct{})
+	secondStarted := make(chan struct{})
+	releaseSecond := make(chan struct{})
+	var calls atomic.Int32
+	sm := newTestSystemdManager(func(gen uint64) bool {
+		switch calls.Add(1) {
+		case 1:
+			close(firstStarted)
+			<-releaseFirst
+		case 2:
+			close(secondStarted)
+			<-releaseSecond
+		}
+		return true
+	})
+	t.Cleanup(func() { sm.ApplyPolicy(testSystemdPolicy(false, 600)) })
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	select {
+	case <-firstStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not start its first collection")
+	}
+
+	sm.ApplyPolicy(testSystemdPolicy(false, 600))
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	close(releaseFirst)
+
+	select {
+	case <-secondStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a new collection did not start after disable/enable")
+	}
+	require.False(t, systemdFresh(sm), "pre-disable collection must not mark fresh after disable/enable")
+
+	close(releaseSecond)
+	require.Eventually(t, func() bool { return systemdFresh(sm) }, 5*time.Second, 10*time.Millisecond,
+		"the current collection must mark fresh")
+}
+
+func TestSystemdCollectionFailureDoesNotMarkFresh(t *testing.T) {
+	firstDone := make(chan struct{})
+	secondStarted := make(chan struct{})
+	releaseSecond := make(chan struct{})
+	var calls atomic.Int32
+	sm := newTestSystemdManager(func(gen uint64) bool {
+		switch calls.Add(1) {
+		case 1:
+			close(firstDone)
+			return false
+		case 2:
+			close(secondStarted)
+			<-releaseSecond
+		}
+		return true
+	})
+	t.Cleanup(func() { sm.ApplyPolicy(testSystemdPolicy(false, 600)) })
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	select {
+	case <-firstDone:
+	case <-time.After(5 * time.Second):
+		t.Fatal("worker did not attempt a collection")
+	}
+	sm.ApplyPolicy(testSystemdPolicy(true, 300))
+	select {
+	case <-secondStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("workers did not refresh after the failed collection")
+	}
+	require.False(t, systemdFresh(sm), "a failed collection must not mark stats fresh")
+
+	close(releaseSecond)
+	require.Eventually(t, func() bool { return systemdFresh(sm) }, 5*time.Second, 10*time.Millisecond)
+}
+
+func TestSystemdEmptySuccessfulCollectionMarksFresh(t *testing.T) {
+	var calls atomic.Int32
+	sm := newTestSystemdManager(func(gen uint64) bool {
+		calls.Add(1)
+		return true
+	})
+	t.Cleanup(func() { sm.ApplyPolicy(testSystemdPolicy(false, 600)) })
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	require.Eventually(t, func() bool { return systemdFresh(sm) }, 2*time.Second, 10*time.Millisecond,
+		"a successful empty collection must still mark stats fresh")
+	require.Equal(t, int32(1), calls.Load())
+	sm.Lock()
+	require.Empty(t, sm.serviceStatsMap)
+	sm.Unlock()
+}
+
+func TestSystemdFreshWorkerStartCollectsOnce(t *testing.T) {
+	var count atomic.Int32
+	sm := newTestSystemdManager(func(gen uint64) bool {
+		count.Add(1)
+		return true
+	})
+	t.Cleanup(func() { sm.ApplyPolicy(testSystemdPolicy(false, 600)) })
+
+	sm.ApplyPolicy(testSystemdPolicy(true, 600))
+	require.Eventually(t, func() bool { return count.Load() >= 1 }, 2*time.Second, 10*time.Millisecond)
+	time.Sleep(500 * time.Millisecond)
+	require.Equal(t, int32(1), count.Load(), "a fresh worker start must collect exactly once")
 }

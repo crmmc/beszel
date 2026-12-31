@@ -2415,3 +2415,84 @@ func TestGetDockerStatsStoppedContainersOptIn(t *testing.T) {
 		assert.Equal(t, []string{"/containers/aaaaaaaaaaaa/stats"}, statsPaths)
 	})
 }
+
+func runSequentialDockerPolls(t *testing.T, responses []string) (map[string]container.Stats, int) {
+	t.Helper()
+	var mu sync.Mutex
+	poll := 0
+	statsCalls := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path := r.URL.EscapedPath()
+		mu.Lock()
+		defer mu.Unlock()
+		switch {
+		case path == "/containers/json":
+			idx := poll
+			if idx >= len(responses) {
+				idx = len(responses) - 1
+			}
+			poll++
+			fmt.Fprint(w, responses[idx])
+		case strings.HasPrefix(path, "/containers/") && strings.HasSuffix(path, "/stats"):
+			statsCalls++
+			fmt.Fprint(w, `{"memory_stats":{"usage":1048576},"cpu_stats":{},"networks":{}}`)
+		default:
+			t.Errorf("unexpected path: %s", path)
+		}
+	}))
+	defer server.Close()
+
+	dm := newDockerManagerForVersionTest(server)
+	dm.dockerVersionChecked = true
+	dm.imageUpdatesDisabled = true
+	dm.includeStopped = true
+
+	var latest map[string]container.Stats
+	for range responses {
+		stats, err := dm.getDockerStats(defaultCacheTimeMs)
+		require.NoError(t, err)
+		latest = make(map[string]container.Stats, len(stats))
+		for _, s := range stats {
+			latest[s.Name] = *s
+		}
+	}
+	return latest, statsCalls
+}
+
+func TestGetDockerStatsStoppedContainerUpdatesState(t *testing.T) {
+	stats, statsCalls := runSequentialDockerPolls(t, []string{
+		`[{"Id":"aaaaaaaaaaaa1111","Names":["/web"],"Image":"web:1","State":"running","Status":"Up 3 days","Ports":[{"IP":"0.0.0.0","PrivatePort":80,"PublicPort":8080,"Type":"tcp"}]}]`,
+		`[{"Id":"aaaaaaaaaaaa1111","Names":["/web"],"Image":"web:1","State":"exited","Status":"Exited (0) 2 minutes ago","Ports":[{"IP":"0.0.0.0","PrivatePort":80,"PublicPort":8080,"Type":"tcp"}]}]`,
+	})
+	require.Equal(t, 1, statsCalls, "stopped container must not fetch stats")
+	web, ok := stats["web"]
+	require.True(t, ok)
+	assert.Equal(t, "exited", web.State)
+	assert.Equal(t, "Exited (0) 2 minutes ago", web.Status)
+	assert.Empty(t, web.Ports, "stale ports must be cleared when a container stops")
+}
+
+func TestGetDockerStatsPausedContainerUpdatesState(t *testing.T) {
+	stats, statsCalls := runSequentialDockerPolls(t, []string{
+		`[{"Id":"aaaaaaaaaaaa1111","Names":["/web"],"Image":"web:1","State":"running","Status":"Up 3 days","Ports":[{"IP":"0.0.0.0","PrivatePort":80,"PublicPort":8080,"Type":"tcp"}]}]`,
+		`[{"Id":"aaaaaaaaaaaa1111","Names":["/web"],"Image":"web:1","State":"paused","Status":"Up 2 hours (Paused)","Ports":[{"IP":"0.0.0.0","PrivatePort":80,"PublicPort":8080,"Type":"tcp"}]}]`,
+	})
+	require.Equal(t, 1, statsCalls)
+	web, ok := stats["web"]
+	require.True(t, ok)
+	assert.Equal(t, "paused", web.State)
+	assert.Empty(t, web.Ports)
+}
+
+func TestGetDockerStatsEmptyStateClearsStaleState(t *testing.T) {
+	stats, statsCalls := runSequentialDockerPolls(t, []string{
+		`[{"Id":"aaaaaaaaaaaa1111","Names":["/web"],"Image":"web:1","State":"running","Status":"Up 3 days","Ports":[{"IP":"0.0.0.0","PrivatePort":80,"PublicPort":8080,"Type":"tcp"}]}]`,
+		`[{"Id":"aaaaaaaaaaaa1111","Names":["/web"],"Image":"web:1","State":"","Status":"Exited (0) 1 minute ago","Ports":[{"IP":"0.0.0.0","PrivatePort":80,"PublicPort":8080,"Type":"tcp"}]}]`,
+	})
+	require.Equal(t, 1, statsCalls)
+	web, ok := stats["web"]
+	require.True(t, ok)
+	assert.Empty(t, web.State, "empty State must clear the stale running state for Status fallback")
+	assert.Equal(t, "Exited (0) 1 minute ago", web.Status)
+	assert.Empty(t, web.Ports)
+}
