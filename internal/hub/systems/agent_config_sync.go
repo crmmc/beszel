@@ -12,7 +12,7 @@ import (
 	hubconfig "github.com/henrygd/beszel/internal/hub/agentconfig"
 )
 
-const agentConfigSyncTimeout = 5 * time.Second
+var agentConfigSyncTimeout = 5 * time.Second
 
 func (sys *System) markAgentConfigPending(advance bool) {
 	if advance {
@@ -42,6 +42,8 @@ func (sys *System) SyncAgentConfigIfNeeded() error {
 }
 
 func (sys *System) syncAgentConfigLoop(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(ctx, agentConfigSyncTimeout)
+	defer cancel()
 	sys.agentConfigSyncMu.Lock()
 	defer sys.agentConfigSyncMu.Unlock()
 	if sys.manager == nil || sys.manager.hub == nil {

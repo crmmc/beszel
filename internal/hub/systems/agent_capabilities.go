@@ -10,8 +10,53 @@ import (
 	hubconfig "github.com/henrygd/beszel/internal/hub/agentconfig"
 )
 
+var capabilityRefreshInterval = 5 * time.Minute
+
+const capabilityRefreshTimeout = 5 * time.Second
+
 func (sys *System) MarkAgentCapabilitiesForRefresh() {
 	sys.capabilitiesNeedRefresh.Store(true)
+}
+
+func hasUnavailableCollector(cache *shared.CapabilityCache) bool {
+	if cache == nil || !cache.DiscoverySupported {
+		return false
+	}
+	for _, capability := range cache.Collectors {
+		if capability.Supported && !capability.Available {
+			return true
+		}
+	}
+	return false
+}
+
+func (sys *System) agentCapabilitiesRefreshDue() bool {
+	cache := sys.agentCapabilitiesSnapshot()
+	if !hasUnavailableCollector(cache) {
+		return false
+	}
+	lastCheck := cache.RefreshedAt * int64(time.Second)
+	if lastAttempt := sys.capabilitiesLastAttempt.Load(); lastAttempt > lastCheck {
+		lastCheck = lastAttempt
+	}
+	return time.Now().UnixNano()-lastCheck >= int64(capabilityRefreshInterval)
+}
+
+// maybeRefreshAgentCapabilities refreshes the capability cache in the background
+// when the connect-time flag is set or the periodic backstop is due. Collectors
+// whose prerequisite is fixed at agent startup (for example SMART when smartctl
+// was missing when the agent started) may still require an agent restart before
+// a refresh reports them as available.
+func (sys *System) maybeRefreshAgentCapabilities() {
+	if sys.capabilitiesNeedRefresh.Swap(false) || sys.agentCapabilitiesRefreshDue() {
+		go func() {
+			ctx, cancel := context.WithTimeout(sys.ctx, capabilityRefreshTimeout)
+			defer cancel()
+			if err := sys.RefreshAgentCapabilities(ctx); err != nil {
+				sys.manager.hub.Logger().Debug("Agent capability refresh failed", "system", sys.Id, "err", err)
+			}
+		}()
+	}
 }
 
 func (sys *System) setAgentCapabilities(cache *shared.CapabilityCache) {
@@ -89,6 +134,7 @@ func (sys *System) RefreshAgentCapabilities(ctx context.Context) (err error) {
 
 func (sys *System) refreshAgentCapabilities(ctx context.Context) error {
 	sys.capabilitiesNeedRefresh.Store(false)
+	sys.capabilitiesLastAttempt.Store(time.Now().UnixNano())
 
 	var report shared.CapabilityReport
 	err := sys.request(ctx, common.GetAgentCapabilities, nil, &report)
