@@ -1,6 +1,7 @@
 package agentconfig
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"time"
@@ -77,21 +78,34 @@ func (s Store) GetOverride(systemID string) (*shared.Policy, error) {
 }
 
 func (s Store) SaveOverride(systemID string, policy *shared.Policy) error {
-	record, err := s.app.FindRecordById("systems", systemID)
+	var found struct {
+		Id string `db:"id"`
+	}
+	err := s.app.DB().NewQuery("SELECT id FROM systems WHERE id = {:id}").
+		Bind(dbx.Params{"id": systemID}).
+		One(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return sql.ErrNoRows
+	}
 	if err != nil {
 		return err
 	}
+	params := dbx.Params{"id": systemID}
 	if policy == nil {
-		record.Set("agent_config_override", nil)
-		record.Set("agent_config_version", 0)
-		return s.app.SaveNoValidate(record)
+		params["override"] = nil
+		params["version"] = 0
+	} else {
+		if err := shared.ValidatePolicy(*policy, true); err != nil {
+			return err
+		}
+		data, err := json.Marshal(*policy)
+		if err != nil {
+			return err
+		}
+		params["override"] = string(data)
+		params["version"] = int64(policy.Version)
 	}
-	if err := shared.ValidatePolicy(*policy, true); err != nil {
-		return err
-	}
-	record.Set("agent_config_override", policy)
-	record.Set("agent_config_version", policy.Version)
-	return s.app.SaveNoValidate(record)
+	return s.updateSystemColumns("UPDATE systems SET agent_config_override = {:override}, agent_config_version = {:version} WHERE id = {:id}", params)
 }
 
 func (s Store) Resolve(systemID string) (shared.Policy, error) {
@@ -135,12 +149,14 @@ func (s Store) resolveProcessPatterns(systemID string) []string {
 }
 
 func (s Store) SaveStatus(systemID string, status shared.Status) error {
-	record, err := s.app.FindRecordById("systems", systemID)
+	data, err := json.Marshal(status)
 	if err != nil {
 		return err
 	}
-	record.Set("agent_config_status", status)
-	return s.app.SaveNoValidate(record)
+	return s.updateSystemColumns("UPDATE systems SET agent_config_status = {:status} WHERE id = {:id}", dbx.Params{
+		"status": string(data),
+		"id":     systemID,
+	})
 }
 
 func (s Store) GetStatus(systemID string) (shared.Status, error) {
@@ -156,12 +172,31 @@ func (s Store) GetStatus(systemID string) (shared.Status, error) {
 }
 
 func (s Store) SaveCapabilities(systemID string, cache shared.CapabilityCache) error {
-	record, err := s.app.FindRecordById("systems", systemID)
+	data, err := json.Marshal(cache)
 	if err != nil {
 		return err
 	}
-	record.Set("agent_capabilities", cache)
-	return s.app.SaveNoValidate(record)
+	return s.updateSystemColumns("UPDATE systems SET agent_capabilities = {:capabilities} WHERE id = {:id}", dbx.Params{
+		"capabilities": string(data),
+		"id":           systemID,
+	})
+}
+
+// updateSystemColumns writes only the config-owned columns so concurrent full-record
+// saves are not reverted and systems update hooks are not triggered.
+func (s Store) updateSystemColumns(query string, params dbx.Params) error {
+	result, err := s.app.DB().NewQuery(query).Bind(params).Execute()
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return sql.ErrNoRows
+	}
+	return nil
 }
 
 func (s Store) GetCapabilities(systemID string) (*shared.CapabilityCache, error) {

@@ -79,6 +79,7 @@ type System struct {
 	capabilitiesMu          sync.RWMutex
 	agentCapabilities       *shared.CapabilityCache
 	capabilitiesNeedRefresh atomic.Bool
+	capabilitiesLastAttempt atomic.Int64
 	capabilitiesRefreshMu   sync.Mutex
 	capabilitiesRefreshDone chan struct{}
 	capabilitiesRefreshErr  error
@@ -205,15 +206,8 @@ func (sys *System) update() error {
 		sys.handlePaused()
 		return nil
 	}
-	if sys.capabilitiesNeedRefresh.Swap(false) {
-		go func() {
-			if err := sys.RefreshAgentCapabilities(sys.ctx); err != nil {
-				sys.manager.hub.Logger().Debug("Agent capability refresh failed", "system", sys.Id, "err", err)
-			}
-		}()
-	}
 	if err := sys.syncAgentConfigIfNeeded(); err != nil {
-		return err
+		sys.manager.hub.Logger().Warn("Agent config sync failed", "system", sys.Id, "err", err)
 	}
 	options := common.DataRequestOptions{
 		CacheTimeMs: uint16(interval),
@@ -240,6 +234,7 @@ func (sys *System) update() error {
 	// ensure deprecated fields from older agents are migrated to current fields
 	migrateDeprecatedFields(data, !sys.detailsFetched.Load())
 	sys.data = data
+	sys.maybeRefreshAgentCapabilities()
 
 	// create system records
 	_, err = sys.createRecords(data)
