@@ -1,6 +1,7 @@
 package systems
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -8,13 +9,17 @@ import (
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"github.com/blang/semver"
 	"github.com/henrygd/beszel"
 	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/henrygd/beszel/internal/entities/zfs"
 )
 
-var errIncompleteZfsData = errors.New("incomplete ZFS pool inventory")
+var (
+	errIncompleteZfsData   = errors.New("incomplete ZFS pool inventory")
+	errZfsUnsupportedAgent = errors.New("ZFS detail requests are unsupported by agent versions before 0.18.9")
+)
 
 type zfsFetchState struct {
 	LastAttempt int64
@@ -31,6 +36,14 @@ func (sys *System) FetchAndSaveZfsPools(force bool) error {
 	if sys.manager != nil && !sys.collectorAvailable(shared.CollectorStoragePools) {
 		return errCollectorDisabled
 	}
+	version := sys.zfsAgentVersion()
+	if !version.EQ(semver.Version{}) && version.LT(beszel.MinVersionZfsData) {
+		if sys.manager != nil && sys.manager.hub != nil {
+			message := errZfsUnsupportedAgent.Error()
+			sys.manager.hub.Logger().Warn(message, "system", sys.Id, "agent", version.String(), "err", errZfsUnsupportedAgent)
+		}
+		return errZfsUnsupportedAgent
+	}
 	zfsData, err := sys.FetchZfsDataFromAgent(force)
 	if err != nil {
 		sys.recordZfsFetchResult(err, 0)
@@ -43,6 +56,25 @@ func (sys *System) FetchAndSaveZfsPools(force bool) error {
 	}
 	sys.recordZfsFetchResult(err, poolCount)
 	return err
+}
+
+// zfsAgentVersion returns the agent version, attempting a guarded SSH connect
+// to learn it when it is still unknown. Failures leave the version zero.
+func (sys *System) zfsAgentVersion() semver.Version {
+	if version := sys.getAgentVersion(); !version.EQ(semver.Version{}) {
+		return version
+	}
+	if sys.manager == nil || sys.manager.hub == nil || sys.ctx == nil || sys.requestFunc != nil {
+		return sys.getAgentVersion()
+	}
+	sshTransport, err := sys.getSSHTransport()
+	if err != nil {
+		return sys.getAgentVersion()
+	}
+	ctx, cancel := context.WithTimeout(sys.ctx, 10*time.Second)
+	defer cancel()
+	_, _ = sshTransport.Connect(ctx)
+	return sys.getAgentVersion()
 }
 
 // recordZfsFetchResult stores a cooldown entry for the ZFS interval and marks

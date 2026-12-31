@@ -951,6 +951,9 @@ func (sys *System) setAgentVersion(v semver.Version) {
 // Each fetch decodes into a new struct: CBOR leaves fields the agent omits
 // untouched, and real-time and regular updates may fetch concurrently.
 func (sys *System) fetchDataFromAgent(options common.DataRequestOptions) (*system.CombinedData, error) {
+	// Advertise the modern CombinedData layout so new agents reply with it on
+	// the first request; old/upstream peers ignore the additive key.
+	options.CombinedDataVersion = common.CombinedDataVersionModern
 	if sys.WsConn != nil && sys.WsConn.IsConnected() {
 		wsData, err := sys.fetchDataViaWebSocket(options)
 		if err == nil {

@@ -73,6 +73,7 @@ type WebSocketClient struct {
 	tlsConfig          *tls.Config                         // Optional TLS configuration with custom CA certificates
 	hubHeaders         http.Header                         // Extra request headers from HUB_HEADERS
 	lastInbound        atomic.Int64                        // Unix nanos of the last frame received from the hub
+	hubFormat          hubFormatTracker                    // CombinedData layout for the current connection; guarded by connMu
 }
 
 // newWebSocketClient creates a new WebSocket client for the given agent.
@@ -106,6 +107,7 @@ func newWebSocketClient(agent *Agent) (client *WebSocketClient, err error) {
 	client.agent = agent
 	client.hubRequest = &common.HubRequest[cbor.RawMessage]{}
 	client.fingerprint = agent.getFingerprint()
+	client.hubFormat = newHubFormatTracker("ws")
 
 	return client, nil
 }
@@ -294,6 +296,7 @@ func (client *WebSocketClient) Connect() (err error) {
 	client.connMu.Lock()
 	client.Conn = conn
 	client.hubVerified = false
+	client.hubFormat = newHubFormatTracker("ws")
 	client.markInbound()
 	client.connMu.Unlock()
 
@@ -348,6 +351,7 @@ func (client *WebSocketClient) OnClose(conn *gws.Conn, err error) {
 	}
 	client.Conn = nil
 	client.hubVerified = false
+	client.hubFormat.reset()
 	client.connMu.Unlock()
 	if err != nil {
 		slog.Warn("Connection closed", "err", strings.TrimPrefix(err.Error(), "gws: "))
@@ -484,11 +488,13 @@ func (client *WebSocketClient) handleHubRequest(msg *common.HubRequest[cbor.RawM
 	client.connMu.RLock()
 	verified := client.hubVerified
 	client.connMu.RUnlock()
-	sendResponse := client.sendResponse
-	if conn != nil {
-		sendResponse = func(data any, requestID *uint32) error {
-			return client.sendResponseOnConn(conn, data, requestID)
-		}
+
+	// Learn from the current request before capturing the format for its
+	// response so a marker-bearing GetData or action-6 Policy encodes the same
+	// response with the newly selected layout.
+	format := client.requestHubFormat(msg, verified)
+	sendResponse := func(data any, requestID *uint32) error {
+		return client.sendResponseForFormat(conn, data, requestID, format)
 	}
 	ctx := &HandlerContext{
 		Client:         client,
@@ -509,6 +515,40 @@ func (client *WebSocketClient) handleHubRequest(msg *common.HubRequest[cbor.RawM
 		_ = client.sendMessageOnConn(conn, common.AgentResponse{Id: requestID, Error: err.Error()})
 	}
 	return err
+}
+
+// requestHubFormat updates the connection format from a verified request and
+// returns the format captured for the current response.
+func (client *WebSocketClient) requestHubFormat(msg *common.HubRequest[cbor.RawMessage], verified bool) hubDataFormat {
+	client.connMu.Lock()
+	defer client.connMu.Unlock()
+	if client.hubFormat.connType == "" {
+		client.hubFormat.connType = "ws"
+	}
+	if !verified {
+		return client.hubFormat.format
+	}
+	var options common.DataRequestOptions
+	if msg.Action == common.GetData {
+		_ = cbor.Unmarshal(msg.Data, &options)
+	}
+	client.hubFormat.apply(learnHubDataFormat(client.hubFormat.format, msg.Action, msg.Data, options))
+	return client.hubFormat.format
+}
+
+func (client *WebSocketClient) currentHubFormat() hubDataFormat {
+	client.connMu.RLock()
+	defer client.connMu.RUnlock()
+	return client.hubFormat.format
+}
+
+func (client *WebSocketClient) noteSafeFallback() {
+	client.connMu.Lock()
+	defer client.connMu.Unlock()
+	if client.hubFormat.connType == "" {
+		client.hubFormat.connType = "ws"
+	}
+	client.hubFormat.noteResponse()
 }
 
 // sendMessage encodes the given data to CBOR and sends it as a binary message over the WebSocket connection to the hub.
@@ -541,8 +581,20 @@ func (client *WebSocketClient) sendResponse(data any, requestID *uint32) error {
 }
 
 func (client *WebSocketClient) sendResponseOnConn(conn *gws.Conn, data any, requestID *uint32) error {
+	return client.sendResponseForFormat(conn, data, requestID, client.currentHubFormat())
+}
+
+func (client *WebSocketClient) sendResponseForFormat(conn *gws.Conn, data any, requestID *uint32, format hubDataFormat) error {
+	if conn == nil {
+		conn = client.getConn()
+	}
 	if requestID != nil {
-		response := newAgentResponse(data, requestID)
+		if format == hubDataFormatUnknown {
+			if _, ok := data.(*system.CombinedData); ok {
+				client.noteSafeFallback()
+			}
+		}
+		response := newAgentResponseForHub(data, requestID, format)
 		return client.sendMessageOnConn(conn, response)
 	}
 	// Legacy format - send data directly

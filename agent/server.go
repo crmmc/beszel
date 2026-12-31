@@ -169,7 +169,7 @@ func (a *Agent) handleSession(s ssh.Session) {
 		s.Exit(0)
 		return
 	}
-	if err := a.handleSSHRequest(s, &req); err != nil {
+	if err := a.handleSSHRequest(s, &req, hubVersion); err != nil {
 		slog.Error("SSH request handling failed", "err", err)
 		s.Exit(1)
 		return
@@ -178,7 +178,13 @@ func (a *Agent) handleSession(s ssh.Session) {
 }
 
 // handleSSHRequest builds a handler context and dispatches to the shared registry
-func (a *Agent) handleSSHRequest(w io.Writer, req *common.HubRequest[cbor.RawMessage]) error {
+func (a *Agent) handleSSHRequest(w io.Writer, req *common.HubRequest[cbor.RawMessage], hubVersion semver.Version) error {
+	// SSH selects the CombinedData layout from the hub's SSH version only; the
+	// DataRequestOptions marker is a WebSocket action-0 signal.
+	format := hubFormatFromSSHVersion(hubVersion)
+	tracker := newHubFormatTracker("ssh")
+	tracker.apply(format)
+
 	// SSH does not support fingerprint auth action
 	if req.Action == common.CheckFingerprint {
 		return cbor.NewEncoder(w).Encode(common.AgentResponse{Error: "unsupported action"})
@@ -187,7 +193,7 @@ func (a *Agent) handleSSHRequest(w io.Writer, req *common.HubRequest[cbor.RawMes
 	// responder that writes AgentResponse to stdout
 	// Uses legacy typed fields for backward compatibility with <= 0.17
 	sshResponder := func(data any, requestID *uint32) error {
-		response := newAgentResponse(data, requestID)
+		response := newAgentResponseForHub(data, requestID, format)
 		return cbor.NewEncoder(w).Encode(response)
 	}
 

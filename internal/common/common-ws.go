@@ -39,6 +39,12 @@ const (
 	// Add new actions here...
 )
 
+// SyncAgentConfigLegacy is the pre-merge fork action for syncing collector
+// policy. It is an alias of GetZfsData (action 6): old fork hubs send policies
+// with it and old fork agents only register action 6 for SyncAgentConfig.
+// Never renumber either action.
+const SyncAgentConfigLegacy WebSocketAction = GetZfsData
+
 // HubRequest defines the structure for requests sent from hub to agent.
 type HubRequest[T any] struct {
 	Action WebSocketAction `cbor:"0,keyasint"`
@@ -76,7 +82,15 @@ type FingerprintResponse struct {
 type DataRequestOptions struct {
 	CacheTimeMs    uint16 `cbor:"0,keyasint"`
 	IncludeDetails bool   `cbor:"1,keyasint"`
+	// CombinedDataVersion is an additive marker telling agents that the hub
+	// decodes the modern CombinedData layout. Older agents ignore key 2.
+	CombinedDataVersion uint8 `cbor:"2,keyasint,omitempty"`
 }
+
+// CombinedDataVersionModern is the DataRequestOptions.CombinedDataVersion value
+// requesting the modern CombinedData layout (UpdateAvailable at key 11,
+// SystemdServicesUpdated at key 5).
+const CombinedDataVersionModern uint8 = 1
 
 type ZfsDataRequest struct {
 	Force bool `cbor:"0,keyasint,omitempty"`
