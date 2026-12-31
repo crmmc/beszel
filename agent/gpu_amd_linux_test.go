@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -646,7 +647,7 @@ exec /bin/sleep 20
 		if err != nil {
 			return 0
 		}
-		return len(data)
+		return bytes.Count(data, []byte{'\n'})
 	}
 
 	sleeps := make(chan time.Duration, 8)
