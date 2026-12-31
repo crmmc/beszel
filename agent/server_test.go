@@ -22,7 +22,9 @@ import (
 	"time"
 
 	"github.com/henrygd/beszel/internal/common"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/container"
+	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/system"
 
 	"github.com/blang/semver"
@@ -1010,6 +1012,14 @@ func testSocketPath(t *testing.T) string {
 // version, so session-protocol behavior can be exercised end to end.
 func dialTestAgentClient(t *testing.T, clientVersion string) *gossh.Client {
 	t.Helper()
+	_, client := dialTestAgent(t, clientVersion)
+	return client
+}
+
+// dialTestAgent is dialTestAgentClient that also returns the agent so tests can
+// preload its data cache.
+func dialTestAgent(t *testing.T, clientVersion string) (*Agent, *gossh.Client) {
+	t.Helper()
 
 	pubKey, privKey, err := ed25519.GenerateKey(nil)
 	require.NoError(t, err)
@@ -1019,8 +1029,7 @@ func dialTestAgentClient(t *testing.T, clientVersion string) *gossh.Client {
 	require.NoError(t, err)
 
 	socketFile := testSocketPath(t)
-	agent, err := NewAgent("")
-	require.NoError(t, err)
+	agent := createTestAgent(t)
 
 	errChan := make(chan error, 1)
 	go func() {
@@ -1066,7 +1075,7 @@ func dialTestAgentClient(t *testing.T, clientVersion string) *gossh.Client {
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = client.Close() })
-	return client
+	return agent, client
 }
 
 // waitSessionOutput runs readFn on a session stream and fails the test if it
@@ -1189,4 +1198,260 @@ func TestModernHubRequestResponse(t *testing.T) {
 
 	// Wait() returns an *ssh.ExitError on non-zero exit; nil means status 0.
 	require.NoError(t, session.Wait())
+}
+
+/////////////////////////////////////////////////////////////////
+/////////////// CombinedData layout selection tests ////////////
+/////////////////////////////////////////////////////////////////
+
+// sendSSHGetDataRequest runs one SSH session that sends a GetData request and
+// returns the raw AgentResponse bytes written by the agent.
+func sendSSHGetDataRequest(t *testing.T, client *gossh.Client, data any) []byte {
+	t.Helper()
+	session, err := client.NewSession()
+	require.NoError(t, err)
+	defer func() { _ = session.Close() }()
+
+	stdout, err := session.StdoutPipe()
+	require.NoError(t, err)
+	stdin, err := session.StdinPipe()
+	require.NoError(t, err)
+	require.NoError(t, session.Shell())
+
+	require.NoError(t, cbor.NewEncoder(stdin).Encode(common.HubRequest[any]{Action: common.GetData, Data: data}))
+	require.NoError(t, stdin.Close())
+
+	output := waitSessionOutput(t, func() ([]byte, error) {
+		return io.ReadAll(stdout)
+	})
+	require.NoError(t, session.Wait())
+	return output
+}
+
+func TestSSHHubVersionSelectsCombinedDataLayout(t *testing.T) {
+	tests := []struct {
+		name          string
+		clientVersion string
+		legacy        bool
+	}{
+		{name: "old fork 0.18.7", clientVersion: "SSH-2.0-beszel_0.18.7", legacy: true},
+		{name: "pre-0.19 0.18.9", clientVersion: "SSH-2.0-beszel_0.18.9", legacy: true},
+		{name: "modern 0.19.0", clientVersion: "SSH-2.0-beszel_0.19.0"},
+		{name: "modern 0.22.0", clientVersion: "SSH-2.0-beszel_0.22.0"},
+	}
+
+	cached := &system.CombinedData{
+		SystemdServicesUpdated: true,
+		Containers: []*container.Stats{
+			{Name: "web", State: "running", Status: "Up 1 hour", UpdateAvailable: true},
+		},
+		Processes: map[string]bool{"nginx": true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			logs := captureDebugLogs(t)
+			agent, client := dialTestAgent(t, tt.clientVersion)
+			agent.cache.Set(cached, defaultDataCacheTimeMs)
+
+			// Two sessions produce two responses and exactly one format record each.
+			for range 2 {
+				output := sendSSHGetDataRequest(t, client, common.DataRequestOptions{CacheTimeMs: defaultDataCacheTimeMs})
+
+				var envelope map[int]cbor.RawMessage
+				require.NoError(t, cbor.Unmarshal(output, &envelope))
+				require.Contains(t, envelope, 1, "GetData response uses SystemData key 1")
+				var systemData map[int]cbor.RawMessage
+				require.NoError(t, cbor.Unmarshal(envelope[1], &systemData))
+				var containers []cbor.RawMessage
+				require.NoError(t, cbor.Unmarshal(systemData[2], &containers))
+				require.Len(t, containers, 1)
+				var containerStats map[int]cbor.RawMessage
+				require.NoError(t, cbor.Unmarshal(containers[0], &containerStats))
+
+				if tt.legacy {
+					assert.NotContains(t, systemData, 6, "legacy CombinedData omits Monitors")
+					assert.NotContains(t, systemData, 7, "legacy CombinedData omits Proxmox")
+					require.Contains(t, systemData, 5, "legacy Processes at key 5")
+					var processes map[string]bool
+					require.NoError(t, cbor.Unmarshal(systemData[5], &processes))
+					assert.Equal(t, map[string]bool{"nginx": true}, processes)
+					assert.NotContains(t, containerStats, 12, "legacy container omits Stack")
+					assert.NotContains(t, containerStats, 13, "legacy container omits DiskIO")
+					assert.NotContains(t, containerStats, 14, "legacy container omits State key 14")
+					var state string
+					require.NoError(t, cbor.Unmarshal(containerStats[11], &state))
+					assert.Equal(t, "running", state)
+				} else {
+					var updated bool
+					require.NoError(t, cbor.Unmarshal(systemData[5], &updated))
+					assert.True(t, updated)
+					var updateAvailable bool
+					require.NoError(t, cbor.Unmarshal(containerStats[11], &updateAvailable))
+					assert.True(t, updateAvailable)
+					assert.Contains(t, containerStats, 14, "modern container State key 14")
+				}
+			}
+
+			records := logs.recordsFor("hub data format changed")
+			require.Len(t, records, 2, "one format record per SSH session, no per-response repeats")
+			for _, record := range records {
+				attributes := recordAttributes(record)
+				assert.Equal(t, "ssh", attributes["connection"])
+				assert.Equal(t, "unknown", attributes["old"])
+				if tt.legacy {
+					assert.Equal(t, "legacy-fork", attributes["new"])
+				} else {
+					assert.Equal(t, "modern", attributes["new"])
+				}
+			}
+		})
+	}
+}
+
+func TestWSServerUpstreamPeerSafeThenModern(t *testing.T) {
+	agent := createTestAgent(t)
+	agent.cache.Set(&system.CombinedData{
+		SystemdServicesUpdated: true,
+		Containers: []*container.Stats{
+			{Name: "web", State: "running", Status: "Up 1 hour", UpdateAvailable: true},
+		},
+		Processes: map[string]bool{"nginx": true},
+	}, defaultDataCacheTimeMs)
+	client := newTestWSClient(t, agent)
+	client.hubVerified = true
+	recorder, server := newTestWSHub(t)
+	conn := dialTestWSHub(t, server)
+
+	data := mustCBOR(t, common.DataRequestOptions{CacheTimeMs: defaultDataCacheTimeMs})
+
+	// First GetData with no marker: safe layout.
+	id1 := uint32(1)
+	request := &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: data, Id: &id1}
+	require.NoError(t, client.handleHubRequest(request, &id1, conn))
+	assertSafeLayout(t, waitWSMessage(t, recorder.messages))
+
+	// Upstream v0.22.0 sends action 7 SyncNetworkMonitors; its response uses
+	// the generic Data field (key 7).
+	id2 := uint32(2)
+	syncRequest := &common.HubRequest[cbor.RawMessage]{
+		Action: common.SyncNetworkMonitors,
+		Data:   mustCBOR(t, monitor.SyncRequest{Action: monitor.SyncActionReplace}),
+		Id:     &id2,
+	}
+	require.NoError(t, client.handleHubRequest(syncRequest, &id2, conn))
+	syncMessage := waitWSMessage(t, recorder.messages)
+	var syncResponse common.AgentResponse
+	require.NoError(t, cbor.Unmarshal(syncMessage, &syncResponse))
+	require.NotNil(t, syncResponse.Id)
+	assert.Equal(t, id2, *syncResponse.Id)
+	assert.Nil(t, syncResponse.SystemData, "non-CombinedData response stays generic Data")
+	require.NotEmpty(t, syncResponse.Data)
+	var syncResult monitor.SyncResponse
+	require.NoError(t, cbor.Unmarshal(syncResponse.Data, &syncResult))
+
+	// The subsequent GetData encodes modern.
+	id3 := uint32(3)
+	request = &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: data, Id: &id3}
+	require.NoError(t, client.handleHubRequest(request, &id3, conn))
+	assertModernLayout(t, waitWSMessage(t, recorder.messages))
+}
+
+func TestWSHubFormatUnverifiedIgnoredAndReconnectResets(t *testing.T) {
+	agent := createTestAgent(t)
+	agent.connectionManager.eventChan = make(chan ConnectionEvent, 8)
+	agent.cache.Set(&system.CombinedData{
+		SystemdServicesUpdated: true,
+		Containers: []*container.Stats{
+			{Name: "web", State: "running", Status: "Up 1 hour", UpdateAvailable: true},
+		},
+		Processes: map[string]bool{"nginx": true},
+	}, defaultDataCacheTimeMs)
+
+	recorder, server := newTestWSHub(t)
+	t.Setenv("BESZEL_AGENT_HUB_URL", server.URL)
+	t.Setenv("BESZEL_AGENT_TOKEN", "test-token")
+	client, err := newWebSocketClient(agent)
+	require.NoError(t, err)
+	require.NoError(t, client.Connect())
+	t.Cleanup(client.Close)
+
+	marker := mustCBOR(t, common.DataRequestOptions{
+		CacheTimeMs:         defaultDataCacheTimeMs,
+		CombinedDataVersion: common.CombinedDataVersionModern,
+	})
+	unmarked := mustCBOR(t, common.DataRequestOptions{CacheTimeMs: defaultDataCacheTimeMs})
+
+	// A request received before hub verification must not learn the marker.
+	id1 := uint32(1)
+	unverified := &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: marker, Id: &id1}
+	require.ErrorContains(t, client.handleHubRequest(unverified, &id1, client.getConn()), "hub not verified")
+	client.connMu.Lock()
+	client.hubVerified = true
+	client.connMu.Unlock()
+
+	// The next response is still safe because the unverified marker was ignored.
+	id2 := uint32(2)
+	unmarkedRequest := &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: unmarked, Id: &id2}
+	require.NoError(t, client.handleHubRequest(unmarkedRequest, &id2, client.getConn()))
+	assertSafeLayout(t, waitWSMessage(t, recorder.messages))
+
+	// A verified marker switches this connection to modern.
+	id3 := uint32(3)
+	markerRequest := &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: marker, Id: &id3}
+	require.NoError(t, client.handleHubRequest(markerRequest, &id3, client.getConn()))
+	assertModernLayout(t, waitWSMessage(t, recorder.messages))
+
+	// Closing the connection resets the format; after reconnecting it must be
+	// relearned from scratch, so an unmarked request is safe again.
+	client.OnClose(client.getConn(), nil)
+	require.NoError(t, client.Connect())
+	client.connMu.Lock()
+	client.hubVerified = true
+	client.connMu.Unlock()
+
+	id4 := uint32(4)
+	unmarkedRequest = &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: unmarked, Id: &id4}
+	require.NoError(t, client.handleHubRequest(unmarkedRequest, &id4, client.getConn()))
+	assertSafeLayout(t, waitWSMessage(t, recorder.messages))
+
+	id5 := uint32(5)
+	markerRequest = &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: marker, Id: &id5}
+	require.NoError(t, client.handleHubRequest(markerRequest, &id5, client.getConn()))
+	assertModernLayout(t, waitWSMessage(t, recorder.messages))
+}
+
+func TestSSHAction6LegacyPolicyApplies(t *testing.T) {
+	client := dialTestAgentClient(t, "SSH-2.0-beszel_0.22.0")
+	policy := shared.Policy{
+		Version:            11,
+		Collectors:         []shared.CollectorPolicy{{Name: shared.CollectorDocker, Enabled: false, IntervalSeconds: 60}},
+		ProcessPatterns:    []string{"nginx"},
+		ProcessPatternsSet: true,
+	}
+
+	session, err := client.NewSession()
+	require.NoError(t, err)
+	defer func() { _ = session.Close() }()
+	stdout, err := session.StdoutPipe()
+	require.NoError(t, err)
+	stdin, err := session.StdinPipe()
+	require.NoError(t, err)
+	require.NoError(t, session.Shell())
+	require.NoError(t, cbor.NewEncoder(stdin).Encode(common.HubRequest[any]{Action: common.GetZfsData, Data: policy}))
+	require.NoError(t, stdin.Close())
+
+	output := waitSessionOutput(t, func() ([]byte, error) {
+		return io.ReadAll(stdout)
+	})
+	require.NoError(t, session.Wait())
+
+	var resp common.AgentResponse
+	require.NoError(t, cbor.Unmarshal(output, &resp))
+	require.Empty(t, resp.Error)
+	require.NotEmpty(t, resp.Data)
+	var status shared.Status
+	require.NoError(t, cbor.Unmarshal(resp.Data, &status))
+	assert.Equal(t, uint64(11), status.AppliedVersion)
+	assert.NotEmpty(t, status.Collectors)
 }

@@ -212,6 +212,12 @@ func (h *GetSmartDataHandler) Handle(hctx *HandlerContext) error {
 type GetZfsDataHandler struct{}
 
 func (h *GetZfsDataHandler) Handle(hctx *HandlerContext) error {
+	// Action 6 is shared with the pre-merge fork SyncAgentConfig. Classify the
+	// payload before collector checks so legacy policy sync works regardless of
+	// the storage pool collector state.
+	if isLegacySyncAgentConfigRequest(hctx.Request.Data) {
+		return (&SyncAgentConfigHandler{}).Handle(hctx)
+	}
 	if !hctx.Agent.collectorEnabled(shared.CollectorStoragePools) {
 		return errors.New("storage pool collector is disabled")
 	}

@@ -187,6 +187,10 @@ func TestCommonActions(t *testing.T) {
 	assert.Equal(t, common.WebSocketAction(0), common.GetData, "GetData should be action 0")
 	assert.Equal(t, common.WebSocketAction(1), common.CheckFingerprint, "CheckFingerprint should be action 1")
 	assert.Equal(t, common.WebSocketAction(2), common.GetContainerLogs, "GetLogs should be action 2")
+	assert.Equal(t, common.WebSocketAction(6), common.GetZfsData, "GetZfsData should be action 6")
+	assert.Equal(t, common.WebSocketAction(6), common.SyncAgentConfigLegacy, "SyncAgentConfigLegacy should be action 6 alias of GetZfsData")
+	assert.Equal(t, common.WebSocketAction(11), common.SyncAgentConfig, "SyncAgentConfig should be action 11")
+	assert.Equal(t, common.WebSocketAction(12), common.GetAgentCapabilities, "GetAgentCapabilities should be action 12")
 }
 
 func TestFingerprintHandler(t *testing.T) {

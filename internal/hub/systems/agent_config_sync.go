@@ -5,6 +5,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/blang/semver"
+	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/internal/common"
 	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	hubconfig "github.com/henrygd/beszel/internal/hub/agentconfig"
@@ -92,9 +94,33 @@ func (sys *System) syncAgentConfigLoop(ctx context.Context) error {
 }
 
 func (sys *System) sendAgentConfig(ctx context.Context, store hubconfig.Store, policy shared.Policy) (bool, error) {
+	sentVersion := sys.getAgentVersion()
+	action := common.SyncAgentConfig
+	// Pre-merge fork agents only know action 6 (SyncAgentConfigLegacy), which
+	// upstream agents from 0.18.9 use for GetZfsData.
+	if !sentVersion.EQ(semver.Version{}) && sentVersion.LT(beszel.MinVersionZfsData) {
+		action = common.SyncAgentConfigLegacy
+	}
+
 	var status shared.Status
-	err := sys.request(ctx, common.SyncAgentConfig, policy, &status)
+	err := sys.request(ctx, action, policy, &status)
 	if isUnsupportedAgentConfigError(err) {
+		// A zero-version SSH system may learn its old fork version only during the
+		// handshake triggered by this request; retry once with the legacy action.
+		if action == common.SyncAgentConfig && sentVersion.EQ(semver.Version{}) {
+			nowVersion := sys.getAgentVersion()
+			if !nowVersion.EQ(semver.Version{}) && nowVersion.LT(beszel.MinVersionZfsData) {
+				status = shared.Status{}
+				retryErr := sys.request(ctx, common.SyncAgentConfigLegacy, policy, &status)
+				if retryErr == nil {
+					return false, store.SaveStatus(sys.Id, status)
+				}
+				if !isUnsupportedAgentConfigError(retryErr) {
+					return false, retryErr
+				}
+				err = retryErr
+			}
+		}
 		status = unsupportedAgentConfigStatus(policy, err.Error())
 		return true, store.SaveStatus(sys.Id, status)
 	}
