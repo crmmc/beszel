@@ -17,6 +17,10 @@ mock.module("@lingui/core/macro", () => ({
 	},
 	plural: (_count: number, forms: { other?: string }) => forms.other ?? "",
 }))
+mock.module("@lingui/react/macro", () => ({
+	Trans: ({ children }: { children?: unknown }) => children,
+	useLingui: () => ({ t: (strings: unknown) => (typeof strings === "string" ? strings : "") }),
+}))
 
 const { containerChartCols } = await import("../src/components/containers-table/containers-table-columns")
 const { ContainerHealth } = await import("../src/lib/enums")
