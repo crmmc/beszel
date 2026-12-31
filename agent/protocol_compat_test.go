@@ -541,6 +541,79 @@ func TestWSFirstResponseAfterAction6PolicyUsesLegacyLayout(t *testing.T) {
 	assert.Equal(t, "running", state)
 }
 
+func TestWSHubFormatOverride(t *testing.T) {
+	t.Run("legacy-fork override sends legacy layout without hub signal", func(t *testing.T) {
+		agent := createTestAgent(t)
+		agent.cache.Set(&system.CombinedData{
+			SystemdServicesUpdated: true,
+			Containers:             []*container.Stats{{Name: "web", State: "running", UpdateAvailable: true}},
+			Processes:              map[string]bool{"nginx": true},
+		}, defaultDataCacheTimeMs)
+		t.Setenv("BESZEL_AGENT_HUB_FORMAT", "legacy-fork")
+		client := newTestWSClient(t, agent)
+		assert.Equal(t, hubDataFormatLegacyFork, client.currentHubFormat())
+		client.hubVerified = true
+		recorder, server := newTestWSHub(t)
+		conn := dialTestWSHub(t, server)
+
+		id := uint32(1)
+		data := mustCBOR(t, common.DataRequestOptions{CacheTimeMs: defaultDataCacheTimeMs})
+		request := &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: data, Id: &id}
+		require.NoError(t, client.handleHubRequest(request, &id, conn))
+		message := waitWSMessage(t, recorder.messages)
+
+		var envelope map[int]cbor.RawMessage
+		require.NoError(t, cbor.Unmarshal(message, &envelope))
+		require.Contains(t, envelope, 1)
+		assert.NotContains(t, envelope, 7)
+		var systemData map[int]cbor.RawMessage
+		require.NoError(t, cbor.Unmarshal(envelope[1], &systemData))
+		assert.NotContains(t, systemData, 6)
+		assert.NotContains(t, systemData, 7)
+		var processes map[string]bool
+		require.NoError(t, cbor.Unmarshal(systemData[5], &processes))
+		assert.Equal(t, map[string]bool{"nginx": true}, processes)
+		var containers []cbor.RawMessage
+		require.NoError(t, cbor.Unmarshal(systemData[2], &containers))
+		require.Len(t, containers, 1)
+		var containerStats map[int]cbor.RawMessage
+		require.NoError(t, cbor.Unmarshal(containers[0], &containerStats))
+		var state string
+		require.NoError(t, cbor.Unmarshal(containerStats[11], &state))
+		assert.Equal(t, "running", state)
+
+		// A modern hub marker still upgrades the connection format.
+		id = 2
+		data = mustCBOR(t, common.DataRequestOptions{
+			CacheTimeMs:         defaultDataCacheTimeMs,
+			CombinedDataVersion: common.CombinedDataVersionModern,
+		})
+		request = &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: data, Id: &id}
+		require.NoError(t, client.handleHubRequest(request, &id, conn))
+		assertModernLayout(t, waitWSMessage(t, recorder.messages))
+	})
+
+	t.Run("modern override sends modern layout without marker", func(t *testing.T) {
+		agent := createTestAgent(t)
+		agent.cache.Set(&system.CombinedData{
+			SystemdServicesUpdated: true,
+			Containers:             []*container.Stats{{Name: "web", State: "running", UpdateAvailable: true}},
+		}, defaultDataCacheTimeMs)
+		t.Setenv("BESZEL_AGENT_HUB_FORMAT", "modern")
+		client := newTestWSClient(t, agent)
+		assert.Equal(t, hubDataFormatModern, client.currentHubFormat())
+		client.hubVerified = true
+		recorder, server := newTestWSHub(t)
+		conn := dialTestWSHub(t, server)
+
+		id := uint32(3)
+		data := mustCBOR(t, common.DataRequestOptions{CacheTimeMs: defaultDataCacheTimeMs})
+		request := &common.HubRequest[cbor.RawMessage]{Action: common.GetData, Data: data, Id: &id}
+		require.NoError(t, client.handleHubRequest(request, &id, conn))
+		assertModernLayout(t, waitWSMessage(t, recorder.messages))
+	})
+}
+
 // oldForkResponse mirrors the pre-merge fork (bc7246b6) hub structs.
 type oldForkContainerStats struct {
 	Name        string                 `cbor:"0,keyasint"`
