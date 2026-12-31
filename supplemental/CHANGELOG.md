@@ -1,8 +1,8 @@
 ## Unreleased
 
-- Skip capability discovery for agents older than 0.22.0 so legacy agents do not log unknown action errors
+- Skip capability discovery for agents older than 0.22.0 so legacy agents do not log unknown action errors (#2)
 
-- Add `HUB_FORMAT` (`legacy-fork` or `modern`) to force the WebSocket CombinedData layout for hubs that do not advertise a data format
+- Add `HUB_FORMAT` (`legacy-fork` or `modern`) to force the WebSocket CombinedData layout for hubs that do not advertise a data format (#2)
 
 ## 0.22.0
 
