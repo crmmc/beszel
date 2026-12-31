@@ -3,18 +3,36 @@
 package alerts_test
 
 import (
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"github.com/henrygd/beszel/internal/alerts"
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/henrygd/beszel/internal/entities/systemd"
 	beszelTests "github.com/henrygd/beszel/internal/tests"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type toggleGatedHub struct {
+	*beszelTests.TestHub
+	enabled atomic.Bool
+}
+
+func (h *toggleGatedHub) AgentConfigEnabled(string, string) bool {
+	return h.enabled.Load()
+}
+
+func deleteSystemdServices(t *testing.T, app core.App, systemID string) {
+	t.Helper()
+	_, err := app.DB().NewQuery("DELETE FROM systemd_services WHERE system={:system}").
+		Bind(dbx.Params{"system": systemID}).Execute()
+	require.NoError(t, err)
+}
 
 type systemAlertValueSetter[T any] func(info *system.Info, stats *system.Stats, value T)
 
@@ -409,24 +427,23 @@ func TestServiceStatusExpectedActive(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	data := &system.CombinedData{
-		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
-	}
-	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	am := hub.GetAlertManager()
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
 	assert.Equal(t, 1, alert.GetInt("triggered"), "inactive should be a minor deviation from expected active")
 
-	data.SystemdServices[0].State = systemd.StatusFailed
-	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusFailed, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
 	assert.Equal(t, 2, alert.GetInt("triggered"), "failed should be a major deviation from expected active")
 
-	data.SystemdServices[0].State = systemd.StatusActive
-	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusActive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -447,17 +464,16 @@ func TestServiceStatusExpectedInactive(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	data := &system.CombinedData{
-		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
-	}
-	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	am := hub.GetAlertManager()
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
 	assert.Equal(t, 0, alert.GetInt("triggered"), "inactive should match expected inactive")
 
-	data.SystemdServices[0].State = systemd.StatusActive
-	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusActive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -478,10 +494,8 @@ func TestServiceStatusMissingTargetTriggers(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	data := &system.CombinedData{
-		SystemdServices: []*systemd.Service{{Name: "ssh", State: systemd.StatusActive}},
-	}
-	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, data))
+	setSystemdServiceState(t, hub, systemRecord.Id, "ssh", systemd.StatusActive, time.Now().UTC().UnixMilli())
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -504,7 +518,9 @@ func TestServiceStatusEmptySnapshotDoesNotTriggerMissingTarget(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	deleteSystemdServices(t, hub, systemRecord.Id)
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, &system.CombinedData{SystemdServicesUpdated: true}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -527,18 +543,16 @@ func TestServiceStatusDurationCancelsShortDeviation(t *testing.T) {
 	require.NoError(t, err)
 
 	am := hub.GetAlertManager()
-	data := &system.CombinedData{
-		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
-	}
-	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
 	assert.Equal(t, 0, alert.GetInt("triggered"), "short service deviation should not trigger immediately")
 	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
 
-	data.SystemdServices[0].State = systemd.StatusActive
-	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusActive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -562,12 +576,10 @@ func TestServiceStatusDurationFiresAfterDelay(t *testing.T) {
 	require.NoError(t, err)
 
 	am := hub.GetAlertManager()
-	data := &system.CombinedData{
-		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
-	}
-	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
-	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -591,19 +603,20 @@ func TestServiceStatusDurationResetsOnEmptySnapshot(t *testing.T) {
 	require.NoError(t, err)
 
 	am := hub.GetAlertManager()
-	data := &system.CombinedData{
-		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
-	}
-	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
-	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
 	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	deleteSystemdServices(t, hub, systemRecord.Id)
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{SystemdServicesUpdated: true}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
-	assert.Equal(t, 0, alert.GetInt("triggered"), "empty snapshots should cancel pending service duration")
+	assert.Equal(t, 0, alert.GetInt("triggered"), "confirmed empty snapshots should cancel pending service duration")
 	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
 
-	require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
 	time.Sleep(alertUpdateDelay)
 
 	alert = findAlert(t, hub, alert.Id)
@@ -815,4 +828,294 @@ func TestSystemEditBeforeFirstDataKeepsAlertTriggered(t *testing.T) {
 		waitForSystemAlert(time.Second)
 		fixture.assertTriggered(t, false, "Alert should be resolved by reported data")
 	})
+}
+
+func TestServiceStatusUnknownZeroRowsPreservesPending(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+
+	deleteSystemdServices(t, hub, systemRecord.Id)
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount(), "unknown zero-row snapshot must preserve pending state")
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusDurationMaturesAcrossOmittedSystemdPayloads(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"), "deviation should not trigger before duration elapses")
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"), "pending deviation should mature across omitted payloads")
+	assert.Equal(t, 1, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusCollectorDisabledCancelsPending(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	gatedHub := &toggleGatedHub{TestHub: hub}
+	gatedHub.enabled.Store(true)
+	am := alerts.NewAlertManager(gatedHub)
+	payload := &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}
+
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, payload))
+	time.Sleep(alertUpdateDelay)
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	gatedHub.enabled.Store(false)
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, payload))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount(), "disabled collector should cancel pending state")
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+
+	gatedHub.enabled.Store(true)
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, payload))
+	time.Sleep(alertUpdateDelay)
+	assert.Equal(t, 0, hub.TestMailer.TotalSend(), "re-enabling collector should not trigger immediately")
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, payload))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 1, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusQueryErrorPreservesState(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alertA, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, findAlert(t, hub, alertA.Id).GetInt("triggered"))
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+
+	alertB, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 1, "min": 2, "target": "sshd", "triggered": 1,
+	})
+	require.NoError(t, err)
+	require.True(t, am.BackdatePendingServiceAlert(alertA.Id, 2*time.Minute))
+
+	_, err = hub.DB().NewQuery("ALTER TABLE systemd_services RENAME TO systemd_services_unavailable").Execute()
+	require.NoError(t, err)
+
+	err = am.HandleServiceAlerts(systemRecord, &system.CombinedData{})
+	require.Error(t, err, "systemd_services query error should be returned")
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount(), "query error must leave pending state unchanged")
+	assert.Equal(t, 0, findAlert(t, hub, alertA.Id).GetInt("triggered"))
+	assert.Equal(t, 1, findAlert(t, hub, alertB.Id).GetInt("triggered"), "query error must leave triggered state unchanged")
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusMissingDataDoesNotResolveTriggeredAlert(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx", "triggered": 1,
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"), "missing service data must not resolve triggered alert")
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusConfirmedEmptySnapshotDoesNotTriggerOrResolve(t *testing.T) {
+	confirmedEmptyCases := []struct {
+		name  string
+		setup func(t *testing.T, systemRecord *core.Record) *system.CombinedData
+	}{
+		{
+			name: "fresh empty marker",
+			setup: func(t *testing.T, _ *core.Record) *system.CombinedData {
+				return &system.CombinedData{SystemdServicesUpdated: true}
+			},
+		},
+		{
+			name: "info service count zero",
+			setup: func(t *testing.T, systemRecord *core.Record) *system.CombinedData {
+				systemRecord.Set("info", system.Info{Services: []uint16{0, 0}})
+				return &system.CombinedData{}
+			},
+		},
+	}
+
+	for _, tc := range confirmedEmptyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("pending cancelled", func(t *testing.T) {
+				hub, user := beszelTests.GetHubWithUser(t)
+				defer hub.Cleanup()
+
+				systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+				require.NoError(t, err)
+				systemRecord := systems[0]
+
+				alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+					"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+					"value": 0, "min": 2, "target": "nginx",
+				})
+				require.NoError(t, err)
+
+				setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+				am := hub.GetAlertManager()
+				require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{
+					SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+				}))
+				time.Sleep(alertUpdateDelay)
+				assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+				assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+				assert.Equal(t, 0, hub.TestMailer.TotalSend())
+
+				deleteSystemdServices(t, hub, systemRecord.Id)
+				data := tc.setup(t, systemRecord)
+				require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+				time.Sleep(alertUpdateDelay)
+
+				assert.Equal(t, 0, am.GetPendingServiceAlertsCount(), "confirmed empty snapshot should cancel pending state")
+				assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+				assert.Equal(t, 0, hub.TestMailer.TotalSend())
+			})
+
+			t.Run("triggered preserved", func(t *testing.T) {
+				hub, user := beszelTests.GetHubWithUser(t)
+				defer hub.Cleanup()
+
+				systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+				require.NoError(t, err)
+				systemRecord := systems[0]
+
+				alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+					"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+					"value": 0, "min": 2, "target": "nginx", "triggered": 1,
+				})
+				require.NoError(t, err)
+
+				am := hub.GetAlertManager()
+				data := tc.setup(t, systemRecord)
+				require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+				time.Sleep(alertUpdateDelay)
+
+				assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"), "confirmed empty snapshot must not resolve triggered alert")
+				assert.Equal(t, 0, hub.TestMailer.TotalSend())
+			})
+		})
+	}
+}
+
+func TestServiceStatusCollectorDisabledPreservesTriggeredAlert(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx", "triggered": 1,
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	gatedHub := &toggleGatedHub{TestHub: hub}
+	gatedHub.enabled.Store(false)
+	am := alerts.NewAlertManager(gatedHub)
+
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"), "disabled collector must preserve triggered state")
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
 }

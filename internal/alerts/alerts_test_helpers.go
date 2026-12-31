@@ -111,6 +111,18 @@ func (am *AlertManager) BackdatePendingServiceAlert(alertID string, age time.Dur
 	return true
 }
 
+func (am *AlertManager) SnapshotKnownContainersForTest(systemID string) (map[string]time.Time, uint64) {
+	return am.snapshotKnownContainers(systemID)
+}
+
+func (am *AlertManager) MergeKnownContainersForTest(systemID string, gen uint64, observed map[string]time.Time) {
+	am.mergeKnownContainers(systemID, gen, observed)
+}
+
+func (am *AlertManager) ClearKnownContainersForTest(systemID string) {
+	am.clearKnownContainers(systemID)
+}
+
 func ResolveStatusAlerts(app core.App) error {
 	return resolveStatusAlerts(app)
 }

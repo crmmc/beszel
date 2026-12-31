@@ -33,19 +33,26 @@ type serviceAlertInfo struct {
 }
 
 func (am *AlertManager) HandleServiceAlerts(systemRecord *core.Record, data *system.CombinedData) error {
-	if !am.collectorEnabled(systemRecord.Id, shared.CollectorSystemd) {
-		return nil
-	}
 	alerts := am.alertsCache.GetAlertsByName(systemRecord.Id, "ServiceStatus")
 	if len(alerts) == 0 {
 		return nil
 	}
-	if len(data.SystemdServices) == 0 {
+	if !am.collectorEnabled(systemRecord.Id, shared.CollectorSystemd) {
 		am.cancelPendingServiceAlerts(alerts)
 		return nil
 	}
+	rows, err := am.queryLatestServiceStates(systemRecord.Id)
+	if err != nil {
+		return err
+	}
+	if len(rows) == 0 {
+		if confirmedEmptySystemdSnapshot(systemRecord, data) {
+			am.cancelPendingServiceAlerts(alerts)
+		}
+		return nil
+	}
 
-	serviceStates := mapServiceStates(data.SystemdServices)
+	serviceStates := mapServiceStates(rows)
 	for _, alertData := range alerts {
 		if alertData.Target == "" {
 			am.cancelPendingServiceAlert(alertData.Id)
@@ -60,10 +67,10 @@ func (am *AlertManager) HandleServiceAlerts(systemRecord *core.Record, data *sys
 	return nil
 }
 
-func mapServiceStates(services []*systemd.Service) map[string]systemd.ServiceState {
-	states := make(map[string]systemd.ServiceState, len(services))
-	for _, svc := range services {
-		states[svc.Name] = svc.State
+func mapServiceStates(rows []serviceStateRow) map[string]systemd.ServiceState {
+	states := make(map[string]systemd.ServiceState, len(rows))
+	for _, row := range rows {
+		states[row.Name] = row.State
 	}
 	return states
 }

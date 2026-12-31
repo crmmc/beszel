@@ -27,8 +27,11 @@ type AlertManager struct {
 	servicePendingAlerts   sync.Map
 	processPendingAlerts   sync.Map
 	containerAlertInFlight sync.Map
+	containerKnownMu       sync.Mutex
+	containerKnown         map[string]map[string]time.Time
+	containerKnownGen      map[string]uint64
 	alertsCache            *AlertsCache
-	networkMonitors *networkMonitorCache
+	networkMonitors        *networkMonitorCache
 }
 
 type AlertMessageData struct {
@@ -134,6 +137,8 @@ func (am *AlertManager) bindEvents() {
 	am.bindNetworkMonitorAlertEvents()
 	am.hub.OnRecordAfterUpdateSuccess("alerts").BindFunc(updateHistoryOnAlertUpdate)
 	am.hub.OnRecordAfterDeleteSuccess("alerts").BindFunc(resolveHistoryOnAlertDelete)
+	am.hub.OnRecordAfterDeleteSuccess("alerts").BindFunc(am.clearKnownContainersOnAlertDelete)
+	am.hub.OnRecordAfterDeleteSuccess("systems").BindFunc(am.clearKnownContainersOnSystemDelete)
 	am.hub.OnRecordAfterUpdateSuccess("smart_devices").BindFunc(am.handleSmartDeviceAlert)
 	am.hub.OnRecordAfterCreateSuccess("zfs_pools").BindFunc(am.handleZfsPoolCreateAlert)
 	am.hub.OnRecordAfterUpdateSuccess("zfs_pools").BindFunc(am.handleZfsPoolAlert)

@@ -1,7 +1,6 @@
 package alerts
 
 import (
-	"encoding/json"
 	"strings"
 	"time"
 
@@ -10,7 +9,6 @@ import (
 
 	"ganigeorgiev.com/pocketbase/dbx"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
-	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
 var dockerAlertNames = map[string]struct{}{
@@ -121,12 +119,21 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 	if !am.collectorEnabled(systemRecord.Id, shared.CollectorDocker) {
 		return nil
 	}
+	known, knownGen := am.snapshotKnownContainers(systemRecord.Id)
 	allAlerts := am.alertsCache.GetSystemAlerts(systemRecord.Id)
 	var dockerAlerts []CachedAlertData
+	hasEmptyTargetState := false
 	for _, a := range allAlerts {
-		if IsDockerAlert(a.Name) {
-			dockerAlerts = append(dockerAlerts, a)
+		if !IsDockerAlert(a.Name) {
+			continue
 		}
+		dockerAlerts = append(dockerAlerts, a)
+		if a.Name == "DockerState" && a.Target == "" {
+			hasEmptyTargetState = true
+		}
+	}
+	if !hasEmptyTargetState {
+		am.clearKnownContainers(systemRecord.Id)
 	}
 	if len(dockerAlerts) == 0 {
 		return nil
@@ -145,11 +152,7 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 		}
 	}
 
-	containerStats := []struct {
-		Stats   []byte         `db:"stats"`
-		Created types.DateTime `db:"created"`
-	}{}
-
+	rows := []containerStatRow{}
 	err := am.hub.DB().
 		Select("stats", "created").
 		From("container_stats").
@@ -161,10 +164,12 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 			},
 		)).
 		OrderBy("created").
-		All(&containerStats)
-	if err != nil || len(containerStats) == 0 {
+		All(&rows)
+	if err != nil || len(rows) == 0 {
 		return err
 	}
+
+	samples := parseContainerStatSamples(rows)
 
 	for _, alertData := range dockerAlerts {
 		min := max(1, alertData.Min)
@@ -181,32 +186,25 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 
 		isEmptyTargetState := alertData.Target == "" && alertData.Name == "DockerState"
 		isEmptyTargetMetric := alertData.Target == "" && (alertData.Name == "DockerCPU" || alertData.Name == "DockerMemory")
-		if isEmptyTargetState {
-			statePerContainer = make(map[string]*containerStateMetric)
-		}
 		if isEmptyTargetMetric {
 			perContainer = make(map[string]*containerMetric)
 		}
 
-		for _, stat := range containerStats {
-			statTime := stat.Created.Time().Add(-containerStatCreatedSkew)
-			if statTime.Before(alertTime) {
-				continue
-			}
-
-			var containers []container.Stats
-			if err := json.Unmarshal(stat.Stats, &containers); err != nil {
-				continue
-			}
-			statSampleCount++
-
-			if alertData.Target != "" && alertData.Name == "DockerState" {
-				// Specific-target DockerState: a missing target in a sample means the
-				// container is not running (Docker API /containers/json only returns
-				// running containers). Treat absence as an "exited" data point.
+		switch {
+		case isEmptyTargetState:
+			statePerContainer = evaluateEmptyTargetDockerState(samples, alertData, specificTargets, alertTime, known)
+			am.mergeKnownContainers(systemRecord.Id, knownGen, known)
+		case alertData.Target != "" && alertData.Name == "DockerState":
+			// Specific-target DockerState: a missing target in a sample means the
+			// container is not running (Docker API /containers/json only returns
+			// running containers). Treat absence as an "exited" data point.
+			for _, sample := range samples {
+				if sample.statTime.Before(alertTime) {
+					continue
+				}
 				found := false
-				for i := range containers {
-					c := &containers[i]
+				for i := range sample.containers {
+					c := &sample.containers[i]
 					if c.Name != alertData.Target {
 						continue
 					}
@@ -230,7 +228,14 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 						maxDeviation = dev
 					}
 				}
-			} else {
+			}
+		default:
+			for _, sample := range samples {
+				if sample.statTime.Before(alertTime) {
+					continue
+				}
+				statSampleCount++
+				containers := sample.containers
 				targetMatched := alertData.Target == ""
 				for i := range containers {
 					c := &containers[i]
@@ -260,12 +265,6 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 					}
 
 					switch alertData.Name {
-					case "DockerState":
-						expectedState := uint8(alertData.Value)
-						dev := containerDeviation(c, expectedState)
-						if isEmptyTargetState {
-							recordContainerStateMetric(statePerContainer, c.Name, dev)
-						}
 					case "DockerCPU":
 						if isEmptyTargetMetric {
 							m := perContainer[c.Name]
