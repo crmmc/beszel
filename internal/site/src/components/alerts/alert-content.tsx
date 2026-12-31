@@ -1,28 +1,26 @@
+import { useStore } from "@nanostores/react"
 import { Plural, Trans } from "@lingui/react/macro"
 import { lazy, Suspense, useEffect, useState } from "react"
 import { Switch } from "@/components/ui/switch"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { AlertDraftInput, AlertTargetRename } from "@/lib/alert-drafts"
+import {
+	convertToUnit,
+	getAlertRange,
+	getInputRange,
+	getUnitIndex,
+	normalizeAlertInput,
+	toDisplayValue,
+	toStoredValue,
+} from "@/lib/alert-thresholds"
+import { Unit } from "@/lib/enums"
+import { $userSettings } from "@/lib/stores"
 import { cn } from "@/lib/utils"
-import type { AlertInfo, AlertRecord, AlertUnit, SystemRecord } from "@/types"
+import type { AlertInfo, AlertRecord, SystemRecord } from "@/types"
 
 const Slider = lazy(() => import("@/components/ui/slider"))
 const MultiAlertContent = lazy(() => import("./multi-alert-content"))
-
-function getUnitIndex(units: AlertUnit[], value: number) {
-	if (value <= units[0].max) {
-		return 0
-	}
-	for (let i = units.length - 1; i > 0; i--) {
-		const { min, max, factor } = units[i]
-		const val = value / factor
-		if (val >= min && val <= max) {
-			return i
-		}
-	}
-	return 0
-}
 
 export interface AlertContentProps {
 	alertKey: string
@@ -55,8 +53,6 @@ export function AlertContent(props: AlertContentProps) {
 }
 
 function SingleAlertContent({ alertKey, data: alertData, alert, global = false, draft }: AlertContentProps) {
-	const { name } = alertData
-
 	const singleDescription = alertData.singleDesc?.()
 	const noDuration = alertData.noDuration === true
 	const noThreshold = !!singleDescription || alertData.noThreshold === true
@@ -65,16 +61,18 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 
 	const [checked, setChecked] = useState(global ? false : !!alert)
 	const [min, setMin] = useState(alert?.min || (noDuration ? 0 : 10))
-	const [unitIndex, setUnitIndex] = useState(() => (units ? getUnitIndex(units, alert?.value ?? 0) : 0))
+	const storedValue = alert?.value ?? (noThreshold ? 0 : (alertData.start ?? 80))
+	const { unitTemp } = useStore($userSettings, { keys: ["unitTemp"] })
+	// biome-ignore lint/suspicious/noDoubleEquals: settings form stores the unit as a string
+	const fahrenheit = alertKey === "Temperature" && unitTemp == Unit.Fahrenheit
+	const [unitIndex, setUnitIndex] = useState(() => (units ? getUnitIndex(units, storedValue) : 0))
 	const unit = units?.[unitIndex]
 	const factor = unit?.factor ?? 1
-	const [value, setValue] = useState(() =>
-		Number(((alert?.value ?? (noThreshold ? 0 : (alertData.start ?? 80))) / factor).toFixed(6))
-	)
-	const unitLabel = unit?.unit ?? alertData.unit
-	const valueMin = unit?.min ?? alertData.min ?? 1
-	const valueMax = unit?.max ?? alertData.max ?? 99
-	const valueStep = unit?.step ?? alertData.step ?? 1
+	const unitLabel = fahrenheit ? "°F" : (unit?.unit ?? alertData.unit)
+	const { min: valueMin, max: valueMax, step: valueStep = 1 } = unit ?? alertData
+	const { min: inputMin, step: inputStep } = unit ? getInputRange(unit) : { min: valueMin, step: valueStep }
+	const [rangeMin, rangeMax] = getAlertRange(fahrenheit, valueMin, valueMax)
+	const [value, setValue] = useState(() => toDisplayValue(storedValue, fahrenheit, factor))
 
 	const Icon = alertData.icon
 
@@ -82,29 +80,31 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 		if (global) return
 		setChecked(!!alert)
 		setMin(alert?.min || (noDuration ? 0 : 10))
-		setValue(Number(((alert?.value ?? (noThreshold ? 0 : (alertData.start ?? 80))) / factor).toFixed(6)))
+		setValue(toDisplayValue(alert?.value ?? (noThreshold ? 0 : (alertData.start ?? 80)), fahrenheit, factor))
 	}, [alert, alertData.start, global, noDuration, noThreshold, factor])
 
-	function sendUpsert(min: number, value: number) {
-		draft.onUpsert({ name: alertKey, value: Number((value * factor).toFixed(6)), min })
+	function sendUpsert(min: number, value: number, valueFactor = factor) {
+		draft.onUpsert({ name: alertKey, value: toStoredValue(value, fahrenheit, valueFactor), min })
 	}
 
 	return (
 		<div className="rounded-lg border border-muted-foreground/15 hover:border-muted-foreground/20 transition-colors duration-100 group">
 			<label
-				htmlFor={`s${name}`}
+				htmlFor={`s-${alertKey}`}
 				className={cn("flex flex-row items-center justify-between gap-4 cursor-pointer p-4", {
-					"pb-0": checked,
+					"pb-0": checked && hasControls,
 				})}
 			>
 				<div className="grid gap-1 select-none">
 					<p className="font-semibold flex gap-3 items-center">
 						<Icon className="h-4 w-4 opacity-85" /> {alertData.name()}
 					</p>
-					{!checked && <span className="block text-sm text-muted-foreground">{alertData.desc()}</span>}
+					{(!checked || !hasControls) && (
+						<span className="block text-sm text-muted-foreground">{alertData.desc()}</span>
+					)}
 				</div>
 				<Switch
-					id={`s${name}`}
+					id={`s-${alertKey}`}
 					checked={checked}
 					onCheckedChange={(newChecked) => {
 						setChecked(newChecked)
@@ -120,8 +120,10 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 				<div className="grid sm:grid-cols-2 mt-1.5 gap-5 px-4 pb-5 tabular-nums text-muted-foreground">
 					<Suspense fallback={<div className="h-10" />}>
 						{valueOptions && (
-							<div>
-								<p className="text-sm block h-6">{valueOptions.label()}</p>
+							<div className="col-span-full">
+								<p id={`v-${alertKey}`} className="text-sm block h-6">
+									{valueOptions.label()}
+								</p>
 								<Select
 									value={String(value)}
 									onValueChange={(next) => {
@@ -130,7 +132,7 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 										sendUpsert(min, val)
 									}}
 								>
-									<SelectTrigger className="h-8 w-44">
+									<SelectTrigger aria-labelledby={`v-${alertKey}`} className="h-8 w-full sm:w-64">
 										<SelectValue />
 									</SelectTrigger>
 									<SelectContent>
@@ -144,10 +146,19 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 							</div>
 						)}
 						{!noThreshold && !valueOptions && (
-							<div>
-								<p id={`v${name}`} className="text-sm block h-6">
+							<div className={cn(noDuration && "col-span-full")}>
+								<p id={`v-${alertKey}`} className="text-sm block h-6">
 									{units && (
-										<Select value={String(unitIndex)} onValueChange={(next) => setUnitIndex(Number(next))}>
+										<Select
+											value={String(unitIndex)}
+											onValueChange={(index) => {
+												const next = units[Number(index)]
+												const clamped = convertToUnit(value, factor, next)
+												setUnitIndex(Number(index))
+												setValue(clamped)
+												sendUpsert(min, clamped, next.factor)
+											}}
+										>
 											<SelectTrigger className="h-6 w-24 mb-1 text-xs">
 												<SelectValue />
 											</SelectTrigger>
@@ -160,7 +171,14 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 											</SelectContent>
 										</Select>
 									)}
-									{alertData.invert ? (
+									{alertKey === "NetworkMonitorCert" ? (
+										<Trans>
+											Expires within{" "}
+											<strong className="text-foreground">
+												<Plural value={value} one="# day" other="# days" />
+											</strong>
+										</Trans>
+									) : alertData.invert ? (
 										<Trans>
 											Average drops below{" "}
 											<strong className="text-foreground">
@@ -180,29 +198,34 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 								</p>
 								<div className="flex gap-3 items-center">
 									<Slider
-										aria-labelledby={`v${name}`}
+										aria-labelledby={`v-${alertKey}`}
 										value={[value]}
 										onValueCommit={(val) => sendUpsert(min, val[0])}
 										onValueChange={(val) => setValue(val[0])}
 										step={valueStep}
-										min={valueMin}
-										max={valueMax}
+										min={rangeMin}
+										max={rangeMax}
 									/>
 									<Input
 										type="number"
+										aria-labelledby={`v-${alertKey}`}
 										value={value}
 										onChange={(e) => {
-											let val = parseFloat(e.target.value)
-											if (!Number.isNaN(val)) {
-												val = Math.min(val, valueMax)
-												val = Math.max(val, valueMin)
+											const parsed = parseFloat(e.target.value)
+											if (!Number.isNaN(parsed)) {
+												const val = normalizeAlertInput(parsed, {
+													unit,
+													isCert: alertKey === "NetworkMonitorCert",
+													min: inputMin,
+													max: valueMax,
+												})
 												setValue(val)
 												sendUpsert(min, val)
 											}
 										}}
-										step={valueStep}
-										min={valueMin}
-										max={valueMax}
+										step={inputStep}
+										min={inputMin ?? rangeMin}
+										max={rangeMax}
 										className="w-16 h-8 text-center px-1"
 									/>
 								</div>
@@ -210,7 +233,7 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 						)}
 						{!noDuration && (
 							<div className={cn(singleDescription && "col-span-full lowercase")}>
-								<p id={`t${name}`} className="text-sm block h-6 first-letter:uppercase">
+								<p id={`t-${alertKey}`} className="text-sm block h-6 first-letter:uppercase">
 									{singleDescription && (
 										<>
 											{singleDescription}
@@ -224,7 +247,7 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 								</p>
 								<div className="flex gap-3 items-center">
 									<Slider
-										aria-labelledby={`t${name}`}
+										aria-labelledby={`t-${alertKey}`}
 										value={[min]}
 										onValueCommit={(val) => sendUpsert(val[0], value)}
 										onValueChange={(val) => setMin(val[0])}
@@ -233,6 +256,7 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 									/>
 									<Input
 										type="number"
+										aria-labelledby={`t-${alertKey}`}
 										value={min}
 										onChange={(e) => {
 											let val = parseInt(e.target.value, 10)
@@ -250,6 +274,9 @@ function SingleAlertContent({ alertKey, data: alertData, alert, global = false, 
 							</div>
 						)}
 					</Suspense>
+					{checked && alertData.note && (
+						<span className="block col-span-full text-sm text-muted-foreground -mt-3">{alertData.note()}</span>
+					)}
 				</div>
 			)}
 		</div>
