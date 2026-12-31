@@ -478,3 +478,44 @@ func TestCapabilityRefreshDefaults(t *testing.T) {
 	require.Equal(t, 5*time.Minute, capabilityRefreshInterval)
 	require.Equal(t, 5*time.Second, capabilityRefreshTimeout)
 }
+
+func TestCapabilityRefreshVersionGate(t *testing.T) {
+	for _, version := range []string{"0.18.7", "0.21.9"} {
+		t.Run("skips probe for "+version, func(t *testing.T) {
+			sys, app := newTestSystemWithHub(t)
+			sys.ctx = context.Background()
+			sys.setAgentVersion(semver.MustParse(version))
+			var requests atomic.Int32
+			sys.SetRequestFuncForTest(func(context.Context, common.WebSocketAction, any, any) error {
+				requests.Add(1)
+				return errors.New("unexpected capability probe")
+			})
+
+			require.NoError(t, sys.RefreshAgentCapabilities(context.Background()))
+			require.Zero(t, requests.Load())
+			cache, err := hubconfig.NewStore(app).GetCapabilities(sys.Id)
+			require.NoError(t, err)
+			require.NotNil(t, cache)
+			require.False(t, cache.DiscoverySupported)
+			require.Equal(t, version, cache.AgentVersion)
+			require.Contains(t, cache.Reason, "capability discovery")
+			require.NotZero(t, cache.RefreshedAt)
+			require.True(t, sys.CollectorAvailable(shared.CollectorSmart))
+		})
+	}
+
+	t.Run("probes at minimum supported version", func(t *testing.T) {
+		sys, app := newTestSystemWithHub(t)
+		sys.ctx = context.Background()
+		sys.setAgentVersion(semver.MustParse("0.22.0"))
+		rec := newCapabilityProbeRecorder()
+		sys.SetRequestFuncForTest(capabilityProbeFunc(rec, availableDockerProbe))
+
+		require.NoError(t, sys.RefreshAgentCapabilities(context.Background()))
+		require.EqualValues(t, 1, rec.requests.Load())
+		cache, err := hubconfig.NewStore(app).GetCapabilities(sys.Id)
+		require.NoError(t, err)
+		require.NotNil(t, cache)
+		require.True(t, cache.DiscoverySupported)
+	})
+}

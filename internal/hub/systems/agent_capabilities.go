@@ -5,6 +5,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/blang/semver"
+	"github.com/henrygd/beszel"
 	"github.com/henrygd/beszel/internal/common"
 	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	hubconfig "github.com/henrygd/beszel/internal/hub/agentconfig"
@@ -136,21 +138,16 @@ func (sys *System) refreshAgentCapabilities(ctx context.Context) error {
 	sys.capabilitiesNeedRefresh.Store(false)
 	sys.capabilitiesLastAttempt.Store(time.Now().UnixNano())
 
+	if version := sys.getAgentVersion(); !version.EQ(semver.Version{}) && version.LT(beszel.MinVersionAgentCapabilities) {
+		reason := "agent version " + version.String() + " does not support capability discovery (requires " + beszel.MinVersionAgentCapabilities.String() + "+)"
+		return sys.saveUnsupportedCapabilities(reason, time.Now().Unix())
+	}
+
 	var report shared.CapabilityReport
 	err := sys.request(ctx, common.GetAgentCapabilities, nil, &report)
 	now := time.Now().Unix()
 	if isUnsupportedAgentConfigError(err) {
-		cache := shared.CapabilityCache{
-			DiscoverySupported: false,
-			Reason:             err.Error(),
-			AgentVersion:       sys.getAgentVersion().String(),
-			RefreshedAt:        now,
-		}
-		if saveErr := hubconfig.NewStore(sys.manager.hub).SaveCapabilities(sys.Id, cache); saveErr != nil {
-			return saveErr
-		}
-		sys.setAgentCapabilities(&cache)
-		return nil
+		return sys.saveUnsupportedCapabilities(err.Error(), now)
 	}
 	if err != nil {
 		return err
@@ -158,6 +155,20 @@ func (sys *System) refreshAgentCapabilities(ctx context.Context) error {
 	cache, err := buildCapabilityCache(report, sys.getAgentVersion().String(), now)
 	if err != nil {
 		return err
+	}
+	if err := hubconfig.NewStore(sys.manager.hub).SaveCapabilities(sys.Id, cache); err != nil {
+		return err
+	}
+	sys.setAgentCapabilities(&cache)
+	return nil
+}
+
+func (sys *System) saveUnsupportedCapabilities(reason string, refreshedAt int64) error {
+	cache := shared.CapabilityCache{
+		DiscoverySupported: false,
+		Reason:             reason,
+		AgentVersion:       sys.getAgentVersion().String(),
+		RefreshedAt:        refreshedAt,
 	}
 	if err := hubconfig.NewStore(sys.manager.hub).SaveCapabilities(sys.Id, cache); err != nil {
 		return err

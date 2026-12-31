@@ -2,10 +2,12 @@ package agent
 
 import (
 	"log/slog"
+	"strings"
 
 	"github.com/blang/semver"
 	"github.com/fxamacker/cbor/v2"
 	"github.com/henrygd/beszel"
+	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/common"
 	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/container"
@@ -43,6 +45,36 @@ func hubFormatFromSSHVersion(v semver.Version) hubDataFormat {
 		return hubDataFormatLegacyFork
 	}
 	return hubDataFormatModern
+}
+
+// hubFormatFromEnv returns an operator-forced WebSocket layout from HUB_FORMAT
+// (or BESZEL_AGENT_HUB_FORMAT). Pre-merge fork hubs that never send a policy or
+// CombinedDataVersion marker stay on the safe layout; setting legacy-fork keeps
+// their container State and Processes fields populated.
+func hubFormatFromEnv() (hubDataFormat, bool) {
+	value, exists := utils.GetEnv("HUB_FORMAT")
+	if !exists {
+		return hubDataFormatUnknown, false
+	}
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "", "auto", "unknown":
+		return hubDataFormatUnknown, false
+	case "legacy-fork", "legacy":
+		return hubDataFormatLegacyFork, true
+	case "modern":
+		return hubDataFormatModern, true
+	default:
+		slog.Warn("Ignoring invalid HUB_FORMAT", "value", value, "expected", "legacy-fork or modern")
+		return hubDataFormatUnknown, false
+	}
+}
+
+func newWebSocketHubFormatTracker() hubFormatTracker {
+	tracker := newHubFormatTracker("ws")
+	if format, ok := hubFormatFromEnv(); ok {
+		tracker.apply(format)
+	}
+	return tracker
 }
 
 // learnHubDataFormat returns the format implied by a verified hub request, or

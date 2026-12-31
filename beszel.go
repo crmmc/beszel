@@ -31,3 +31,6 @@ var MinVersionNetworkMonitors = semver.MustParse("0.20.0")
 // MinVersionMonitorOptions is the minimum agent version that honors a monitor's IP version
 // and accepted status codes.
 var MinVersionMonitorOptions = semver.MustParse("0.22.0")
+
+// MinVersionAgentCapabilities is the minimum agent version that supports capability discovery.
+var MinVersionAgentCapabilities = semver.MustParse("0.22.0")

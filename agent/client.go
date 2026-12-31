@@ -108,6 +108,9 @@ func newWebSocketClient(agent *Agent) (client *WebSocketClient, err error) {
 	client.hubRequest = &common.HubRequest[cbor.RawMessage]{}
 	client.fingerprint = agent.getFingerprint()
 	client.hubFormat = newHubFormatTracker("ws")
+	if format, ok := hubFormatFromEnv(); ok {
+		client.hubFormat.format = format
+	}
 
 	return client, nil
 }
@@ -296,7 +299,7 @@ func (client *WebSocketClient) Connect() (err error) {
 	client.connMu.Lock()
 	client.Conn = conn
 	client.hubVerified = false
-	client.hubFormat = newHubFormatTracker("ws")
+	client.hubFormat = newWebSocketHubFormatTracker()
 	client.markInbound()
 	client.connMu.Unlock()
 
