@@ -5,6 +5,7 @@ package agent
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -214,4 +215,96 @@ func TestIntelSysfsMapsOpportunisticMemoryAndUsage(t *testing.T) {
 	assert.Equal(t, 37.0, gpu.Usage)
 	assert.Equal(t, utils.BytesToMegabytes(1073741824), gpu.MemoryUsed)
 	assert.Equal(t, utils.BytesToMegabytes(2147483648), gpu.MemoryTotal)
+}
+
+func receiveIntelTestSleep(t *testing.T, sleeps <-chan time.Duration, done <-chan struct{}) time.Duration {
+	t.Helper()
+	select {
+	case delay := <-sleeps:
+		return delay
+	case <-done:
+		t.Fatal("Intel sysfs collector exited instead of idling while disabled")
+	case <-time.After(5 * time.Second):
+		t.Fatal("Intel sysfs collector did not sleep while disabled")
+	}
+	return 0
+}
+
+func TestIntelSysfsPausesWhileDisabled(t *testing.T) {
+	root, cardPath, hwmonPath := setupIntelSysfsTest(t)
+	oldSleep := intelSysfsSleep
+	t.Cleanup(func() { intelSysfsSleep = oldSleep })
+
+	devicePath := filepath.Join(cardPath, "device")
+	writeIntelSysfsFile(t, devicePath, "vendor", "0x8086\n")
+	writeIntelSysfsFile(t, hwmonPath, "name", "xe\n")
+	writeIntelSysfsFile(t, hwmonPath, "energy1_input", "1000000\n")
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	gm.ApplyPolicy(false)
+
+	// Discovery must not run while disabled: point at a missing root until enable.
+	drmSysfsRoot = filepath.Join(root, "absent")
+	require.False(t, gm.updateIntelSysfsGpuData(cardPath, hwmonPath), "writer guard must reject data while disabled")
+	gm.Lock()
+	require.Empty(t, gm.GpuDataMap)
+	gm.Unlock()
+
+	sleeps := make(chan time.Duration, 8)
+	resume := make(chan bool, 1)
+	intelSysfsSleep = func(delay time.Duration) {
+		select {
+		case sleeps <- delay:
+		case <-time.After(5 * time.Second):
+			runtime.Goexit()
+		}
+		select {
+		case next := <-resume:
+			if !next {
+				runtime.Goexit()
+			}
+		case <-time.After(5 * time.Second):
+			runtime.Goexit()
+		}
+	}
+
+	var collectErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		collectErr = gm.collectIntelSysfsStats()
+	}()
+
+	delay := receiveIntelTestSleep(t, sleeps, done)
+	if delay != time.Second {
+		resume <- false
+		require.Equal(t, time.Second, delay, "disabled Intel sysfs loop must use the 1s idle cadence")
+		return
+	}
+	gm.Lock()
+	assert.Empty(t, gm.GpuDataMap, "disabled loop must not publish GPU data")
+	gm.Unlock()
+
+	drmSysfsRoot = root
+	gm.ApplyPolicy(true)
+	resume <- true
+
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		gpu := gm.GpuDataMap["card0"]
+		return gpu != nil && gpu.Count > 0
+	}, 5*time.Second, 10*time.Millisecond, "Intel sysfs collection must resume after enable")
+
+	delay = receiveIntelTestSleep(t, sleeps, done)
+	resume <- false
+	assert.Equal(t, 3*time.Second, delay)
+
+	select {
+	case <-done:
+		require.NoError(t, collectErr)
+	case <-time.After(5 * time.Second):
+		t.Fatal("Intel sysfs collector did not stop")
+	}
 }

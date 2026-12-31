@@ -81,6 +81,8 @@ type systemdManager struct {
 	refreshInterval time.Duration
 	enabled         bool
 	refreshNow      chan struct{}
+	collectGen      uint64
+	refreshStats    func(gen uint64) bool
 }
 
 // isSystemdAvailable checks if systemd is used on the system to avoid unnecessary connection attempts (#1548)
@@ -135,20 +137,25 @@ func newSystemdManager() (*systemdManager, error) {
 	return manager, nil
 }
 
-func (sm *systemdManager) startWorker() {
+// startWorker starts the refresh worker if it is not running and reports
+// whether a fresh worker was started.
+func (sm *systemdManager) startWorker() bool {
 	if sm.refreshNow == nil {
-		return
+		return false
 	}
 	sm.Lock()
 	if sm.isRunning {
 		sm.Unlock()
-		return
+		return false
 	}
 	sm.isRunning = true
 	sm.Unlock()
 	go sm.runWorker()
+	return true
 }
 
+// runWorker refreshes systemd service stats on the configured interval and
+// collects immediately when the policy changes.
 func (sm *systemdManager) runWorker() {
 	wasEnabled := false
 	for {
@@ -160,12 +167,14 @@ func (sm *systemdManager) runWorker() {
 		}
 		if !wasEnabled {
 			wasEnabled = true
-			_ = sm.getServiceStats(nil, true)
+			sm.collectServices()
 		}
 		timer := time.NewTimer(interval)
 		select {
 		case <-timer.C:
-			_ = sm.getServiceStats(nil, true)
+			if _, enabled := sm.currentRefreshPolicy(); enabled {
+				sm.collectServices()
+			}
 		case <-sm.refreshNow:
 			if !timer.Stop() {
 				select {
@@ -173,8 +182,45 @@ func (sm *systemdManager) runWorker() {
 				default:
 				}
 			}
+			if _, enabled := sm.currentRefreshPolicy(); enabled {
+				sm.collectServices()
+			}
 		}
 	}
+}
+
+// collectServices bumps the collection generation and fetches service stats.
+// Freshness is marked only when the collection succeeded and its generation is
+// still current and the manager is enabled.
+func (sm *systemdManager) collectServices() {
+	sm.Lock()
+	sm.collectGen++
+	gen := sm.collectGen
+	sm.Unlock()
+	refresh := sm.refreshStats
+	var ok bool
+	if refresh != nil {
+		ok = refresh(gen)
+	} else {
+		_, ok = sm.fetchServiceStats()
+	}
+	if ok {
+		sm.markFreshIfEnabled(gen)
+	}
+}
+
+// markFreshIfEnabled marks the service map fresh only when the completed
+// collection is still the current one and the manager is enabled.
+func (sm *systemdManager) markFreshIfEnabled(gen uint64) {
+	sm.Lock()
+	defer sm.Unlock()
+	if sm.collectGen != gen {
+		return
+	}
+	if _, enabled := sm.currentRefreshPolicy(); !enabled {
+		return
+	}
+	sm.hasFreshStats = true
 }
 
 func (sm *systemdManager) currentRefreshPolicy() (time.Duration, bool) {
@@ -189,17 +235,47 @@ func (sm *systemdManager) ApplyPolicy(policy shared.CollectorPolicy) {
 		interval = defaultSystemdRefreshInterval
 	}
 	sm.intervalMu.Lock()
+	oldInterval, oldEnabled := sm.refreshInterval, sm.enabled
+	changed := oldInterval != interval || oldEnabled != policy.Enabled
+	enabledChanged := oldEnabled != policy.Enabled
 	sm.refreshInterval = interval
 	sm.enabled = policy.Enabled
 	sm.intervalMu.Unlock()
-	if !policy.Enabled {
+
+	if sm.refreshNow == nil {
+		// Bare managers used by tests keep their original behavior.
+		if !policy.Enabled {
+			sm.Lock()
+			sm.hasFreshStats = false
+			sm.Unlock()
+		}
+		return
+	}
+
+	if enabledChanged {
 		sm.Lock()
 		sm.hasFreshStats = false
+		sm.collectGen++
 		sm.Unlock()
-	} else {
-		sm.startWorker()
 	}
-	sm.signalRefresh()
+
+	if !policy.Enabled {
+		if oldEnabled {
+			sm.signalRefresh()
+		}
+		return
+	}
+
+	started := sm.startWorker()
+	switch {
+	case !changed:
+		return
+	case started:
+		// A freshly started worker collects in runWorker's startup branch.
+		return
+	default:
+		sm.signalRefresh()
+	}
 }
 
 func (sm *systemdManager) signalRefresh() {
@@ -238,7 +314,6 @@ func (sm *systemdManager) getServiceStats(conn *dbus.Conn, refresh bool) []*syst
 	// }()
 
 	var services []*systemd.Service
-	var err error
 
 	if !refresh {
 		// return nil
@@ -251,10 +326,23 @@ func (sm *systemdManager) getServiceStats(conn *dbus.Conn, refresh bool) []*syst
 		return services
 	}
 
+	services, _ = sm.fetchServiceStatsWithConn(conn)
+	return services
+}
+
+// fetchServiceStats collects service stats without a caller-supplied D-Bus
+// connection. The bool reports success: false on D-Bus errors, true even for
+// a successful empty service list.
+func (sm *systemdManager) fetchServiceStats() ([]*systemd.Service, bool) {
+	return sm.fetchServiceStatsWithConn(nil)
+}
+
+func (sm *systemdManager) fetchServiceStatsWithConn(conn *dbus.Conn) ([]*systemd.Service, bool) {
+	var err error
 	if conn == nil || !conn.Connected() {
 		conn, err = dbus.NewSystemConnectionContext(context.Background())
 		if err != nil {
-			return nil
+			return nil, false
 		}
 		defer conn.Close()
 	}
@@ -262,9 +350,10 @@ func (sm *systemdManager) getServiceStats(conn *dbus.Conn, refresh bool) []*syst
 	units, err := conn.ListUnitsByPatternsContext(context.Background(), []string{"loaded"}, sm.patterns)
 	if err != nil {
 		slog.Error("Error listing systemd service units", "err", err)
-		return nil
+		return nil, false
 	}
 
+	var services []*systemd.Service
 	// Track which units are currently present to remove stale entries
 	currentUnits := make(map[string]struct{}, len(units))
 
@@ -286,8 +375,7 @@ func (sm *systemdManager) getServiceStats(conn *dbus.Conn, refresh bool) []*syst
 	}
 	sm.Unlock()
 
-	sm.hasFreshStats = true
-	return services
+	return services, true
 }
 
 // keepUnit reports whether a unit should be listed. Units that are loaded but

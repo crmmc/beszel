@@ -165,6 +165,9 @@ func (c *nvmlCollector) collect() {
 	}
 	c.gm.Lock()
 	defer c.gm.Unlock()
+	if c.gm.disabled.Load() {
+		return
+	}
 
 	for i, device := range c.devices {
 		id := fmt.Sprintf("%d", i)

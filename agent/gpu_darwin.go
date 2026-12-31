@@ -28,6 +28,11 @@ const (
 
 const appleGPUID = "0"
 
+var (
+	macmonSleep       = time.Sleep
+	powermetricsSleep = time.Sleep
+)
+
 // startPowermetricsCollector runs powermetrics --samplers gpu_power in a loop and updates
 // GPU usage and power. Requires root (sudo) on macOS. A single logical GPU is reported as id "0".
 func (gm *GPUManager) startPowermetricsCollector() {
@@ -39,18 +44,28 @@ func (gm *GPUManager) startPowermetricsCollector() {
 	go func() {
 		failures := 0
 		for {
-			if err := gm.collectPowermetrics(); err != nil {
+			if gm.disabled.Load() {
+				failures = 0
+				powermetricsSleep(time.Second)
+				continue
+			}
+			err := gm.collectPowermetrics()
+			if gm.disabled.Load() {
+				failures = 0
+				continue
+			}
+			if err != nil {
 				failures++
 				if failures > maxFailureRetries {
 					slog.Warn("powermetrics GPU collector failed repeatedly, stopping", "err", err)
 					break
 				}
 				slog.Warn("Error collecting macOS GPU data via powermetrics (may require sudo)", "err", err)
-				time.Sleep(retryWaitTime)
+				powermetricsSleep(retryWaitTime)
 				continue
 			}
 			failures = 0
-			time.Sleep(powermetricsPollInterval)
+			powermetricsSleep(powermetricsPollInterval)
 		}
 	}()
 }
@@ -58,9 +73,16 @@ func (gm *GPUManager) startPowermetricsCollector() {
 // collectPowermetrics runs powermetrics once and parses GPU usage and power from its output.
 func (gm *GPUManager) collectPowermetrics() error {
 	interval := strconv.Itoa(powermetricsSampleIntervalMs)
-	cmd := exec.Command(powermetricsCmd, "--samplers", "gpu_power", "-i", interval, "-n", "1")
+	ctx := gm.runContext()
+	cmd := exec.CommandContext(ctx, powermetricsCmd, "--samplers", "gpu_power", "-i", interval, "-n", "1")
 	cmd.Stderr = nil
 	out, err := cmd.Output()
+	if gm.disabled.Load() {
+		return errNoValidData
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
 	if err != nil {
 		return err
 	}
@@ -79,6 +101,9 @@ func (gm *GPUManager) collectPowermetrics() error {
 //	GPU idle residency:  99.03%
 //	GPU Power: 4 mW
 func (gm *GPUManager) parsePowermetricsData(output []byte) bool {
+	if gm.disabled.Load() {
+		return false
+	}
 	var idleResidency, powerMW float64
 	var gotIdle, gotPower bool
 
@@ -115,6 +140,9 @@ func (gm *GPUManager) parsePowermetricsData(output []byte) bool {
 
 	gm.Lock()
 	defer gm.Unlock()
+	if gm.disabled.Load() {
+		return false
+	}
 
 	if _, ok := gm.GpuDataMap[appleGPUID]; !ok {
 		gm.GpuDataMap[appleGPUID] = &system.GPUData{Name: "Apple GPU"}
@@ -143,19 +171,29 @@ func (gm *GPUManager) startMacmonCollector() {
 	go func() {
 		failures := 0
 		for {
-			if err := gm.collectMacmonPipe(); err != nil {
+			if gm.disabled.Load() {
+				failures = 0
+				macmonSleep(time.Second)
+				continue
+			}
+			err := gm.collectMacmonPipe()
+			if gm.disabled.Load() {
+				failures = 0
+				continue
+			}
+			if err != nil {
 				failures++
 				if failures > maxFailureRetries {
 					slog.Warn("macmon GPU collector failed repeatedly, stopping", "err", err)
 					break
 				}
 				slog.Warn("Error collecting macOS GPU data via macmon", "err", err)
-				time.Sleep(retryWaitTime)
+				macmonSleep(retryWaitTime)
 				continue
 			}
 			failures = 0
 			// `macmon pipe` is long-running; if it returns, wait a bit before restarting.
-			time.Sleep(retryWaitTime)
+			macmonSleep(retryWaitTime)
 		}
 	}()
 }
@@ -176,7 +214,8 @@ func (gm *GPUManager) collectMacmonPipe() (err error) {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command(macmonPath, "pipe", "-i", strconv.Itoa(macmonIntervalMs))
+	ctx := gm.runContext()
+	cmd := exec.CommandContext(ctx, macmonPath, "pipe", "-i", strconv.Itoa(macmonIntervalMs))
 	// Avoid blocking if macmon writes to stderr.
 	cmd.Stderr = io.Discard
 	stdout, err := cmd.StdoutPipe()
@@ -202,6 +241,12 @@ func (gm *GPUManager) collectMacmonPipe() (err error) {
 	scanner := bufio.NewScanner(stdout)
 	var hadSample bool
 	for scanner.Scan() {
+		if gm.disabled.Load() {
+			return errNoValidData
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {
 			continue
@@ -209,6 +254,12 @@ func (gm *GPUManager) collectMacmonPipe() (err error) {
 		if gm.parseMacmonLine(line) {
 			hadSample = true
 		}
+	}
+	if gm.disabled.Load() {
+		return errNoValidData
+	}
+	if ctx.Err() != nil {
+		return ctx.Err()
 	}
 	if scanErr := scanner.Err(); scanErr != nil {
 		return scanErr
@@ -221,6 +272,9 @@ func (gm *GPUManager) collectMacmonPipe() (err error) {
 
 // parseMacmonLine parses a single macmon JSON line and updates Apple GPU metrics.
 func (gm *GPUManager) parseMacmonLine(line []byte) bool {
+	if gm.disabled.Load() {
+		return false
+	}
 	var sample macmonSample
 	if err := json.Unmarshal(line, &sample); err != nil {
 		return false
@@ -242,6 +296,9 @@ func (gm *GPUManager) parseMacmonLine(line []byte) bool {
 
 	gm.Lock()
 	defer gm.Unlock()
+	if gm.disabled.Load() {
+		return false
+	}
 
 	gpu, ok := gm.GpuDataMap[appleGPUID]
 	if !ok {

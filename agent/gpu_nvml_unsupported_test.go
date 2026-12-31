@@ -20,6 +20,7 @@ func TestNewGPUManagerPriorityNvmlFallbackToNvidiaSmi(t *testing.T) {
 	gm, err := NewGPUManager()
 	require.NoError(t, err)
 	require.NotNil(t, gm)
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
 
 	waitGPUs(t, gm, "0")
 	gm.Lock()

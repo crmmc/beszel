@@ -3,10 +3,14 @@
 package agent
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/shirou/gopsutil/v4/common"
 
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/stretchr/testify/assert"
@@ -259,4 +263,41 @@ func TestUpdateFansSkipFans(t *testing.T) {
 	var stats system.Stats
 	a.updateFans(&stats)
 	assert.Nil(t, stats.Fans)
+}
+
+func TestFilterFansUsesSynchronizedSkipGPU(t *testing.T) {
+	base := context.WithValue(context.Background(), common.EnvKey, common.EnvMap{common.HostSysEnvKey: t.TempDir()})
+	config := &SensorConfig{context: base, baseContext: base}
+	t.Cleanup(config.cleanupSensorShadow)
+	fans := []fanSensor{
+		{key: "xe_fan1", path: "/x", chip: "xe"},
+		{key: "nct6798_fan1", path: "/y", chip: "nct6798"},
+	}
+
+	var wg sync.WaitGroup
+	stop := make(chan struct{})
+	wg.Add(1)
+	go func() {
+		defer wg.Done()
+		for i := 0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			config.setSkipGPU(i%2 == 0)
+		}
+	}()
+	for range 50 {
+		filtered := config.filterFans(fans)
+		hasNonGPU := false
+		for _, sensor := range filtered {
+			if sensor.key == "nct6798_fan1" {
+				hasNonGPU = true
+			}
+		}
+		require.True(t, hasNonGPU)
+	}
+	close(stop)
+	wg.Wait()
 }

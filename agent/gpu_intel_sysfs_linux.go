@@ -16,8 +16,9 @@ import (
 )
 
 var (
-	drmSysfsRoot  = "/sys/class/drm"
-	intelSysfsNow = time.Now
+	drmSysfsRoot    = "/sys/class/drm"
+	intelSysfsNow   = time.Now
+	intelSysfsSleep = time.Sleep
 )
 
 type intelSysfsEnergySnapshot struct {
@@ -49,26 +50,39 @@ func (gm *GPUManager) startIntelSysfsCollector() bool {
 // collectIntelSysfsStats collects Intel GPU metrics directly from DRM sysfs / hwmon.
 func (gm *GPUManager) collectIntelSysfsStats() error {
 	sysfsPollInterval := 3000 * time.Millisecond
-	cards, err := discoverIntelSysfsCards()
-	if err != nil {
-		return err
-	}
-	if len(cards) == 0 {
-		return errNoValidData
-	}
-
-	slog.Debug("Using sysfs for Intel GPU data collection", "cards", len(cards))
-	for _, card := range cards {
-		slog.Debug("Intel sysfs card detected", "card", filepath.Base(card.cardPath), "hwmon", card.hwmonDir)
-	}
-
+	var cards []intelSysfsCard
 	failures := 0
 	for {
+		if gm.disabled.Load() {
+			failures = 0
+			intelSysfsSleep(time.Second)
+			continue
+		}
+		if len(cards) == 0 {
+			discovered, err := discoverIntelSysfsCards()
+			if err != nil {
+				return err
+			}
+			if len(discovered) == 0 {
+				return errNoValidData
+			}
+			cards = discovered
+			slog.Debug("Using sysfs for Intel GPU data collection", "cards", len(cards))
+			for _, card := range cards {
+				slog.Debug("Intel sysfs card detected", "card", filepath.Base(card.cardPath), "hwmon", card.hwmonDir)
+			}
+		}
+
 		hasData := false
 		for _, card := range cards {
 			if gm.updateIntelSysfsGpuData(card.cardPath, card.hwmonDir) {
 				hasData = true
 			}
+		}
+		if gm.disabled.Load() {
+			failures = 0
+			intelSysfsSleep(time.Second)
+			continue
 		}
 		if !hasData {
 			failures++
@@ -76,11 +90,11 @@ func (gm *GPUManager) collectIntelSysfsStats() error {
 				return errNoValidData
 			}
 			slog.Warn("No Intel GPU data from sysfs", "failures", failures)
-			time.Sleep(retryWaitTime)
+			intelSysfsSleep(retryWaitTime)
 			continue
 		}
 		failures = 0
-		time.Sleep(sysfsPollInterval)
+		intelSysfsSleep(sysfsPollInterval)
 	}
 }
 
@@ -137,6 +151,9 @@ func sysfsFileExists(path string) bool {
 // updateIntelSysfsGpuData reads GPU metrics from sysfs and updates the GPU data map.
 // Returns true if the required energy counter was read successfully.
 func (gm *GPUManager) updateIntelSysfsGpuData(cardPath, hwmonDir string) bool {
+	if gm.disabled.Load() {
+		return false
+	}
 	devicePath := filepath.Join(cardPath, "device")
 	id := filepath.Base(cardPath)
 
@@ -163,6 +180,9 @@ func (gm *GPUManager) updateIntelSysfsGpuData(cardPath, hwmonDir string) bool {
 
 	gm.Lock()
 	defer gm.Unlock()
+	if gm.disabled.Load() {
+		return false
+	}
 
 	gpu, ok := gm.GpuDataMap[id]
 	if !ok {
@@ -194,6 +214,11 @@ func (gm *GPUManager) updateIntelSysfsGpuData(cardPath, hwmonDir string) bool {
 }
 
 func (gm *GPUManager) calculateIntelSysfsPower(cardID string, microjoules uint64, timestamp time.Time) (float64, bool) {
+	gm.Lock()
+	defer gm.Unlock()
+	if gm.disabled.Load() {
+		return 0, false
+	}
 	if gm.intelSysfsEnergySnapshots == nil {
 		gm.intelSysfsEnergySnapshots = make(map[string]intelSysfsEnergySnapshot)
 	}

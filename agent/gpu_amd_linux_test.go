@@ -510,3 +510,247 @@ func TestGetAmdGpuNameFromIdsFile(t *testing.T) {
 	name2 := "AMD Radeon 860M Graphics"
 	assert.Equal(t, "AMD Radeon 860M", normalizeAmdgpuName(name2))
 }
+
+func receiveAmdTestSleep(t *testing.T, sleeps <-chan time.Duration, done <-chan struct{}) time.Duration {
+	t.Helper()
+	select {
+	case delay := <-sleeps:
+		return delay
+	case <-done:
+		t.Fatal("AMD sysfs collector exited instead of idling while disabled")
+	case <-time.After(5 * time.Second):
+		t.Fatal("AMD sysfs collector did not sleep while disabled")
+	}
+	return 0
+}
+
+func TestCollectAmdStatsPausesWhileDisabled(t *testing.T) {
+	root := t.TempDir()
+	oldRoot, oldSleep := drmSysfsRoot, amdSysfsSleep
+	t.Cleanup(func() {
+		drmSysfsRoot, amdSysfsSleep = oldRoot, oldSleep
+	})
+
+	devicePath := filepath.Join(root, "card0", "device")
+	require.NoError(t, os.MkdirAll(devicePath, 0o755))
+	require.NoError(t, os.WriteFile(filepath.Join(devicePath, "vendor"), []byte("0x1002"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(devicePath, "gpu_busy_percent"), []byte("25"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(devicePath, "mem_info_vram_used"), []byte("1073741824"), 0o644))
+	require.NoError(t, os.WriteFile(filepath.Join(devicePath, "mem_info_vram_total"), []byte("2147483648"), 0o644))
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	gm.ApplyPolicy(false)
+
+	// Point discovery at a missing root while disabled: any discovery attempt
+	// would make the collector exit instead of idling.
+	drmSysfsRoot = filepath.Join(root, "absent")
+
+	cardPath := filepath.Join(root, "card0")
+	require.False(t, gm.updateAmdGpuData(cardPath), "writer guard must reject data while disabled")
+	gm.Lock()
+	require.Empty(t, gm.GpuDataMap)
+	gm.Unlock()
+
+	sleeps := make(chan time.Duration, 8)
+	resume := make(chan bool, 1)
+	amdSysfsSleep = func(delay time.Duration) {
+		select {
+		case sleeps <- delay:
+		case <-time.After(5 * time.Second):
+			runtime.Goexit()
+		}
+		select {
+		case next := <-resume:
+			if !next {
+				runtime.Goexit()
+			}
+		case <-time.After(5 * time.Second):
+			runtime.Goexit()
+		}
+	}
+
+	var collectErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		collectErr = gm.collectAmdStats()
+	}()
+
+	delay := receiveAmdTestSleep(t, sleeps, done)
+	if delay != time.Second {
+		resume <- false
+		require.Equal(t, time.Second, delay, "disabled AMD sysfs loop must use the 1s idle cadence")
+		return
+	}
+	gm.Lock()
+	assert.Empty(t, gm.GpuDataMap, "disabled loop must not publish GPU data")
+	gm.Unlock()
+
+	drmSysfsRoot = root
+	gm.ApplyPolicy(true)
+	resume <- true
+
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		gpu := gm.GpuDataMap["card0"]
+		return gpu != nil && gpu.Count > 0
+	}, 5*time.Second, 10*time.Millisecond, "AMD sysfs collection must resume after enable")
+
+	delay = receiveAmdTestSleep(t, sleeps, done)
+	resume <- false
+	assert.Equal(t, 3*time.Second, delay)
+
+	select {
+	case <-done:
+		require.NoError(t, collectErr)
+	case <-time.After(5 * time.Second):
+		t.Fatal("AMD sysfs collector did not stop")
+	}
+}
+
+func TestRocmSmiPausesWhileDisabled(t *testing.T) {
+	dir := t.TempDir()
+	pidFile := filepath.Join(dir, "rocm.pid")
+	launchFile := filepath.Join(dir, "rocm.launches")
+	script := `#!/bin/sh
+echo $$ > "$ROCM_TEST_PIDFILE"
+echo 1 >> "$ROCM_TEST_LAUNCHFILE"
+printf '%s\n' '{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphics Package Power (W)": "28.159", "GUID": "34756", "GPU use (%)": "0", "VRAM Total Memory (B)": "536870912", "VRAM Total Used Memory (B)": "445550592", "Card Series": "Rembrandt [Radeon 680M]"}}'
+exec /bin/sleep 20
+`
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "rocm-smi"), []byte(script), 0o755))
+	t.Setenv("PATH", dir)
+	t.Setenv("ROCM_TEST_PIDFILE", pidFile)
+	t.Setenv("ROCM_TEST_LAUNCHFILE", launchFile)
+
+	oldSleep := rocmSmiSleep
+	t.Cleanup(func() {
+		rocmSmiSleep = oldSleep
+		if data, err := os.ReadFile(pidFile); err == nil {
+			if pid, err := strconv.Atoi(string(data)); err == nil {
+				if process, err := os.FindProcess(pid); err == nil {
+					_ = process.Kill()
+				}
+			}
+		}
+	})
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	gm.ApplyPolicy(false)
+
+	launchCount := func() int {
+		data, err := os.ReadFile(launchFile)
+		if err != nil {
+			return 0
+		}
+		return len(data)
+	}
+
+	sleeps := make(chan time.Duration, 8)
+	resume := make(chan bool, 1)
+	stopped := make(chan struct{})
+	rocmSmiSleep = func(delay time.Duration) {
+		select {
+		case sleeps <- delay:
+		case <-time.After(5 * time.Second):
+			runtime.Goexit()
+		}
+		select {
+		case next := <-resume:
+			if !next {
+				close(stopped)
+				runtime.Goexit()
+			}
+		case <-time.After(5 * time.Second):
+			runtime.Goexit()
+		}
+	}
+
+	gm.startRocmSmiCollector(4300 * time.Millisecond)
+
+	select {
+	case delay := <-sleeps:
+		if delay != time.Second {
+			resume <- false
+			require.Equal(t, time.Second, delay, "disabled rocm-smi loop must use the 1s idle cadence")
+			return
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("rocm-smi collector did not idle while disabled")
+	}
+	assert.Zero(t, launchCount(), "disabled rocm-smi collector must not launch a child")
+	gm.Lock()
+	assert.Empty(t, gm.GpuDataMap)
+	gm.Unlock()
+
+	gm.ApplyPolicy(true)
+	resume <- true
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		gpu := gm.GpuDataMap["34756"]
+		return gpu != nil && gpu.Count > 0
+	}, 5*time.Second, 10*time.Millisecond, "rocm-smi collection must resume after enable")
+	require.Eventually(t, func() bool { return launchCount() == 1 }, time.Second, 10*time.Millisecond)
+	require.Eventually(t, func() bool {
+		data, err := os.ReadFile(pidFile)
+		if err != nil {
+			return false
+		}
+		pid, err := strconv.Atoi(string(data))
+		return err == nil && pid > 0
+	}, time.Second, 10*time.Millisecond)
+	pidData, err := os.ReadFile(pidFile)
+	require.NoError(t, err)
+	pid, err := strconv.Atoi(string(pidData))
+	require.NoError(t, err)
+
+	gm.ApplyPolicy(false)
+	require.Eventually(t, func() bool {
+		process, err := os.FindProcess(pid)
+		if err != nil {
+			return true
+		}
+		return process.Signal(syscall.Signal(0)) != nil
+	}, 5*time.Second, 20*time.Millisecond, "rocm-smi child must exit after disable")
+	gm.Lock()
+	assert.Empty(t, gm.GpuDataMap)
+	gm.Unlock()
+
+	select {
+	case delay := <-sleeps:
+		if delay != time.Second {
+			resume <- false
+			require.Equal(t, time.Second, delay, "disabled rocm-smi loop must use the 1s idle cadence")
+			return
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("rocm-smi collector did not idle after disable")
+	}
+
+	gm.ApplyPolicy(true)
+	resume <- true
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		gpu := gm.GpuDataMap["34756"]
+		return gpu != nil && gpu.Count > 0
+	}, 10*time.Second, 20*time.Millisecond, "rocm-smi collection must resume after second enable")
+	require.Eventually(t, func() bool { return launchCount() >= 2 }, 5*time.Second, 20*time.Millisecond)
+
+	gm.ApplyPolicy(false)
+	select {
+	case <-sleeps:
+	case <-time.After(5 * time.Second):
+		t.Fatal("rocm-smi collector did not idle after final disable")
+	}
+	resume <- false
+	select {
+	case <-stopped:
+	case <-time.After(5 * time.Second):
+		t.Fatal("rocm-smi collector did not stop")
+	}
+}

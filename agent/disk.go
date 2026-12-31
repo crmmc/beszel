@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/henrygd/beszel/agent/utils"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 
 	"github.com/shirou/gopsutil/v4/disk"
@@ -644,7 +645,7 @@ func (a *Agent) initializeDiskIoStats(diskIoCounters map[string]disk.IOCountersS
 	// ZFS datasets have no /proc/diskstats entry, so they are excluded from
 	// I/O tracking instead of warning about a missing device (#1541).
 	var zfsMountpoints map[string]bool
-	if a.storagePoolManager != nil {
+	if a.storagePoolManager != nil && a.collectorEnabled(shared.CollectorStoragePools) {
 		zfsMountpoints = a.storagePoolManager.ZfsMountpoints()
 	}
 	for device, stats := range a.fsStats {
@@ -678,7 +679,7 @@ func (a *Agent) updateDiskUsage(systemStats *system.Stats) {
 	// ZFS dataset mountpoints use `zfs list` values because statfs(2) reports
 	// dataset-level usage that excludes child datasets (#1541).
 	var zfsUsage map[string]zfsDatasetUsage
-	if a.storagePoolManager != nil {
+	if a.storagePoolManager != nil && a.collectorEnabled(shared.CollectorStoragePools) {
 		zfsUsage = a.storagePoolManager.DatasetUsage()
 	}
 

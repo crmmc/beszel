@@ -50,33 +50,42 @@ func (gm *GPUManager) hasAmdSysfs() bool {
 // collectAmdStats collects AMD GPU metrics directly from sysfs to avoid the overhead of rocm-smi
 func (gm *GPUManager) collectAmdStats() error {
 	sysfsPollInterval := 3000 * time.Millisecond
-	cards, err := filepath.Glob(filepath.Join(drmSysfsRoot, "card*"))
-	if err != nil {
-		return err
-	}
-
 	var amdGpuPaths []string
-	for _, card := range cards {
-		// Ignore symbolic links and non-main card directories
-		if strings.Contains(filepath.Base(card), "-") || !isAmdGpu(card) {
-			continue
-		}
-		amdGpuPaths = append(amdGpuPaths, card)
-	}
-
-	if len(amdGpuPaths) == 0 {
-		return errNoValidData
-	}
-
-	slog.Debug("Using sysfs for AMD GPU data collection")
-
 	failures := 0
 	for {
+		if gm.disabled.Load() {
+			failures = 0
+			amdSysfsSleep(time.Second)
+			continue
+		}
+		if len(amdGpuPaths) == 0 {
+			cards, err := filepath.Glob(filepath.Join(drmSysfsRoot, "card*"))
+			if err != nil {
+				return err
+			}
+			for _, card := range cards {
+				// Ignore symbolic links and non-main card directories
+				if strings.Contains(filepath.Base(card), "-") || !isAmdGpu(card) {
+					continue
+				}
+				amdGpuPaths = append(amdGpuPaths, card)
+			}
+			if len(amdGpuPaths) == 0 {
+				return errNoValidData
+			}
+			slog.Debug("Using sysfs for AMD GPU data collection")
+		}
+
 		hasData := false
 		for _, cardPath := range amdGpuPaths {
 			if gm.updateAmdGpuData(cardPath) {
 				hasData = true
 			}
+		}
+		if gm.disabled.Load() {
+			failures = 0
+			amdSysfsSleep(time.Second)
+			continue
 		}
 		if !hasData {
 			failures++
@@ -181,6 +190,9 @@ func detectAmdMemoryKind(devicePath string) amdMemoryKind {
 // updateAmdGpuData reads GPU metrics from sysfs and updates the GPU data map.
 // Returns true if at least some data was successfully read.
 func (gm *GPUManager) updateAmdGpuData(cardPath string) bool {
+	if gm.disabled.Load() {
+		return false
+	}
 	devicePath := filepath.Join(cardPath, "device")
 	id := filepath.Base(cardPath)
 
@@ -221,6 +233,9 @@ func (gm *GPUManager) updateAmdGpuData(cardPath string) bool {
 	// Single lock to update all values atomically
 	gm.Lock()
 	defer gm.Unlock()
+	if gm.disabled.Load() {
+		return false
+	}
 
 	gpu, ok := gm.GpuDataMap[id]
 	if !ok {

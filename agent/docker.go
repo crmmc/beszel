@@ -231,11 +231,13 @@ func (dm *dockerManager) getDockerStats(cacheTimeMs uint16) ([]*container.Stats,
 				dm.containerStatsMap[ctr.IdShort] = stats
 			}
 			stats.Name = displayName
+			stats.State = ctr.State
 			stats.Status = statusText
 			stats.Health = container.DockerHealthNone
 			stats.Image = ctr.Image
 			stats.Stack = ctr.StackLabels.Stack()
 			stats.UpdateAvailable = updateAvailable
+			stats.Ports = ""
 			stats.Cpu = 0
 			stats.Mem = 0
 			stats.Bandwidth = [2]uint64{0, 0}

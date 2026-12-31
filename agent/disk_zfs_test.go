@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/henrygd/beszel/agent/zfs"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 	"github.com/shirou/gopsutil/v4/disk"
 	"github.com/stretchr/testify/assert"
@@ -108,4 +109,127 @@ func TestInitializeDiskIoStatsSkipsZfsMountpoints(t *testing.T) {
 	assert.Equal(t, uint64(100), agent.fsStats["sda1"].TotalRead)
 	// ZFS entry is present but untouched by diskstats initialization.
 	assert.Equal(t, uint64(0), agent.fsStats["tank"].TotalRead)
+}
+
+func storagePoolsPolicyState(t *testing.T, enabled bool) *collectorPolicyState {
+	t.Helper()
+	state := newCollectorPolicyState(t.TempDir())
+	policy := shared.BuiltInDefault()
+	for i := range policy.Collectors {
+		if policy.Collectors[i].Name == shared.CollectorStoragePools {
+			policy.Collectors[i].Enabled = enabled
+		}
+	}
+	state.Apply(policy)
+	return state
+}
+
+func TestUpdateDiskUsageSkipsZfsWhenStoragePoolsDisabled(t *testing.T) {
+	datasetsCalls := 0
+	zm := &StoragePoolManager{detailInterval: time.Hour, backends: []*poolBackend{{name: "zfs"}}}
+	zm.backends[0].datasetsFn = func() ([]zfs.Dataset, error) {
+		datasetsCalls++
+		return []zfs.Dataset{{Name: "tank", Used: 1, Avail: 1, Mountpoint: "/tank"}}, nil
+	}
+	agent := &Agent{
+		fsStats: map[string]*system.FsStats{
+			"/":    {Root: true, Mountpoint: "/"},
+			"/tmp": {Root: false, Mountpoint: t.TempDir()},
+		},
+		storagePoolManager: zm,
+		collectorPolicy:    storagePoolsPolicyState(t, false),
+	}
+
+	for cycle := range 3 {
+		agent.lastDiskUsageUpdate = time.Time{}
+		var stats system.Stats
+		agent.updateDiskUsage(&stats)
+		assert.Zero(t, datasetsCalls, "cycle %d must not call zfs list", cycle+1)
+		assert.True(t, agent.fsStats["/"].DiskTotal > 0, "root usage must still refresh via statfs")
+		assert.True(t, stats.DiskTotal > 0)
+	}
+	assert.Zero(t, datasetsCalls)
+}
+
+func TestInitializeDiskIoStatsSkipsZfsWhenStoragePoolsDisabled(t *testing.T) {
+	datasetsCalls := 0
+	zm := &StoragePoolManager{detailInterval: time.Hour, backends: []*poolBackend{{name: "zfs"}}}
+	zm.backends[0].datasetsFn = func() ([]zfs.Dataset, error) {
+		datasetsCalls++
+		return []zfs.Dataset{{Name: "tank", Mountpoint: "/tank"}}, nil
+	}
+	agent := &Agent{
+		fsStats: map[string]*system.FsStats{
+			"tank": {Root: false, Mountpoint: "/tank"},
+			"sda1": {Root: false, Mountpoint: "/mnt/data"},
+		},
+		storagePoolManager: zm,
+		collectorPolicy:    storagePoolsPolicyState(t, false),
+		diskPrev:           make(map[uint16]map[string]prevDisk),
+	}
+
+	agent.initializeDiskIoStats(map[string]disk.IOCountersStat{
+		"sda1": {Name: "sda1", ReadBytes: 100, WriteBytes: 100},
+	})
+
+	assert.Zero(t, datasetsCalls, "initializeDiskIoStats must not call zfs list while disabled")
+	assert.Equal(t, []string{"sda1"}, agent.fsNames)
+}
+
+func TestUpdateDiskUsageResumesStoragePoolsAfterEnable(t *testing.T) {
+	datasetsCalls := 0
+	zm := &StoragePoolManager{detailInterval: time.Hour, backends: []*poolBackend{{name: "zfs"}}}
+	zm.backends[0].datasetsFn = func() ([]zfs.Dataset, error) {
+		datasetsCalls++
+		return []zfs.Dataset{{Name: "tank", Used: 1, Avail: 1, Mountpoint: "/tank"}}, nil
+	}
+	state := storagePoolsPolicyState(t, false)
+	agent := &Agent{
+		fsStats: map[string]*system.FsStats{
+			"tank": {Root: false, Mountpoint: "/tank"},
+		},
+		storagePoolManager: zm,
+		collectorPolicy:    state,
+	}
+
+	var stats system.Stats
+	agent.updateDiskUsage(&stats)
+	assert.Zero(t, datasetsCalls)
+
+	state = storagePoolsPolicyState(t, true)
+	agent.collectorPolicy = state
+	agent.lastDiskUsageUpdate = time.Time{}
+	var stats2 system.Stats
+	agent.updateDiskUsage(&stats2)
+	assert.Equal(t, 1, datasetsCalls, "re-enabling must resume DatasetUsage on the next tick")
+}
+
+func TestUpdateDiskUsageUsesCachedUsageWithinTTLAfterEnable(t *testing.T) {
+	datasetsCalls := 0
+	zm := &StoragePoolManager{detailInterval: time.Hour, backends: []*poolBackend{{name: "zfs"}}}
+	zm.backends[0].datasetsFn = func() ([]zfs.Dataset, error) {
+		datasetsCalls++
+		return []zfs.Dataset{{Name: "tank", Used: 1, Avail: 1, Mountpoint: "/tank"}}, nil
+	}
+	agent := &Agent{
+		fsStats: map[string]*system.FsStats{
+			"tank": {Root: false, Mountpoint: "/tank"},
+		},
+		storagePoolManager: zm,
+		collectorPolicy:    storagePoolsPolicyState(t, true),
+	}
+
+	var stats system.Stats
+	agent.updateDiskUsage(&stats)
+	assert.Equal(t, 1, datasetsCalls)
+
+	agent.collectorPolicy = storagePoolsPolicyState(t, false)
+	agent.lastDiskUsageUpdate = time.Time{}
+	agent.updateDiskUsage(&stats)
+	assert.Equal(t, 1, datasetsCalls)
+
+	agent.collectorPolicy = storagePoolsPolicyState(t, true)
+	agent.lastDiskUsageUpdate = time.Time{}
+	agent.updateDiskUsage(&stats)
+	assert.Equal(t, 1, datasetsCalls, "cached usage within the TTL must not re-run zfs list")
 }
