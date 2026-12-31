@@ -22,8 +22,28 @@ const (
 	GetSmartData
 	// Request detailed systemd service info from agent
 	GetSystemdInfo
+	// Request ZFS detail data from agent
+	GetZfsData
+	// Sync network monitor configuration to agent
+	SyncNetworkMonitors
+	// Request the list of pending package updates from agent
+	GetPackageUpdates
+	// Request recent logs for a systemd service from the agent.
+	GetSystemdLogs
+	// Request live details for a Proxmox VE guest from the agent.
+	GetProxmoxGuestDetails
+	// Sync agent collector policy from hub to agent
+	SyncAgentConfig
+	// Request the agent's collector capability report
+	GetAgentCapabilities
 	// Add new actions here...
 )
+
+// SyncAgentConfigLegacy is the pre-merge fork action for syncing collector
+// policy. It is an alias of GetZfsData (action 6): old fork hubs send policies
+// with it and old fork agents only register action 6 for SyncAgentConfig.
+// Never renumber either action.
+const SyncAgentConfigLegacy WebSocketAction = GetZfsData
 
 // HubRequest defines the structure for requests sent from hub to agent.
 type HubRequest[T any] struct {
@@ -39,10 +59,11 @@ type AgentResponse struct {
 	Fingerprint *FingerprintResponse       `cbor:"2,keyasint,omitempty,omitzero"` // Legacy (<= 0.17)
 	Error       string                     `cbor:"3,keyasint,omitempty,omitzero"`
 	String      *string                    `cbor:"4,keyasint,omitempty,omitzero"` // Legacy (<= 0.17)
-	SmartData   map[string]smart.SmartData `cbor:"5,keyasint,omitempty,omitzero"` // Legacy (<= 0.17)
+	SmartData   map[string]smart.SmartData `cbor:"5,keyasint,omitzero"`           // Legacy (<= 0.17)
 	ServiceInfo systemd.ServiceDetails     `cbor:"6,keyasint,omitempty,omitzero"` // Legacy (<= 0.17)
 	// Data is the generic response payload for new endpoints (0.18+)
-	Data cbor.RawMessage `cbor:"7,keyasint,omitempty,omitzero"`
+	Data          cbor.RawMessage `cbor:"7,keyasint,omitempty,omitzero"`
+	SmartComplete bool            `cbor:"8,keyasint,omitempty,omitzero"`
 }
 
 type FingerprintRequest struct {
@@ -61,6 +82,18 @@ type FingerprintResponse struct {
 type DataRequestOptions struct {
 	CacheTimeMs    uint16 `cbor:"0,keyasint"`
 	IncludeDetails bool   `cbor:"1,keyasint"`
+	// CombinedDataVersion is an additive marker telling agents that the hub
+	// decodes the modern CombinedData layout. Older agents ignore key 2.
+	CombinedDataVersion uint8 `cbor:"2,keyasint,omitempty"`
+}
+
+// CombinedDataVersionModern is the DataRequestOptions.CombinedDataVersion value
+// requesting the modern CombinedData layout (UpdateAvailable at key 11,
+// SystemdServicesUpdated at key 5).
+const CombinedDataVersionModern uint8 = 1
+
+type ZfsDataRequest struct {
+	Force bool `cbor:"0,keyasint,omitempty"`
 }
 
 type ContainerLogsRequest struct {
@@ -73,4 +106,12 @@ type ContainerInfoRequest struct {
 
 type SystemdInfoRequest struct {
 	ServiceName string `cbor:"0,keyasint"`
+}
+
+type SystemdLogsRequest struct {
+	ServiceName string `cbor:"0,keyasint"`
+}
+
+type ProxmoxGuestDetailsRequest struct {
+	VMID uint32 `cbor:"0,keyasint"`
 }

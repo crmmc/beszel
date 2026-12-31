@@ -3,13 +3,19 @@ package alerts
 import (
 	"time"
 
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 // On triggered alert record delete, set matching alert history record to resolved
 func resolveHistoryOnAlertDelete(e *core.RecordEvent) error {
-	if !e.Record.GetBool("triggered") {
+	if isNetworkMonitorAlert(e.Record.GetString("name")) {
+		if err := resolveNetworkMonitorHistory(e.App, e.Record.Id); err != nil {
+			return err
+		}
+		return e.Next()
+	}
+	if e.Record.GetInt("triggered") == 0 {
 		return e.Next()
 	}
 	_ = resolveAlertHistoryRecord(e.App, e.Record.Id)
@@ -18,25 +24,38 @@ func resolveHistoryOnAlertDelete(e *core.RecordEvent) error {
 
 // On alert record update, update alert history record
 func updateHistoryOnAlertUpdate(e *core.RecordEvent) error {
+	// Network monitor incidents have separate history entries per monitor.
+	if isNetworkMonitorAlert(e.Record.GetString("name")) {
+		return e.Next()
+	}
 	original := e.Record.Original()
 	new := e.Record
 
-	originalTriggered := original.GetBool("triggered")
-	newTriggered := new.GetBool("triggered")
+	originalTriggered := original.GetInt("triggered")
+	newTriggered := new.GetInt("triggered")
 
-	// no need to update alert history if triggered state has not changed
+	// no need to update alert history if triggered level has not changed
 	if originalTriggered == newTriggered {
 		return e.Next()
 	}
 
-	// if new state is triggered, create new alert history record
-	if newTriggered {
-		_, _ = createAlertHistoryRecord(e.App, new)
+	// History is visible to the subscriber, including after system access is removed.
+	if !userHasSystem(e.App, new.GetString("user"), new.GetString("system")) {
 		return e.Next()
 	}
 
-	// if new state is not triggered, check for matching alert history record and set it to resolved
-	_ = resolveAlertHistoryRecord(e.App, new.Id)
+	// Any time the level changes (including 1↔2 upgrades/downgrades), close the
+	// currently open history record (if the alert was triggered before).
+	if originalTriggered > 0 {
+		_ = resolveAlertHistoryRecord(e.App, new.Id)
+	}
+
+	// If the alert is still (or newly) triggered, open a new history record so
+	// each distinct level period gets its own row with its own resolved time.
+	if newTriggered > 0 {
+		_, _ = createAlertHistoryRecord(e.App, new)
+	}
+
 	return e.Next()
 }
 

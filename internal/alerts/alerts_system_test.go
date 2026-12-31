@@ -3,15 +3,36 @@
 package alerts_test
 
 import (
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
 
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"github.com/henrygd/beszel/internal/alerts"
 	"github.com/henrygd/beszel/internal/entities/system"
+	"github.com/henrygd/beszel/internal/entities/systemd"
 	beszelTests "github.com/henrygd/beszel/internal/tests"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+type toggleGatedHub struct {
+	*beszelTests.TestHub
+	enabled atomic.Bool
+}
+
+func (h *toggleGatedHub) AgentConfigEnabled(string, string) bool {
+	return h.enabled.Load()
+}
+
+func deleteSystemdServices(t *testing.T, app core.App, systemID string) {
+	t.Helper()
+	_, err := app.DB().NewQuery("DELETE FROM systemd_services WHERE system={:system}").
+		Bind(dbx.Params{"system": systemID}).Execute()
+	require.NoError(t, err)
+}
 
 type systemAlertValueSetter[T any] func(info *system.Info, stats *system.Stats, value T)
 
@@ -95,11 +116,10 @@ func waitForSystemAlert(d time.Duration) {
 
 func testOneMinuteSystemAlert[T any](t *testing.T, alertName string, threshold float64, setValue systemAlertValueSetter[T], triggerValue, resolveValue T) {
 	t.Helper()
+	fixture := newSystemAlertTestFixture(t, alertName, 1, threshold)
+	defer fixture.cleanup()
 
 	synctest.Test(t, func(t *testing.T) {
-		fixture := newSystemAlertTestFixture(t, alertName, 1, threshold)
-		defer fixture.cleanup()
-
 		submitValue(fixture, t, triggerValue, setValue)
 		waitForSystemAlert(time.Second)
 
@@ -118,11 +138,10 @@ func testOneMinuteSystemAlert[T any](t *testing.T, alertName string, threshold f
 
 func testMultiMinuteSystemAlert[T any](t *testing.T, alertName string, threshold float64, min int, setValue systemAlertValueSetter[T], baselineValue, triggerValue, resolveValue T) {
 	t.Helper()
+	fixture := newSystemAlertTestFixture(t, alertName, min, threshold)
+	defer fixture.cleanup()
 
 	synctest.Test(t, func(t *testing.T) {
-		fixture := newSystemAlertTestFixture(t, alertName, min, threshold)
-		defer fixture.cleanup()
-
 		submitValue(fixture, t, baselineValue, setValue)
 		waitForSystemAlert(time.Minute + time.Second)
 		fixture.assertTriggered(t, false, "Alert should not be triggered yet")
@@ -148,6 +167,20 @@ func setCPUAlertValue(info *system.Info, stats *system.Stats, value float64) {
 	stats.Cpu = value
 }
 
+func setCPUStateAlertValue(_ *system.Info, stats *system.Stats, value []float64) {
+	stats.CpuBreakdown = value
+}
+
+var cpuStateAlertTests = []struct {
+	name     string
+	trigger  []float64
+	resolve  []float64
+	baseline []float64
+}{
+	{"CPUIOWait", []float64{0, 0, 51, 0, 49}, []float64{0, 0, 48, 0, 52}, []float64{0, 0, 10, 0, 90}},
+	{"CPUSteal", []float64{0, 0, 0, 51, 49}, []float64{0, 0, 0, 48, 52}, []float64{0, 0, 0, 10, 90}},
+}
+
 func setMemoryAlertValue(info *system.Info, stats *system.Stats, value float64) {
 	info.MemPct = value
 	stats.MemPct = value
@@ -158,13 +191,25 @@ func setDiskAlertValue(info *system.Info, stats *system.Stats, value float64) {
 	stats.DiskPct = value
 }
 
+func setInodesAlertValue(info *system.Info, stats *system.Stats, value float64) {
+	info.InodesPct = value
+	stats.InodesTotal = 100
+	stats.InodesUsed = value
+}
+
+// setExtraFsInodesAlertValue keeps root usage low, so only the extra filesystem can trigger the alert.
+func setExtraFsInodesAlertValue(info *system.Info, stats *system.Stats, value float64) {
+	setInodesAlertValue(info, stats, 5)
+	stats.ExtraFs = map[string]*system.FsStats{"data": {InodesTotal: 1000, InodesUsed: value * 10}}
+}
+
 func setBandwidthAlertValue(info *system.Info, stats *system.Stats, value [2]uint64) {
 	info.BandwidthBytes = value[0] + value[1]
 	stats.Bandwidth = value
 }
 
 func megabytesToBytes(mb uint64) uint64 {
-	return mb * 1024 * 1024
+	return mb * 1000 * 1000
 }
 
 func setGPUAlertValue(info *system.Info, stats *system.Stats, value float64) {
@@ -181,6 +226,13 @@ func setTemperatureAlertValue(info *system.Info, stats *system.Stats, value floa
 	}
 }
 
+// setGPUTemperatureAlertValue mirrors an agent with CPU sensors and an NVIDIA GPU:
+// the dashboard temperature is the CPU's, the GPU only appears among the sensors.
+func setGPUTemperatureAlertValue(info *system.Info, stats *system.Stats, value float64) {
+	setTemperatureAlertValue(info, stats, 50)
+	stats.Temperatures["GPU0"] = value
+}
+
 func setLoadAvgAlertValue(info *system.Info, stats *system.Stats, value [3]float64) {
 	info.LoadAvg = value
 	stats.LoadAvg = value
@@ -191,28 +243,879 @@ func setBatteryAlertValue(info *system.Info, stats *system.Stats, value [2]uint8
 	stats.Battery = value
 }
 
+func setPackageUpdateAlertValue(info *system.Info, _ *system.Stats, value []uint16) {
+	info.PackageUpdates = value
+}
+
 func TestSystemAlertsOneMin(t *testing.T) {
 	testOneMinuteSystemAlert(t, "CPU", 50, setCPUAlertValue, 51, 49)
+	for _, test := range cpuStateAlertTests {
+		t.Run(test.name, func(t *testing.T) {
+			testOneMinuteSystemAlert(t, test.name, 50, setCPUStateAlertValue, test.trigger, test.resolve)
+		})
+	}
 	testOneMinuteSystemAlert(t, "Memory", 50, setMemoryAlertValue, 51, 49)
 	testOneMinuteSystemAlert(t, "Disk", 50, setDiskAlertValue, 51, 49)
+	testOneMinuteSystemAlert(t, "Inodes", 50, setInodesAlertValue, 51, 49)
 	testOneMinuteSystemAlert(t, "Bandwidth", 50, setBandwidthAlertValue, [2]uint64{megabytesToBytes(26), megabytesToBytes(25)}, [2]uint64{megabytesToBytes(25), megabytesToBytes(24)})
 	testOneMinuteSystemAlert(t, "GPU", 50, setGPUAlertValue, 51, 49)
 	testOneMinuteSystemAlert(t, "Temperature", 70, setTemperatureAlertValue, 71, 69)
+	testOneMinuteSystemAlert(t, "Temperature", 70, setGPUTemperatureAlertValue, 71, 69)
 	testOneMinuteSystemAlert(t, "LoadAvg1", 4, setLoadAvgAlertValue, [3]float64{4.1, 0, 0}, [3]float64{3.9, 0, 0})
 	testOneMinuteSystemAlert(t, "LoadAvg5", 4, setLoadAvgAlertValue, [3]float64{0, 4.1, 0}, [3]float64{0, 3.9, 0})
 	testOneMinuteSystemAlert(t, "LoadAvg15", 4, setLoadAvgAlertValue, [3]float64{0, 0, 4.1}, [3]float64{0, 0, 3.9})
-	testOneMinuteSystemAlert(t, "Battery", 20, setBatteryAlertValue, [2]uint8{19, 0}, [2]uint8{21, 0})
+	testOneMinuteSystemAlert(t, "Battery", 20, setBatteryAlertValue, [2]uint8{0, 1}, [2]uint8{21, 0})
+}
+
+func TestPackageUpdatesAlert(t *testing.T) {
+	fixture := newSystemAlertTestFixture(t, "PackageUpdates", 0, 0)
+	defer fixture.cleanup()
+
+	synctest.Test(t, func(t *testing.T) {
+		submitValue(fixture, t, []uint16{3}, setPackageUpdateAlertValue)
+		waitForSystemAlert(time.Second)
+		fixture.assertTriggered(t, true, "Pending updates should trigger the alert")
+		assert.Equal(t, 1, fixture.hub.TestMailer.TotalSend(), "An email should be sent")
+
+		submitValue(fixture, t, []uint16{4}, setPackageUpdateAlertValue)
+		waitForSystemAlert(time.Second)
+		assert.Equal(t, 1, fixture.hub.TestMailer.TotalSend(), "Updates that stay pending should not notify again")
+
+		submitValue(fixture, t, []uint16{0}, setPackageUpdateAlertValue)
+		waitForSystemAlert(time.Second)
+		fixture.assertTriggered(t, false, "The alert should resolve when no updates remain")
+		assert.Equal(t, 2, fixture.hub.TestMailer.TotalSend(), "A recovery email should be sent")
+	})
+}
+
+// The alert's value picks the update type: 0 all, 1 security, 2 non-security.
+func TestPackageUpdatesAlertModes(t *testing.T) {
+	tests := []struct {
+		name      string
+		mode      float64
+		counts    []uint16
+		triggered bool
+	}{
+		{"all with only security updates", 0, []uint16{2, 2}, true},
+		{"all without security count", 0, []uint16{5}, true},
+		{"security with security updates", 1, []uint16{5, 1}, true},
+		{"security without security updates", 1, []uint16{5, 0}, false},
+		{"normal with only security updates", 2, []uint16{2, 2}, false},
+		{"normal with other updates", 2, []uint16{5, 2}, true},
+		// apt counts phased updates separately; they aren't installable, so not counted
+		{"normal ignores phased count", 2, []uint16{1, 1, 4}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fixture := newSystemAlertTestFixture(t, "PackageUpdates", 0, tt.mode)
+			defer fixture.cleanup()
+			synctest.Test(t, func(t *testing.T) {
+				submitValue(fixture, t, tt.counts, setPackageUpdateAlertValue)
+				waitForSystemAlert(time.Second)
+				fixture.assertTriggered(t, tt.triggered, tt.name)
+			})
+		})
+	}
+}
+
+// Security and non-security alerts need a security count, which only some
+// package managers report. Without one they must neither trigger nor resolve.
+func TestPackageUpdatesUnknownSecurityCount(t *testing.T) {
+	for _, mode := range []float64{1, 2} {
+		fixture := newSystemAlertTestFixture(t, "PackageUpdates", 0, mode)
+		synctest.Test(t, func(t *testing.T) {
+			submitValue(fixture, t, []uint16{5}, setPackageUpdateAlertValue)
+			waitForSystemAlert(time.Second)
+			fixture.assertTriggered(t, false, "An unknown security count should not trigger the alert")
+
+			submitValue(fixture, t, []uint16{5, 1}, setPackageUpdateAlertValue)
+			waitForSystemAlert(time.Second)
+			if mode == 2 {
+				fixture.assertTriggered(t, true, "Non-security updates should trigger the alert")
+			} else {
+				fixture.assertTriggered(t, true, "Security updates should trigger the alert")
+			}
+
+			submitValue(fixture, t, []uint16{0}, setPackageUpdateAlertValue)
+			waitForSystemAlert(time.Second)
+			fixture.assertTriggered(t, true, "An unknown security count should not resolve the alert")
+		})
+		fixture.cleanup()
+	}
+}
+
+func TestPackageUpdatesMissingDataDoesNotResolveAlert(t *testing.T) {
+	fixture := newSystemAlertTestFixture(t, "PackageUpdates", 0, 0)
+	defer fixture.cleanup()
+
+	synctest.Test(t, func(t *testing.T) {
+		submitValue(fixture, t, []uint16{3}, setPackageUpdateAlertValue)
+		waitForSystemAlert(time.Second)
+		fixture.assertTriggered(t, true, "The alert should trigger when updates are reported")
+
+		submitValue(fixture, t, []uint16(nil), setPackageUpdateAlertValue)
+		waitForSystemAlert(time.Second)
+		fixture.assertTriggered(t, true, "Missing update data must not resolve the alert")
+		assert.Equal(t, 1, fixture.hub.TestMailer.TotalSend(), "Missing update data should not send a recovery email")
+	})
+}
+
+func TestPackageUpdatesRecordsAlertHistory(t *testing.T) {
+	fixture := newSystemAlertTestFixture(t, "PackageUpdates", 0, 0)
+	defer fixture.cleanup()
+
+	synctest.Test(t, func(t *testing.T) {
+		submitValue(fixture, t, []uint16{3}, setPackageUpdateAlertValue)
+		waitForSystemAlert(time.Second)
+		history, err := fixture.hub.FindAllRecords("alerts_history", dbx.HashExp{"alert_id": fixture.alertID})
+		require.NoError(t, err)
+		require.Len(t, history, 1, "Triggering should create an alert history record")
+		assert.True(t, history[0].GetDateTime("resolved").IsZero(), "The history record should be open")
+
+		submitValue(fixture, t, []uint16{0}, setPackageUpdateAlertValue)
+		waitForSystemAlert(time.Second)
+		history, err = fixture.hub.FindAllRecords("alerts_history", dbx.HashExp{"alert_id": fixture.alertID})
+		require.NoError(t, err)
+		require.Len(t, history, 1)
+		assert.False(t, history[0].GetDateTime("resolved").IsZero(), "Resolving should close the history record")
+	})
+}
+
+func TestPackageUpdatesAlertSchema(t *testing.T) {
+	hub, _ := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	collection, err := hub.FindCollectionByNameOrId("alerts")
+	require.NoError(t, err)
+	nameField, ok := collection.Fields.GetByName("name").(*core.SelectField)
+	require.True(t, ok)
+	assert.Contains(t, nameField.Values, "PackageUpdates")
 }
 
 func TestSystemAlertsTwoMin(t *testing.T) {
 	testMultiMinuteSystemAlert(t, "CPU", 50, 2, setCPUAlertValue, 10, 51, 48)
+	for _, test := range cpuStateAlertTests {
+		t.Run(test.name, func(t *testing.T) {
+			testMultiMinuteSystemAlert(t, test.name, 50, 2, setCPUStateAlertValue, test.baseline, test.trigger, test.resolve)
+		})
+	}
 	testMultiMinuteSystemAlert(t, "Memory", 50, 2, setMemoryAlertValue, 10, 51, 48)
 	testMultiMinuteSystemAlert(t, "Disk", 50, 2, setDiskAlertValue, 10, 51, 48)
+	testMultiMinuteSystemAlert(t, "Inodes", 50, 2, setInodesAlertValue, 10, 51, 48)
+	testMultiMinuteSystemAlert(t, "Inodes", 50, 2, setExtraFsInodesAlertValue, 10, 51, 48)
 	testMultiMinuteSystemAlert(t, "Bandwidth", 50, 2, setBandwidthAlertValue, [2]uint64{megabytesToBytes(10), megabytesToBytes(10)}, [2]uint64{megabytesToBytes(26), megabytesToBytes(25)}, [2]uint64{megabytesToBytes(10), megabytesToBytes(10)})
 	testMultiMinuteSystemAlert(t, "GPU", 50, 2, setGPUAlertValue, 10, 51, 48)
 	testMultiMinuteSystemAlert(t, "Temperature", 70, 2, setTemperatureAlertValue, 10, 71, 67)
+	testMultiMinuteSystemAlert(t, "Temperature", 70, 2, setGPUTemperatureAlertValue, 10, 71, 67)
 	testMultiMinuteSystemAlert(t, "LoadAvg1", 4, 2, setLoadAvgAlertValue, [3]float64{0, 0, 0}, [3]float64{4.1, 0, 0}, [3]float64{3.5, 0, 0})
 	testMultiMinuteSystemAlert(t, "LoadAvg5", 4, 2, setLoadAvgAlertValue, [3]float64{0, 2, 0}, [3]float64{0, 4.1, 0}, [3]float64{0, 3.5, 0})
 	testMultiMinuteSystemAlert(t, "LoadAvg15", 4, 2, setLoadAvgAlertValue, [3]float64{0, 0, 2}, [3]float64{0, 0, 4.1}, [3]float64{0, 0, 3.5})
 	testMultiMinuteSystemAlert(t, "Battery", 20, 2, setBatteryAlertValue, [2]uint8{21, 0}, [2]uint8{19, 0}, [2]uint8{25, 1})
+}
+
+func TestServiceStatusExpectedActive(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 1, "target": "nginx", "triggered": 2,
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 1, alert.GetInt("triggered"), "inactive should be a minor deviation from expected active")
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusFailed, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 2, alert.GetInt("triggered"), "failed should be a major deviation from expected active")
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusActive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "active should recover expected active service alert")
+}
+
+func TestServiceStatusExpectedInactive(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 1, "min": 1, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "inactive should match expected inactive")
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusActive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 2, alert.GetInt("triggered"), "active should be a major deviation from expected inactive")
+}
+
+func TestServiceStatusMissingTargetTriggers(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 1, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "ssh", systemd.StatusActive, time.Now().UTC().UnixMilli())
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 2, alert.GetInt("triggered"), "missing service should be a major deviation")
+	require.Equal(t, 1, hub.TestMailer.TotalSend())
+	assert.Contains(t, hub.TestMailer.LastMessage().Subject, "service nginx not found")
+}
+
+func TestServiceStatusEmptySnapshotDoesNotTriggerMissingTarget(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 1, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	deleteSystemdServices(t, hub, systemRecord.Id)
+	require.NoError(t, hub.GetAlertManager().HandleServiceAlerts(systemRecord, &system.CombinedData{SystemdServicesUpdated: true}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "empty service snapshot should not mean target is missing")
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusDurationCancelsShortDeviation(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "short service deviation should not trigger immediately")
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusActive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "recovery before duration should keep alert untriggered")
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusDurationFiresAfterDelay(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 1, alert.GetInt("triggered"), "service deviation should trigger after duration")
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 1, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusDurationResetsOnEmptySnapshot(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	deleteSystemdServices(t, hub, systemRecord.Id)
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{SystemdServicesUpdated: true}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "confirmed empty snapshots should cancel pending service duration")
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	alert = findAlert(t, hub, alert.Id)
+	assert.Equal(t, 0, alert.GetInt("triggered"), "service deviation should start a fresh duration after empty snapshot")
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestCPUStateAlertWithoutBreakdown(t *testing.T) {
+	fixture := newSystemAlertTestFixture(t, "CPUSteal", 1, 1)
+	defer fixture.cleanup()
+
+	synctest.Test(t, func(t *testing.T) {
+		submitValue(fixture, t, []float64(nil), setCPUStateAlertValue)
+		submitValue(fixture, t, []float64{0, 0, 0, 0, 0}, setCPUStateAlertValue)
+		waitForSystemAlert(time.Second)
+
+		fixture.assertTriggered(t, false, "Alert should ignore missing CPU breakdown data")
+		assert.Zero(t, fixture.hub.TestMailer.TotalSend(), "No email should be sent without CPU breakdown data")
+	})
+}
+
+// TestSystemAlertsOneMinDescriptor checks that one-minute Temperature, Disk and Inodes
+// notifications name the sensor or disk over the threshold, like the averaged path.
+func TestSystemAlertsOneMinDescriptor(t *testing.T) {
+	tests := []struct {
+		name      string
+		alertName string
+		data      system.CombinedData
+		want      string
+	}{
+		{
+			name:      "temperature from a sensor left out of the dashboard",
+			alertName: "Temperature",
+			data: system.CombinedData{
+				Info:  system.Info{DashboardTemp: 50},
+				Stats: system.Stats{Temperatures: map[string]float64{"cpu_temp": 50, "GPU0": 90}},
+			},
+			want: "Highest sensor GPU0 averaged 90.00°C",
+		},
+		{
+			name:      "temperature from the dashboard sensor",
+			alertName: "Temperature",
+			data: system.CombinedData{
+				Info:  system.Info{DashboardTemp: 90},
+				Stats: system.Stats{Temperatures: map[string]float64{"cpu_temp": 90, "nvme": 40}},
+			},
+			want: "Highest sensor cpu_temp averaged 90.00°C",
+		},
+		{
+			name:      "root disk",
+			alertName: "Disk",
+			data: system.CombinedData{
+				Info:  system.Info{DiskPct: 90},
+				Stats: system.Stats{ExtraFs: map[string]*system.FsStats{"data": {DiskTotal: 100, DiskUsed: 40}}},
+			},
+			want: "Usage of root averaged 90.00%",
+		},
+		{
+			name:      "extra filesystem",
+			alertName: "Disk",
+			data: system.CombinedData{
+				Info:  system.Info{DiskPct: 30},
+				Stats: system.Stats{ExtraFs: map[string]*system.FsStats{"data": {DiskTotal: 100, DiskUsed: 90}}},
+			},
+			want: "Usage of data averaged 90.00%",
+		},
+		{
+			name:      "root inodes",
+			alertName: "Inodes",
+			data: system.CombinedData{
+				Info:  system.Info{InodesPct: 90},
+				Stats: system.Stats{ExtraFs: map[string]*system.FsStats{"data": {InodesTotal: 100, InodesUsed: 40}}},
+			},
+			want: "Inode usage of root averaged 90.00%",
+		},
+		{
+			name:      "extra filesystem inodes",
+			alertName: "Inodes",
+			data: system.CombinedData{
+				Info:  system.Info{InodesPct: 30},
+				Stats: system.Stats{ExtraFs: map[string]*system.FsStats{"data": {InodesTotal: 100, InodesUsed: 90}}},
+			},
+			want: "Inode usage of data averaged 90.00%",
+		},
+		{
+			name:      "zfs pool with a display name",
+			alertName: "Disk",
+			data: system.CombinedData{
+				Info:  system.Info{DiskPct: 30},
+				Stats: system.Stats{ZfsPools: map[string]*system.ZfsPool{"tank": {DisplayName: "Tank", Total: 100, Used: 90}}},
+			},
+			want: "Usage of storage pool Tank averaged 90.00%",
+		},
+		{
+			name:      "zfs pool without a display name",
+			alertName: "Disk",
+			data: system.CombinedData{
+				Info:  system.Info{DiskPct: 30},
+				Stats: system.Stats{ZfsPools: map[string]*system.ZfsPool{"tank": {Total: 100, Used: 90}}},
+			},
+			want: "Usage of storage pool tank averaged 90.00%",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			fixture := newSystemAlertTestFixture(t, tt.alertName, 1, 80)
+			defer fixture.cleanup()
+
+			synctest.Test(t, func(t *testing.T) {
+				require.NoError(t, fixture.submit(&tt.data))
+				waitForSystemAlert(time.Second)
+
+				fixture.assertTriggered(t, true, "Alert should be triggered")
+				messages := fixture.hub.TestMailer.Messages()
+				require.Len(t, messages, 1)
+				assert.Contains(t, messages[0].Text, tt.want)
+
+				waitForSystemAlert(time.Minute)
+			})
+		})
+	}
+}
+
+// An extra filesystem that reports a total size of 0 must not produce an
+// +Inf usage percentage and trigger the Disk alert.
+func TestDiskAlertIgnoresExtraFsWithZeroTotal(t *testing.T) {
+	fixture := newSystemAlertTestFixture(t, "Disk", 1, 80)
+	defer fixture.cleanup()
+
+	setValue := func(info *system.Info, stats *system.Stats, _ bool) {
+		info.DiskPct = 30
+		stats.DiskPct = 30
+		stats.ExtraFs = map[string]*system.FsStats{
+			"/mnt/empty": {DiskTotal: 0, DiskUsed: 5},
+		}
+	}
+
+	synctest.Test(t, func(t *testing.T) {
+		submitValue(fixture, t, true, setValue)
+		waitForSystemAlert(time.Second)
+
+		fixture.assertTriggered(t, false, "Alert should not be triggered by an extra filesystem with zero total")
+		assert.Equal(t, 0, fixture.hub.TestMailer.TotalSend(), "No email should have been sent")
+
+		waitForSystemAlert(time.Minute)
+	})
+}
+
+func TestTemperatureAlertUsesUserUnit(t *testing.T) {
+	tests := []struct {
+		name     string
+		unitTemp string
+		want     string
+	}{
+		{"celsius by default", ``, "averaged 71.00°C"},
+		{"fahrenheit from the settings form", `,"unitTemp":"3"`, "averaged 159.80°F"},
+		{"fahrenheit stored as a number", `,"unitTemp":3`, "averaged 159.80°F"},
+		{"celsius selected", `,"unitTemp":"2"`, "averaged 71.00°C"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			fixture := newSystemAlertTestFixture(t, "Temperature", 1, 70)
+			defer fixture.cleanup()
+
+			alertRecord, err := fixture.hub.FindRecordById("alerts", fixture.alertID)
+			require.NoError(t, err)
+			userSettings, err := fixture.hub.FindFirstRecordByFilter("user_settings", "user={:user}", map[string]any{"user": alertRecord.GetString("user")})
+			require.NoError(t, err)
+			userSettings.Set("settings", `{"emails":["test@example.com"],"webhooks":[]`+test.unitTemp+`}`)
+			require.NoError(t, fixture.hub.Save(userSettings))
+
+			synctest.Test(t, func(t *testing.T) {
+				submitValue(fixture, t, 71, setTemperatureAlertValue)
+				waitForSystemAlert(time.Second)
+
+				require.Equal(t, 1, fixture.hub.TestMailer.TotalSend())
+				assert.Contains(t, fixture.hub.TestMailer.LastMessage().Text, test.want)
+
+				waitForSystemAlert(time.Minute)
+			})
+		})
+	}
+}
+
+// After a hub restart, systems are still marked up but have no data yet. Editing one
+// then (e.g. its tags) must not resolve its active alerts.
+func TestSystemEditBeforeFirstDataKeepsAlertTriggered(t *testing.T) {
+	fixture := newSystemAlertTestFixture(t, "Memory", 1, 50)
+	defer fixture.cleanup()
+
+	alertRecord, err := fixture.hub.FindRecordById("alerts", fixture.alertID)
+	require.NoError(t, err)
+	alertRecord.Set("triggered", true)
+	require.NoError(t, fixture.hub.Save(alertRecord))
+
+	systemRecord, err := fixture.hub.FindRecordById("systems", alertRecord.GetString("system"))
+	require.NoError(t, err)
+	require.Equal(t, "up", systemRecord.GetString("status"))
+
+	synctest.Test(t, func(t *testing.T) {
+		systemRecord.Set("tags", []string{"prod"})
+		require.NoError(t, fixture.hub.Save(systemRecord))
+		waitForSystemAlert(time.Second)
+		fixture.assertTriggered(t, true, "Alert should stay triggered until the system reports data")
+
+		submitValue(fixture, t, 10.0, func(info *system.Info, _ *system.Stats, value float64) { info.MemPct = value })
+		waitForSystemAlert(time.Second)
+		fixture.assertTriggered(t, false, "Alert should be resolved by reported data")
+	})
+}
+
+func TestServiceStatusUnknownZeroRowsPreservesPending(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+
+	deleteSystemdServices(t, hub, systemRecord.Id)
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount(), "unknown zero-row snapshot must preserve pending state")
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusDurationMaturesAcrossOmittedSystemdPayloads(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"), "deviation should not trigger before duration elapses")
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"), "pending deviation should mature across omitted payloads")
+	assert.Equal(t, 1, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusCollectorDisabledCancelsPending(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	gatedHub := &toggleGatedHub{TestHub: hub}
+	gatedHub.enabled.Store(true)
+	am := alerts.NewAlertManager(gatedHub)
+	payload := &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}
+
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, payload))
+	time.Sleep(alertUpdateDelay)
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	gatedHub.enabled.Store(false)
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, payload))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount(), "disabled collector should cancel pending state")
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+
+	gatedHub.enabled.Store(true)
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, payload))
+	time.Sleep(alertUpdateDelay)
+	assert.Equal(t, 0, hub.TestMailer.TotalSend(), "re-enabling collector should not trigger immediately")
+	assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+
+	require.True(t, am.BackdatePendingServiceAlert(alert.Id, 2*time.Minute))
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, payload))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"))
+	assert.Equal(t, 1, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusQueryErrorPreservesState(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alertA, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx",
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, findAlert(t, hub, alertA.Id).GetInt("triggered"))
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+
+	alertB, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 1, "min": 2, "target": "sshd", "triggered": 1,
+	})
+	require.NoError(t, err)
+	require.True(t, am.BackdatePendingServiceAlert(alertA.Id, 2*time.Minute))
+
+	_, err = hub.DB().NewQuery("ALTER TABLE systemd_services RENAME TO systemd_services_unavailable").Execute()
+	require.NoError(t, err)
+
+	err = am.HandleServiceAlerts(systemRecord, &system.CombinedData{})
+	require.Error(t, err, "systemd_services query error should be returned")
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, am.GetPendingServiceAlertsCount(), "query error must leave pending state unchanged")
+	assert.Equal(t, 0, findAlert(t, hub, alertA.Id).GetInt("triggered"))
+	assert.Equal(t, 1, findAlert(t, hub, alertB.Id).GetInt("triggered"), "query error must leave triggered state unchanged")
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusMissingDataDoesNotResolveTriggeredAlert(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx", "triggered": 1,
+	})
+	require.NoError(t, err)
+
+	am := hub.GetAlertManager()
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"), "missing service data must not resolve triggered alert")
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
+}
+
+func TestServiceStatusConfirmedEmptySnapshotDoesNotTriggerOrResolve(t *testing.T) {
+	confirmedEmptyCases := []struct {
+		name  string
+		setup func(t *testing.T, systemRecord *core.Record) *system.CombinedData
+	}{
+		{
+			name: "fresh empty marker",
+			setup: func(t *testing.T, _ *core.Record) *system.CombinedData {
+				return &system.CombinedData{SystemdServicesUpdated: true}
+			},
+		},
+		{
+			name: "info service count zero",
+			setup: func(t *testing.T, systemRecord *core.Record) *system.CombinedData {
+				systemRecord.Set("info", system.Info{Services: []uint16{0, 0}})
+				return &system.CombinedData{}
+			},
+		},
+	}
+
+	for _, tc := range confirmedEmptyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Run("pending cancelled", func(t *testing.T) {
+				hub, user := beszelTests.GetHubWithUser(t)
+				defer hub.Cleanup()
+
+				systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+				require.NoError(t, err)
+				systemRecord := systems[0]
+
+				alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+					"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+					"value": 0, "min": 2, "target": "nginx",
+				})
+				require.NoError(t, err)
+
+				setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+				am := hub.GetAlertManager()
+				require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{
+					SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+				}))
+				time.Sleep(alertUpdateDelay)
+				assert.Equal(t, 1, am.GetPendingServiceAlertsCount())
+				assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+				assert.Equal(t, 0, hub.TestMailer.TotalSend())
+
+				deleteSystemdServices(t, hub, systemRecord.Id)
+				data := tc.setup(t, systemRecord)
+				require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+				time.Sleep(alertUpdateDelay)
+
+				assert.Equal(t, 0, am.GetPendingServiceAlertsCount(), "confirmed empty snapshot should cancel pending state")
+				assert.Equal(t, 0, findAlert(t, hub, alert.Id).GetInt("triggered"))
+				assert.Equal(t, 0, hub.TestMailer.TotalSend())
+			})
+
+			t.Run("triggered preserved", func(t *testing.T) {
+				hub, user := beszelTests.GetHubWithUser(t)
+				defer hub.Cleanup()
+
+				systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+				require.NoError(t, err)
+				systemRecord := systems[0]
+
+				alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+					"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+					"value": 0, "min": 2, "target": "nginx", "triggered": 1,
+				})
+				require.NoError(t, err)
+
+				am := hub.GetAlertManager()
+				data := tc.setup(t, systemRecord)
+				require.NoError(t, am.HandleServiceAlerts(systemRecord, data))
+				time.Sleep(alertUpdateDelay)
+
+				assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"), "confirmed empty snapshot must not resolve triggered alert")
+				assert.Equal(t, 0, hub.TestMailer.TotalSend())
+			})
+		})
+	}
+}
+
+func TestServiceStatusCollectorDisabledPreservesTriggeredAlert(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
+	systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
+	require.NoError(t, err)
+	systemRecord := systems[0]
+
+	alert, err := beszelTests.CreateRecord(hub, "alerts", map[string]any{
+		"name": "ServiceStatus", "system": systemRecord.Id, "user": user.Id,
+		"value": 0, "min": 2, "target": "nginx", "triggered": 1,
+	})
+	require.NoError(t, err)
+
+	setSystemdServiceState(t, hub, systemRecord.Id, "nginx", systemd.StatusInactive, time.Now().UTC().UnixMilli())
+	gatedHub := &toggleGatedHub{TestHub: hub}
+	gatedHub.enabled.Store(false)
+	am := alerts.NewAlertManager(gatedHub)
+
+	require.NoError(t, am.HandleServiceAlerts(systemRecord, &system.CombinedData{
+		SystemdServices: []*systemd.Service{{Name: "nginx", State: systemd.StatusInactive}},
+	}))
+	time.Sleep(alertUpdateDelay)
+
+	assert.Equal(t, 1, findAlert(t, hub, alert.Id).GetInt("triggered"), "disabled collector must preserve triggered state")
+	assert.Equal(t, 0, am.GetPendingServiceAlertsCount())
+	assert.Equal(t, 0, hub.TestMailer.TotalSend())
 }

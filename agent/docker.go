@@ -20,10 +20,12 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/henrygd/beszel/agent/deltatracker"
 	"github.com/henrygd/beszel/agent/utils"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/container"
 	"github.com/henrygd/beszel/internal/entities/system"
 
@@ -59,16 +61,28 @@ type dockerManager struct {
 	sem                  chan struct{}               // Semaphore to limit concurrent container requests
 	containerStatsMutex  sync.RWMutex                // Mutex to prevent concurrent access to containerStatsMap
 	apiContainerList     []*container.ApiInfo        // List of containers from Docker API
+	labeledList          []*labeledContainer         // Reused container list that also carries labels (name template only)
 	containerStatsMap    map[string]*container.Stats // Keeps track of container stats
 	validIds             map[string]struct{}         // Map of valid container ids, used to prune invalid containers from containerStatsMap
 	goodDockerVersion    bool                        // Whether docker version is at least 25.0.0 (one-shot works correctly)
 	dockerVersionChecked bool                        // Whether a version probe has completed successfully
 	isWindows            bool                        // Whether the Docker Engine API is running on Windows
 	buf                  *bytes.Buffer               // Buffer to store and read response bodies
-	decoder              *json.Decoder               // Reusable JSON decoder that reads from buf
-	apiStats             *container.ApiStats         // Reusable API stats object
 	excludeContainers    []string                    // Patterns to exclude containers by name
+	nameTemplate         *containerNameTemplate      // Optional template to build container names from labels
 	usingPodman          bool                        // Whether the Docker Engine API is running on Podman
+	statsMu              sync.RWMutex                // Guards interval-level Docker stats cache
+	lastStats            []*container.Stats          // Last successful collector-policy refresh result
+	lastStatsAt          time.Time                   // Timestamp of last successful collector-policy refresh
+	lastErr              error                       // Last collector-policy refresh error
+	includeStopped       bool                        // Whether to report stopped containers (DOCKER_STOPPED_CONTAINERS=true)
+
+	registryClient               *http.Client                  // Client for registry requests; nil uses a client with a 10-second timeout
+	imageUpdatesDisabled         bool                          // Whether image update checks are disabled by configuration
+	imageUpdatesDisabledByPolicy atomic.Bool                   // Policy gate for image update checks
+	imageUpdatesMutex            sync.RWMutex                  // Protects imageUpdates, its entries, and imageUpdatesRunning
+	imageUpdates                 map[string]*imageUpdateStatus // Shared update status keyed by normalized image reference
+	imageUpdatesRunning          bool                          // Whether a background image-update batch is in progress
 
 	// Cache-time-aware tracking for CPU stats (similar to cpu.go)
 	// Maps cache time intervals to container-specific CPU usage tracking
@@ -81,6 +95,15 @@ type dockerManager struct {
 	networkSentTrackers map[uint16]*deltatracker.DeltaTracker[string, uint64]
 	networkRecvTrackers map[uint16]*deltatracker.DeltaTracker[string, uint64]
 	lastNetworkReadTime map[uint16]map[string]time.Time // cacheTimeMs -> containerId -> last network read time
+
+	lastBlockIO map[uint16]map[string]blockIOSample // cacheTimeMs -> containerId -> last block I/O counters
+	hasBlockIO  bool                                // Whether any container has reported block I/O counters
+}
+
+// blockIOSample holds the cumulative block I/O bytes of a container at the time Docker read them
+type blockIOSample struct {
+	bytes [2]uint64 // [read, write]
+	time  time.Time
 }
 
 // userAgentRoundTripper is a custom http.RoundTripper that adds a User-Agent header to all requests
@@ -132,15 +155,19 @@ func (dm *dockerManager) shouldExcludeContainer(name string) bool {
 	return false
 }
 
-// Returns stats for all running containers with cache-time-aware delta tracking
+// Returns stats for running containers with cache-time-aware delta tracking.
+// Stopped containers are included only when DOCKER_STOPPED_CONTAINERS=true.
 func (dm *dockerManager) getDockerStats(cacheTimeMs uint16) ([]*container.Stats, error) {
-	resp, err := dm.client.Get("http://localhost/containers/json")
+	listUrl := "http://localhost/containers/json"
+	if dm.includeStopped {
+		listUrl += "?all=1"
+	}
+	resp, err := dm.client.Get(listUrl)
 	if err != nil {
 		return nil, err
 	}
 
-	dm.apiContainerList = dm.apiContainerList[:0]
-	if err := dm.decode(resp, &dm.apiContainerList); err != nil {
+	if err := dm.decodeContainerList(resp); err != nil {
 		return nil, err
 	}
 
@@ -162,14 +189,22 @@ func (dm *dockerManager) getDockerStats(cacheTimeMs uint16) ([]*container.Stats,
 		clear(dm.validIds)
 	}
 
+	// Only schedule auxiliary work here; metrics never wait for image discovery.
+	dm.refreshImageUpdates(dm.apiContainerList, time.Now())
+
 	var failedContainers []*container.ApiInfo
+
+	if dm.nameTemplate != nil {
+		resolveContainerNames(dm.apiContainerList, dm.nameTemplate, dm.shouldExcludeContainer)
+	}
 
 	for _, ctr := range dm.apiContainerList {
 		ctr.IdShort = ctr.Id[:12]
+		name := ctr.Names[0][1:]
 
 		// Skip this container if it matches the exclusion pattern
-		if dm.shouldExcludeContainer(ctr.Names[0][1:]) {
-			slog.Debug("Excluding container", "name", ctr.Names[0][1:])
+		if dm.shouldExcludeContainer(name) {
+			slog.Debug("Excluding container", "name", name)
 			continue
 		}
 
@@ -180,6 +215,39 @@ func (dm *dockerManager) getDockerStats(cacheTimeMs uint16) ([]*container.Stats,
 			// if so, remove old container data
 			dm.deleteContainerStatsSync(ctr.IdShort)
 		}
+
+		// Non-running containers: populate basic info without fetching stats
+		if dm.includeStopped && ctr.State != "running" {
+			statusText, _ := parseDockerStatus(ctr.Status)
+			updateAvailable := dm.cachedImageUpdate(ctr.Image)
+			displayName := ctr.DisplayName
+			if displayName == "" {
+				displayName = name
+			}
+			dm.containerStatsMutex.Lock()
+			stats, initialized := dm.containerStatsMap[ctr.IdShort]
+			if !initialized {
+				stats = &container.Stats{Name: displayName, Id: ctr.IdShort, Image: ctr.Image}
+				dm.containerStatsMap[ctr.IdShort] = stats
+			}
+			stats.Name = displayName
+			stats.State = ctr.State
+			stats.Status = statusText
+			stats.Health = container.DockerHealthNone
+			stats.Image = ctr.Image
+			stats.Stack = ctr.StackLabels.Stack()
+			stats.UpdateAvailable = updateAvailable
+			stats.Ports = ""
+			stats.Cpu = 0
+			stats.Mem = 0
+			stats.Bandwidth = [2]uint64{0, 0}
+			stats.DiskIO = nil
+			stats.NetworkSent = 0
+			stats.NetworkRecv = 0
+			dm.containerStatsMutex.Unlock()
+			continue
+		}
+
 		dm.queue()
 		go func(ctr *container.ApiInfo) {
 			defer dm.dequeue()
@@ -221,11 +289,52 @@ func (dm *dockerManager) getDockerStats(cacheTimeMs uint16) ([]*container.Stats,
 			stats = append(stats, v)
 		}
 	}
+	for _, samples := range dm.lastBlockIO {
+		for id := range samples {
+			if _, exists := dm.validIds[id]; !exists {
+				delete(samples, id)
+			}
+		}
+	}
 
 	// prepare network trackers for next interval for this cache time
 	dm.cycleNetworkDeltasForCacheTime(cacheTimeMs)
 
 	return stats, nil
+}
+
+func (dm *dockerManager) getCachedDockerStats(policy shared.CollectorPolicy) ([]*container.Stats, error) {
+	if !policy.Enabled {
+		return nil, nil
+	}
+	if stats, ok := dm.cachedStats(policy); ok {
+		return stats, nil
+	}
+	stats, err := dm.getDockerStats(defaultDataCacheTimeMs)
+	dm.statsMu.Lock()
+	defer dm.statsMu.Unlock()
+	if err != nil {
+		dm.lastErr = err
+		if dm.lastStats != nil {
+			slog.Warn("Docker stats refresh failed, using cached stats", "err", err)
+			return dm.lastStats, nil
+		}
+		return nil, err
+	}
+	dm.lastStats = stats
+	dm.lastStatsAt = time.Now()
+	dm.lastErr = nil
+	return stats, nil
+}
+
+func (dm *dockerManager) cachedStats(policy shared.CollectorPolicy) ([]*container.Stats, bool) {
+	dm.statsMu.RLock()
+	defer dm.statsMu.RUnlock()
+	if dm.lastStats == nil || policy.IntervalSeconds == 0 {
+		return nil, false
+	}
+	interval := time.Duration(policy.IntervalSeconds) * time.Second
+	return dm.lastStats, time.Since(dm.lastStatsAt) < interval
 }
 
 // initializeCpuTracking initializes CPU tracking maps for a specific cache time interval
@@ -276,6 +385,54 @@ func calculateMemoryUsage(apiStats *container.ApiStats, isWindows bool) (uint64,
 	return usedDelta, nil
 }
 
+// calculateBlockIORates returns the [read, write] bytes per second of a container since its last
+// sample, or nil if the engine doesn't report block I/O. The caller must hold containerStatsMutex.
+func (dm *dockerManager) calculateBlockIORates(containerID string, blkioStats *container.BlkioStats, cacheTimeMs uint16, readTime time.Time) *[2]uint64 {
+	if blkioStats == nil {
+		return nil
+	}
+	samples := dm.lastBlockIO[cacheTimeMs]
+	if samples == nil {
+		samples = make(map[string]blockIOSample)
+		dm.lastBlockIO[cacheTimeMs] = samples
+	}
+	previous, hasPrevious := samples[containerID]
+
+	// On cgroup v2, Docker reports null until the first I/O of a container. Use zero as its baseline,
+	// so that first I/O is counted. Without data from any container, block I/O may not be supported.
+	if blkioStats.IoServiceBytesRecursive == nil {
+		if previous.bytes == [2]uint64{} {
+			samples[containerID] = blockIOSample{time: readTime}
+		}
+		if !dm.hasBlockIO {
+			return nil
+		}
+		return &[2]uint64{}
+	}
+
+	dm.hasBlockIO = true
+	current := blockIOSample{time: readTime}
+	for _, entry := range blkioStats.IoServiceBytesRecursive { // one read and one write entry per device
+		if strings.EqualFold(entry.Op, "read") {
+			current.bytes[0] += entry.Value
+		} else if strings.EqualFold(entry.Op, "write") {
+			current.bytes[1] += entry.Value
+		}
+	}
+	samples[containerID] = current
+
+	rates := &[2]uint64{}
+	if elapsed := readTime.Sub(previous.time).Seconds(); hasPrevious && elapsed > 0 {
+		for i := range rates {
+			// counters start over when a container restarts
+			if current.bytes[i] > previous.bytes[i] {
+				rates[i] = uint64(float64(current.bytes[i]-previous.bytes[i]) / elapsed)
+			}
+		}
+	}
+	return rates
+}
+
 // getNetworkTracker returns the DeltaTracker for a specific cache time, creating it if needed
 func (dm *dockerManager) getNetworkTracker(cacheTimeMs uint16, isSent bool) *deltatracker.DeltaTracker[string, uint64] {
 	var trackers map[uint16]*deltatracker.DeltaTracker[string, uint64]
@@ -319,8 +476,8 @@ func (dm *dockerManager) calculateNetworkStats(ctr *container.ApiInfo, apiStats 
 	recvTracker.Set(ctr.IdShort, total_recv)
 
 	// Get deltas (bytes since last measurement)
-	sent_delta_raw := sentTracker.Delta(ctr.IdShort)
-	recv_delta_raw := recvTracker.Delta(ctr.IdShort)
+	sent_delta_raw := counterDelta(sentTracker, ctr.IdShort, total_sent)
+	recv_delta_raw := counterDelta(recvTracker, ctr.IdShort, total_recv)
 
 	// Calculate bytes per second using per-cache-time read time to avoid
 	// interference between different cache intervals (e.g. 1000ms vs 60000ms)
@@ -348,6 +505,18 @@ func (dm *dockerManager) calculateNetworkStats(ctr *container.ApiInfo, apiStats 
 	return sent_delta, recv_delta
 }
 
+// counterDelta returns the increase of a cumulative counter since the previous cycle.
+// If the counter went down, 0 is returned for this cycle. The counter is summed across
+// the container's interfaces, so a decrease may be a restart (all counters reset) or a
+// removed interface (others keep their totals), and the current value isn't a safe delta.
+func counterDelta(tracker *deltatracker.DeltaTracker[string, uint64], id string, current uint64) uint64 {
+	prev, ok := tracker.Previous(id)
+	if !ok || current < prev {
+		return 0
+	}
+	return current - prev
+}
+
 // validateCpuPercentage checks if CPU percentage is within valid range
 func validateCpuPercentage(cpuPct float64, containerName string) error {
 	if cpuPct > 100 {
@@ -361,9 +530,6 @@ func updateContainerStatsValues(stats *container.Stats, cpuPct float64, usedMemo
 	stats.Cpu = utils.TwoDecimals(cpuPct)
 	stats.Mem = utils.BytesToMegabytes(float64(usedMemory))
 	stats.Bandwidth = [2]uint64{sent_delta, recv_delta}
-	// TODO(0.19+): stop populating NetworkSent/NetworkRecv (deprecated in 0.18.3)
-	stats.NetworkSent = utils.BytesToMegabytes(float64(sent_delta))
-	stats.NetworkRecv = utils.BytesToMegabytes(float64(recv_delta))
 	stats.PrevReadTime = readTime
 }
 
@@ -374,16 +540,26 @@ func convertContainerPortsToString(ctr *container.ApiInfo) string {
 		return ""
 	}
 	sort.Slice(ctr.Ports, func(i, j int) bool {
-		return ctr.Ports[i].PublicPort < ctr.Ports[j].PublicPort
+		if ctr.Ports[i].PublicPort != ctr.Ports[j].PublicPort {
+			return ctr.Ports[i].PublicPort < ctr.Ports[j].PublicPort
+		}
+		return ctr.Ports[i].IP < ctr.Ports[j].IP
 	})
 	var builder strings.Builder
-	seenPorts := make(map[uint16]struct{})
+	seen := make(map[string]struct{})
 	for _, p := range ctr.Ports {
-		_, ok := seenPorts[p.PublicPort]
-		if p.PublicPort == 0 || ok {
+		if p.PublicPort == 0 {
 			continue
 		}
-		seenPorts[p.PublicPort] = struct{}{}
+		keyIP := p.IP
+		if keyIP == "0.0.0.0" || keyIP == "::" {
+			keyIP = ""
+		}
+		key := keyIP + ":" + strconv.Itoa(int(p.PublicPort))
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
 		if builder.Len() > 0 {
 			builder.WriteString(", ")
 		}
@@ -475,7 +651,11 @@ func (dm *dockerManager) getPodmanContainerHealth(containerID string) (container
 
 // Updates stats for individual container with cache-time-aware delta tracking
 func (dm *dockerManager) updateContainerStats(ctr *container.ApiInfo, cacheTimeMs uint16) error {
-	name := ctr.Names[0][1:]
+	// DisplayName is only set when CONTAINER_NAME_LABEL is configured, so this fallback is required
+	name := ctr.DisplayName
+	if name == "" {
+		name = ctr.Names[0][1:]
+	}
 
 	resp, err := dm.client.Get(fmt.Sprintf("http://localhost/containers/%s/stats?stream=0&one-shot=1", ctr.IdShort))
 	if err != nil {
@@ -497,6 +677,17 @@ func (dm *dockerManager) updateContainerStats(ctr *container.ApiInfo, cacheTimeM
 		}
 	}
 
+	// Read and decode the response before locking shared stats to avoid blocking
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("container stats request failed: %s", resp.Status)
+	}
+	res := &container.ApiStats{}
+	if err := json.NewDecoder(resp.Body).Decode(res); err != nil {
+		return err
+	}
+	updateAvailable := dm.cachedImageUpdate(ctr.Image)
+
 	dm.containerStatsMutex.Lock()
 	defer dm.containerStatsMutex.Unlock()
 
@@ -508,8 +699,14 @@ func (dm *dockerManager) updateContainerStats(ctr *container.ApiInfo, cacheTimeM
 	}
 
 	stats.Id = ctr.IdShort
+	stats.State = ctr.State
+	stats.Name = name
 	stats.Status = statusText
 	stats.Health = health
+
+	stats.Image = ctr.Image
+	stats.Stack = ctr.StackLabels.Stack()
+	stats.UpdateAvailable = updateAvailable
 
 	if len(ctr.Ports) > 0 {
 		stats.Ports = convertContainerPortsToString(ctr)
@@ -519,15 +716,7 @@ func (dm *dockerManager) updateContainerStats(ctr *container.ApiInfo, cacheTimeM
 	stats.Cpu = 0
 	stats.Mem = 0
 	stats.Bandwidth = [2]uint64{0, 0}
-	// TODO(0.19+): stop populating NetworkSent/NetworkRecv (deprecated in 0.18.3)
-	stats.NetworkSent = 0
-	stats.NetworkRecv = 0
-
-	res := dm.apiStats
-	res.Networks = nil
-	if err := dm.decode(resp, res); err != nil {
-		return err
-	}
+	stats.DiskIO = nil
 
 	// Initialize CPU tracking for this cache time interval
 	dm.initializeCpuTracking(cacheTimeMs)
@@ -535,11 +724,18 @@ func (dm *dockerManager) updateContainerStats(ctr *container.ApiInfo, cacheTimeM
 	// Get previous CPU values
 	prevCpuContainer, prevCpuSystem := dm.getCpuPreviousValues(cacheTimeMs, ctr.IdShort)
 
-	// Calculate CPU percentage based on platform
+	// Calculate CPU percentage based on platform.
+	// Podman reports system_cpu_usage from cgroup cpu.stat (not /proc/stat), so it reflects
+	// only cgroup-tracked activity rather than total host capacity. Use a time-based method
+	// instead so the result is comparable to host CPU utilization. See:
+	// https://github.com/henrygd/beszel/issues/2049
 	var cpuPct float64
 	if dm.isWindows {
 		prevRead := dm.lastCpuReadTime[cacheTimeMs][ctr.IdShort]
 		cpuPct = res.CalculateCpuPercentWindows(prevCpuContainer, prevRead)
+	} else if dm.usingPodman && res.CPUStats.OnlineCPUs > 0 {
+		prevRead := dm.lastCpuReadTime[cacheTimeMs][ctr.IdShort]
+		cpuPct = res.CalculateCpuPercentPodman(prevCpuContainer, prevRead)
 	} else {
 		cpuPct = res.CalculateCpuPercentLinux(prevCpuContainer, prevCpuSystem)
 	}
@@ -562,6 +758,7 @@ func (dm *dockerManager) updateContainerStats(ctr *container.ApiInfo, cacheTimeM
 
 	// Calculate network stats using DeltaTracker
 	sent_delta, recv_delta := dm.calculateNetworkStats(ctr, res, name, cacheTimeMs)
+	stats.DiskIO = dm.calculateBlockIORates(ctr.IdShort, res.BlkioStats, cacheTimeMs, res.Read)
 
 	// Store per-cache-time network read time for next rate calculation
 	if dm.lastNetworkReadTime[cacheTimeMs] == nil {
@@ -602,17 +799,15 @@ func (dm *dockerManager) deleteContainerStatsSync(id string) {
 	for ct := range dm.lastNetworkReadTime {
 		delete(dm.lastNetworkReadTime[ct], id)
 	}
+	for ct := range dm.lastBlockIO {
+		delete(dm.lastBlockIO[ct], id)
+	}
 }
 
 // Creates a new http client for Docker or Podman API
 func newDockerManager(agent *Agent) *dockerManager {
 	dockerHost, exists := utils.GetEnv("DOCKER_HOST")
-	if exists {
-		// return nil if set to empty string
-		if dockerHost == "" {
-			return nil
-		}
-	} else {
+	if !exists || dockerHost == "" {
 		dockerHost = getDockerHost()
 	}
 
@@ -670,17 +865,35 @@ func newDockerManager(agent *Agent) *dockerManager {
 		slog.Info("EXCLUDE_CONTAINERS", "patterns", excludeContainers)
 	}
 
+	var nameTemplate *containerNameTemplate
+	if value, _ := utils.GetEnv("CONTAINER_NAME_LABEL"); strings.TrimSpace(value) != "" {
+		var err error
+		if nameTemplate, err = parseContainerNameTemplate(value); err != nil {
+			slog.Error("Ignoring invalid CONTAINER_NAME_LABEL", "value", value, "err", err)
+		} else {
+			slog.Info("CONTAINER_NAME_LABEL", "template", value)
+		}
+	}
+
+	includeStopped := false
+	if value, _ := utils.GetEnv("DOCKER_STOPPED_CONTAINERS"); value == "true" {
+		includeStopped = true
+		slog.Info("DOCKER_STOPPED_CONTAINERS", "enabled", true)
+	}
+
 	manager := &dockerManager{
 		agent: agent,
 		client: &http.Client{
 			Timeout:   timeout,
 			Transport: userAgentTransport,
 		},
-		containerStatsMap: make(map[string]*container.Stats),
-		sem:               make(chan struct{}, 5),
-		apiContainerList:  []*container.ApiInfo{},
-		apiStats:          &container.ApiStats{},
-		excludeContainers: excludeContainers,
+		containerStatsMap:    make(map[string]*container.Stats),
+		sem:                  make(chan struct{}, 5),
+		apiContainerList:     []*container.ApiInfo{},
+		excludeContainers:    excludeContainers,
+		nameTemplate:         nameTemplate,
+		includeStopped:       includeStopped,
+		imageUpdatesDisabled: false,
 
 		// Initialize cache-time-aware tracking structures
 		lastCpuContainer:    make(map[uint16]map[string]uint64),
@@ -689,13 +902,53 @@ func newDockerManager(agent *Agent) *dockerManager {
 		networkSentTrackers: make(map[uint16]*deltatracker.DeltaTracker[string, uint64]),
 		networkRecvTrackers: make(map[uint16]*deltatracker.DeltaTracker[string, uint64]),
 		lastNetworkReadTime: make(map[uint16]map[string]time.Time),
+		lastBlockIO:         make(map[uint16]map[string]blockIOSample),
 	}
+	manager.imageUpdatesDisabledByPolicy.Store(false)
 
 	// Best-effort startup probe. If the engine is not ready yet, getDockerStats will
 	// retry after the first successful /containers/json request.
-	_, _ = manager.checkDockerVersion()
+	if agent == nil || agent.collectorEnabled(shared.CollectorDocker) {
+		_, _ = manager.checkDockerVersion()
+	}
 
 	return manager
+}
+
+func (dm *dockerManager) setImageUpdatesEnabled(enabled bool) {
+	dm.imageUpdatesDisabledByPolicy.Store(!enabled)
+}
+
+// resetRuntimeStats drops samples from before a disable so re-enabling starts fresh.
+func (dm *dockerManager) resetRuntimeStats() {
+	dm.statsMu.Lock()
+	dm.lastStats = nil
+	dm.lastStatsAt = time.Time{}
+	dm.lastErr = nil
+	dm.statsMu.Unlock()
+
+	dm.containerStatsMutex.Lock()
+	dm.containerStatsMap = make(map[string]*container.Stats)
+	dm.validIds = nil
+	dm.lastCpuContainer = make(map[uint16]map[string]uint64)
+	dm.lastCpuSystem = make(map[uint16]map[string]uint64)
+	dm.lastCpuReadTime = make(map[uint16]map[string]time.Time)
+	dm.networkSentTrackers = make(map[uint16]*deltatracker.DeltaTracker[string, uint64])
+	dm.networkRecvTrackers = make(map[uint16]*deltatracker.DeltaTracker[string, uint64])
+	dm.lastNetworkReadTime = make(map[uint16]map[string]time.Time)
+	dm.lastBlockIO = make(map[uint16]map[string]blockIOSample)
+	dm.hasBlockIO = false
+	dm.containerStatsMutex.Unlock()
+}
+
+func (dm *dockerManager) available() bool {
+	resp, err := dm.client.Get("http://localhost/_ping")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	_, _ = io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode == http.StatusOK
 }
 
 // checkDockerVersion checks Docker version and sets goodDockerVersion if at least 25.0.0.
@@ -747,20 +1000,71 @@ func (dm *dockerManager) applyDockerVersionInfo(serverHeader string, versionInfo
 	}
 }
 
-// Decodes Docker API JSON response using a reusable buffer and decoder. Not thread safe.
+// Decodes a Docker API JSON response using a reusable buffer. Not thread safe.
 func (dm *dockerManager) decode(resp *http.Response, d any) error {
 	if dm.buf == nil {
 		// initialize buffer with 256kb starting size
 		dm.buf = bytes.NewBuffer(make([]byte, 0, 1024*256))
-		dm.decoder = json.NewDecoder(dm.buf)
 	}
 	defer resp.Body.Close()
 	defer dm.buf.Reset()
-	_, err := dm.buf.ReadFrom(resp.Body)
-	if err != nil {
+	if _, err := dm.buf.ReadFrom(resp.Body); err != nil {
 		return err
 	}
-	return dm.decoder.Decode(d)
+	return json.Unmarshal(dm.buf.Bytes(), d)
+}
+
+// labeledContainer is a /containers/json entry decoded together with its labels. Only used when
+// a CONTAINER_NAME_LABEL template is set. Shadows ApiInfo.Labels, which is skipped by the decoder.
+type labeledContainer struct {
+	container.ApiInfo
+	Labels map[string]string
+}
+
+// Decodes a /containers/json response into apiContainerList using the reusable buffer.
+// Without a template, labels are not read at all. With a template, labels are read in the same
+// pass as the rest of the entry, into a reused list whose label maps are dropped each poll.
+func (dm *dockerManager) decodeContainerList(resp *http.Response) error {
+	if dm.buf == nil {
+		// initialize buffer with 256kb starting size
+		dm.buf = bytes.NewBuffer(make([]byte, 0, 1024*256))
+	}
+	defer resp.Body.Close()
+	defer dm.buf.Reset()
+	if _, err := dm.buf.ReadFrom(resp.Body); err != nil {
+		return err
+	}
+	if dm.nameTemplate == nil {
+		// Reused entries keep fields missing from the response, so drop last poll's stack labels
+		for _, ctr := range dm.apiContainerList[:cap(dm.apiContainerList)] {
+			if ctr != nil {
+				ctr.StackLabels = container.StackLabels{}
+			}
+		}
+		dm.apiContainerList = dm.apiContainerList[:0]
+		return json.Unmarshal(dm.buf.Bytes(), &dm.apiContainerList)
+	}
+	// Drop last poll's label maps first, so labels can't carry over into this response
+	for _, ctr := range dm.labeledList[:cap(dm.labeledList)] {
+		if ctr != nil {
+			ctr.Labels = nil
+		}
+	}
+	dm.labeledList = dm.labeledList[:0]
+	if err := json.Unmarshal(dm.buf.Bytes(), &dm.labeledList); err != nil {
+		return err
+	}
+	dm.apiContainerList = dm.apiContainerList[:0]
+	for _, ctr := range dm.labeledList {
+		ctr.ApiInfo.Labels = ctr.Labels
+		// The label map shadows StackLabels in this decode, so fill it from the map
+		ctr.ApiInfo.StackLabels = container.StackLabels{
+			SwarmStack:     ctr.Labels[container.SwarmStackLabel],
+			ComposeProject: ctr.Labels[container.ComposeProjectLabel],
+		}
+		dm.apiContainerList = append(dm.apiContainerList, &ctr.ApiInfo)
+	}
+	return nil
 }
 
 // Test docker / podman sockets and return if one exists
@@ -834,9 +1138,10 @@ func (dm *dockerManager) getContainerInfo(ctx context.Context, containerID strin
 // getLogs fetches the logs for a container
 func (dm *dockerManager) getLogs(ctx context.Context, containerID string) (string, error) {
 	query := url.Values{
-		"stdout": []string{"1"},
-		"stderr": []string{"1"},
-		"tail":   []string{fmt.Sprintf("%d", dockerLogsTail)},
+		"timestamps": []string{"1"},
+		"stdout":     []string{"1"},
+		"stderr":     []string{"1"},
+		"tail":       []string{fmt.Sprintf("%d", dockerLogsTail)},
 	}
 	endpoint, err := buildDockerContainerEndpoint(containerID, "logs", query)
 	if err != nil {

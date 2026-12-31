@@ -6,14 +6,21 @@ import (
 	"sync"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 func NewTestAlertManagerWithoutWorker(app hubLike) *AlertManager {
-	return &AlertManager{
-		hub:         app,
-		alertsCache: NewAlertsCache(app),
+	am := &AlertManager{
+		hub:             app,
+		alertsCache:     NewAlertsCache(app),
+		networkMonitors: newNetworkMonitorCache(app),
 	}
+	// Standalone managers can own status timers even without the serve hooks.
+	app.OnTerminate().BindFunc(func(e *core.TerminateEvent) error {
+		am.Stop()
+		return e.Next()
+	})
+	return am
 }
 
 // GetSystemAlertsCache returns the internal system alerts cache.
@@ -32,6 +39,15 @@ func (am *AlertManager) GetPendingAlerts() *sync.Map {
 func (am *AlertManager) GetPendingAlertsCount() int {
 	count := 0
 	am.pendingAlerts.Range(func(key, value any) bool {
+		count++
+		return true
+	})
+	return count
+}
+
+func (am *AlertManager) GetPendingServiceAlertsCount() int {
+	count := 0
+	am.servicePendingAlerts.Range(func(key, value any) bool {
 		count++
 		return true
 	})
@@ -84,18 +100,46 @@ func (am *AlertManager) ResetPendingAlertTimer(alertID string, delay time.Durati
 	return true
 }
 
+func (am *AlertManager) BackdatePendingServiceAlert(alertID string, age time.Duration) bool {
+	value, loaded := am.servicePendingAlerts.Load(alertID)
+	if !loaded {
+		return false
+	}
+
+	info := value.(*serviceAlertInfo)
+	info.firstObserved = time.Now().Add(-age)
+	return true
+}
+
+func (am *AlertManager) SnapshotKnownContainersForTest(systemID string) (map[string]time.Time, uint64) {
+	return am.snapshotKnownContainers(systemID)
+}
+
+func (am *AlertManager) MergeKnownContainersForTest(systemID string, gen uint64, observed map[string]time.Time) {
+	am.mergeKnownContainers(systemID, gen, observed)
+}
+
+func (am *AlertManager) ClearKnownContainersForTest(systemID string) {
+	am.clearKnownContainers(systemID)
+}
+
 func ResolveStatusAlerts(app core.App) error {
 	return resolveStatusAlerts(app)
+}
+
+func ResolveSystemdAlerts(app core.App) error {
+	return resolveSystemdAlerts(app)
 }
 
 func (am *AlertManager) RestorePendingStatusAlerts() error {
 	return am.restorePendingStatusAlerts()
 }
 
-func (am *AlertManager) SetAlertTriggered(alert CachedAlertData, triggered bool) error {
-	return am.setAlertTriggered(alert, triggered)
+func (am *AlertManager) SetAlertTriggered(alert CachedAlertData, level uint8) error {
+	return am.setAlertTriggered(alert, level)
 }
 
-func IsInternalURL(rawURL string) (bool, error) {
-	return isInternalURL(rawURL)
+// BuildContainerLogExcerpt exposes buildContainerLogExcerpt for testing.
+func BuildContainerLogExcerpt(raw string) string {
+	return buildContainerLogExcerpt(raw)
 }

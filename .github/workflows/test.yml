@@ -1,0 +1,104 @@
+name: Test
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    name: Go tests and cross-platform vet
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Create site embed placeholder
+        run: mkdir -p internal/site/dist && touch internal/site/dist/index.html
+
+      - name: Test
+        run: go test -tags='testing no_ui' ./... -count=1
+
+      - name: Cross-platform vet and builds
+        run: |
+          GOOS=linux GOARCH=amd64 go build ./...
+          GOOS=linux go vet ./agent/...
+          GOOS=darwin go vet ./agent/...
+          GOOS=freebsd go vet ./agent/...
+          GOOS=linux GOARCH=amd64 go vet -tags glibc ./agent/...
+          GOOS=linux GOARCH=amd64 go test -tags='testing no_ui' -c -o /tmp/agent-linux-amd64.test ./agent
+          GOOS=linux GOARCH=amd64 go test -tags='testing no_ui glibc' -c -o /tmp/agent-linux-amd64-glibc.test ./agent
+
+  windows:
+    name: Windows vet and build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "9.0.x"
+
+      - name: Build .NET LHM executable for Windows sensors
+        run: dotnet build -c Release ./agent/lhm/beszel_lhm.csproj
+
+      - name: Fetch smartctl for Windows
+        run: go generate -run fetchsmartctl ./agent
+
+      - name: Create site embed placeholder
+        run: mkdir -p internal/site/dist && touch internal/site/dist/index.html
+
+      - name: Windows vet and build
+        run: |
+          GOOS=windows go vet ./agent/...
+          GOOS=windows GOARCH=amd64 go build ./...
+
+  web:
+    name: Web build, test, and lint
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: internal/site
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build
+
+      - name: Test
+        run: bun test
+
+      - name: Biome check
+        run: bunx biome check .

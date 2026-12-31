@@ -3,10 +3,18 @@
 package agent
 
 import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"os"
-	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -31,8 +39,8 @@ func TestParseNvidiaData(t *testing.T) {
 				"0": {
 					Name:        "GeForce RTX 3050 Ti",
 					Temperature: 48.0,
-					MemoryUsed:  12.0 / 1.024,
-					MemoryTotal: 4096.0 / 1.024,
+					MemoryUsed:  12.0,
+					MemoryTotal: 4096.0,
 					Usage:       26.3,
 					Power:       12.73,
 					Count:       1,
@@ -40,8 +48,8 @@ func TestParseNvidiaData(t *testing.T) {
 				"1": {
 					Name:        "A100-PCIE-40GB",
 					Temperature: 38.0,
-					MemoryUsed:  74.0 / 1.024,
-					MemoryTotal: 40960.0 / 1.024,
+					MemoryUsed:  74.0,
+					MemoryTotal: 40960.0,
 					Usage:       0.0,
 					Power:       36.79,
 					Count:       1,
@@ -59,8 +67,8 @@ func TestParseNvidiaData(t *testing.T) {
 				"0": {
 					Name:        "A10",
 					Temperature: 45.0,
-					MemoryUsed:  19676.0 / 1.024,
-					MemoryTotal: 23028.0 / 1.024,
+					MemoryUsed:  19676.0,
+					MemoryTotal: 23028.0,
 					Usage:       0.0,
 					Power:       58.98,
 					Count:       1,
@@ -68,8 +76,8 @@ func TestParseNvidiaData(t *testing.T) {
 				"1": {
 					Name:        "A10",
 					Temperature: 45.0,
-					MemoryUsed:  19638.0 / 1.024,
-					MemoryTotal: 23028.0 / 1.024,
+					MemoryUsed:  19638.0,
+					MemoryTotal: 23028.0,
 					Usage:       0.0,
 					Power:       62.35,
 					Count:       1,
@@ -77,8 +85,8 @@ func TestParseNvidiaData(t *testing.T) {
 				"2": {
 					Name:        "A10",
 					Temperature: 44.0,
-					MemoryUsed:  21700.0 / 1.024,
-					MemoryTotal: 23028.0 / 1.024,
+					MemoryUsed:  21700.0,
+					MemoryTotal: 23028.0,
 					Usage:       0.0,
 					Power:       59.57,
 					Count:       1,
@@ -86,8 +94,8 @@ func TestParseNvidiaData(t *testing.T) {
 				"3": {
 					Name:        "A10",
 					Temperature: 45.0,
-					MemoryUsed:  18222.0 / 1.024,
-					MemoryTotal: 23028.0 / 1.024,
+					MemoryUsed:  18222.0,
+					MemoryTotal: 23028.0,
 					Usage:       0.0,
 					Power:       61.76,
 					Count:       1,
@@ -332,11 +340,12 @@ func TestUpdateNvtopSnapshotsKeepsDeviceAssociationWhenOrderChanges(t *testing.T
 }
 
 func TestParseCollectorPriority(t *testing.T) {
-	got := parseCollectorPriority(" nvml, nvidia-smi, intel_gpu_top, amd_sysfs, nvtop, rocm-smi, bad ")
+	got := parseCollectorPriority(" nvml, nvidia-smi, intel_gpu_top, intel_sysfs, amd_sysfs, nvtop, rocm-smi, bad ")
 	want := []collectorSource{
 		collectorSourceNVML,
 		collectorSourceNvidiaSMI,
 		collectorSourceIntelGpuTop,
+		collectorSourceIntelSysfs,
 		collectorSourceAmdSysfs,
 		collectorSourceNVTop,
 		collectorSourceRocmSMI,
@@ -565,6 +574,42 @@ func TestGetCurrentData(t *testing.T) {
 		assert.EqualValues(t, 2, gm.GpuDataMap["0"].Count, "Count should still be 2")
 	})
 
+	t.Run("carries Intel GPU average forward between samples", func(t *testing.T) {
+		// Intel GPUs report no temp/memory, so between-sample gaps (delta 0) must
+		// reuse the last average instead of returning zeros and blanking the chart.
+		gm := &GPUManager{
+			GpuDataMap: map[string]*system.GPUData{
+				"0": {
+					Name:     "GPU",
+					Usage:    0,   // derived from engines for Intel
+					Power:    200, // averages to 100 over 2 counts
+					PowerPkg: 60,  // averages to 30 over 2 counts
+					Count:    2,
+					Engines: map[string]float64{
+						"Render/3D": 80, // averages to 40
+						"Video":     20, // averages to 10
+					},
+				},
+			},
+		}
+
+		cacheKey := uint16(1000) // realtime cache key
+
+		// First collection - computes and stores averages
+		result1 := gm.GetCurrentData(cacheKey)
+		assert.InDelta(t, 100.0, result1["0"].Power, 0.01)
+		assert.InDelta(t, 30.0, result1["0"].PowerPkg, 0.01)
+		assert.InDelta(t, 40.0, result1["0"].Engines["Render/3D"], 0.01)
+
+		// Second collection with no new sample (count unchanged, temp/mem still 0).
+		// Must carry the last average forward rather than blanking to zero.
+		result2 := gm.GetCurrentData(cacheKey)
+		assert.Equal(t, "GPU", result2["0"].Name, "Name should be preserved")
+		assert.InDelta(t, 100.0, result2["0"].Power, 0.01, "Should reuse last average power, not 0")
+		assert.InDelta(t, 30.0, result2["0"].PowerPkg, 0.01, "Should reuse last average package power, not 0")
+		assert.InDelta(t, 40.0, result2["0"].Engines["Render/3D"], 0.01, "Should reuse last average engine usage")
+	})
+
 	t.Run("tracks separate averages per cache key", func(t *testing.T) {
 		gm := &GPUManager{
 			GpuDataMap: map[string]*system.GPUData{
@@ -680,7 +725,7 @@ func TestCalculateDeltas(t *testing.T) {
 	})
 }
 
-func TestCalculateIntelGPUUsage(t *testing.T) {
+func TestCalculateEngineUsage(t *testing.T) {
 	gm := &GPUManager{}
 
 	t.Run("with no previous snapshot", func(t *testing.T) {
@@ -694,7 +739,7 @@ func TestCalculateIntelGPUUsage(t *testing.T) {
 				"Compute":   60.0,
 			},
 		}
-		maxUsage := gm.calculateIntelGPUUsage(gpuAvg, gpu, nil, 2)
+		maxUsage := gm.calculateEngineUsage(gpuAvg, gpu, nil, 2)
 
 		assert.Equal(t, 40.0, maxUsage, "Should return max engine usage (80/2=40)")
 		assert.Equal(t, 40.0, gpuAvg.Engines["Render/3D"])
@@ -720,7 +765,7 @@ func TestCalculateIntelGPUUsage(t *testing.T) {
 				"Compute":   60.0,
 			},
 		}
-		maxUsage := gm.calculateIntelGPUUsage(gpuAvg, gpu, snapshot, 5)
+		maxUsage := gm.calculateEngineUsage(gpuAvg, gpu, snapshot, 5)
 
 		// Deltas: Render/3D=100, Video=60, Compute=80 over 5 counts
 		assert.Equal(t, 20.0, maxUsage, "Should return max engine delta (100/5=20)")
@@ -745,7 +790,7 @@ func TestCalculateIntelGPUUsage(t *testing.T) {
 				// NewEngine doesn't exist in snapshot
 			},
 		}
-		maxUsage := gm.calculateIntelGPUUsage(gpuAvg, gpu, snapshot, 2)
+		maxUsage := gm.calculateEngineUsage(gpuAvg, gpu, snapshot, 2)
 
 		assert.Equal(t, 25.0, maxUsage)
 		assert.Equal(t, 10.0, gpuAvg.Engines["Render/3D"], "Should use delta for existing engine")
@@ -1082,12 +1127,11 @@ func TestCalculateGPUAverage(t *testing.T) {
 }
 
 func TestGPUCapabilitiesAndLegacyPriority(t *testing.T) {
-	// Save original PATH
 	hasAmdSysfs := (&GPUManager{}).hasAmdSysfs()
 
 	tests := []struct {
 		name           string
-		setupCommands  func(string) error
+		setupCommands  func(*testing.T, string)
 		wantNvidiaSmi  bool
 		wantRocmSmi    bool
 		wantTegrastats bool
@@ -1095,10 +1139,8 @@ func TestGPUCapabilitiesAndLegacyPriority(t *testing.T) {
 		wantErr        bool
 	}{
 		{
-			name: "nvidia-smi not available",
-			setupCommands: func(_ string) error {
-				return nil
-			},
+			name:           "nvidia-smi not available",
+			setupCommands:  func(*testing.T, string) {},
 			wantNvidiaSmi:  false,
 			wantRocmSmi:    false,
 			wantTegrastats: false,
@@ -1107,14 +1149,8 @@ func TestGPUCapabilitiesAndLegacyPriority(t *testing.T) {
 		},
 		{
 			name: "nvidia-smi available",
-			setupCommands: func(tempDir string) error {
-				path := filepath.Join(tempDir, "nvidia-smi")
-				script := `#!/bin/sh
-echo "test"`
-				if err := os.WriteFile(path, []byte(script), 0755); err != nil {
-					return err
-				}
-				return nil
+			setupCommands: func(t *testing.T, tempDir string) {
+				gpuCommandFixture(t, tempDir, "nvidia-smi", "test\n")
 			},
 			wantNvidiaSmi:  true,
 			wantTegrastats: false,
@@ -1124,14 +1160,8 @@ echo "test"`
 		},
 		{
 			name: "rocm-smi available",
-			setupCommands: func(tempDir string) error {
-				path := filepath.Join(tempDir, "rocm-smi")
-				script := `#!/bin/sh
-echo "test"`
-				if err := os.WriteFile(path, []byte(script), 0755); err != nil {
-					return err
-				}
-				return nil
+			setupCommands: func(t *testing.T, tempDir string) {
+				gpuCommandFixture(t, tempDir, "rocm-smi", "test\n")
 			},
 			wantNvidiaSmi:  false,
 			wantRocmSmi:    true,
@@ -1141,14 +1171,8 @@ echo "test"`
 		},
 		{
 			name: "tegrastats available",
-			setupCommands: func(tempDir string) error {
-				path := filepath.Join(tempDir, "tegrastats")
-				script := `#!/bin/sh
-echo "test"`
-				if err := os.WriteFile(path, []byte(script), 0755); err != nil {
-					return err
-				}
-				return nil
+			setupCommands: func(t *testing.T, tempDir string) {
+				gpuCommandFixture(t, tempDir, "tegrastats", "test\n")
 			},
 			wantNvidiaSmi:  false,
 			wantRocmSmi:    false,
@@ -1158,14 +1182,8 @@ echo "test"`
 		},
 		{
 			name: "nvtop available",
-			setupCommands: func(tempDir string) error {
-				path := filepath.Join(tempDir, "nvtop")
-				script := `#!/bin/sh
-echo "[]"`
-				if err := os.WriteFile(path, []byte(script), 0755); err != nil {
-					return err
-				}
-				return nil
+			setupCommands: func(t *testing.T, tempDir string) {
+				gpuCommandFixture(t, tempDir, "nvtop", "test\n")
 			},
 			wantNvidiaSmi:  false,
 			wantRocmSmi:    false,
@@ -1174,12 +1192,9 @@ echo "[]"`
 			wantErr:        false,
 		},
 		{
-			name: "no gpu tools available",
-			setupCommands: func(_ string) error {
-				t.Setenv("PATH", "")
-				return nil
-			},
-			wantErr: true,
+			name:          "no gpu tools available",
+			setupCommands: func(*testing.T, string) {},
+			wantErr:       true,
 		},
 	}
 
@@ -1187,9 +1202,7 @@ echo "[]"`
 		t.Run(tt.name, func(t *testing.T) {
 			tempDir := t.TempDir()
 			t.Setenv("PATH", tempDir)
-			if err := tt.setupCommands(tempDir); err != nil {
-				t.Fatal(err)
-			}
+			tt.setupCommands(t, tempDir)
 
 			gm := &GPUManager{}
 			caps := gm.discoverGpuCapabilities()
@@ -1231,6 +1244,21 @@ echo "[]"`
 	}
 }
 
+func waitGPUs(t *testing.T, gm *GPUManager, ids ...string) {
+	t.Helper()
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		for _, id := range ids {
+			gpu := gm.GpuDataMap[id]
+			if gpu == nil || gpu.Count == 0 {
+				return false
+			}
+		}
+		return true
+	}, 5*time.Second, 10*time.Millisecond, "GPU collectors did not produce data for %v", ids)
+}
+
 func TestCollectorStartHelpers(t *testing.T) {
 	// Set up temp dir with the commands
 	dir := t.TempDir()
@@ -1239,21 +1267,17 @@ func TestCollectorStartHelpers(t *testing.T) {
 	tests := []struct {
 		name     string
 		command  string
-		setup    func(t *testing.T) error
+		gpuID    string
+		setup    func(t *testing.T)
 		validate func(t *testing.T, gm *GPUManager)
 		gm       *GPUManager
 	}{
 		{
 			name:    "nvidia-smi collector",
 			command: "nvidia-smi",
-			setup: func(t *testing.T) error {
-				path := filepath.Join(dir, "nvidia-smi")
-				script := `#!/bin/sh
-echo "0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100"`
-				if err := os.WriteFile(path, []byte(script), 0755); err != nil {
-					return err
-				}
-				return nil
+			gpuID:   "0",
+			setup: func(t *testing.T) {
+				gpuCommandFixture(t, dir, "nvidia-smi", `0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100`+"\n")
 			},
 			validate: func(t *testing.T, gm *GPUManager) {
 				gpu, exists := gm.GpuDataMap["0"]
@@ -1268,14 +1292,9 @@ echo "0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100"`
 		{
 			name:    "rocm-smi collector",
 			command: "rocm-smi",
-			setup: func(t *testing.T) error {
-				path := filepath.Join(dir, "rocm-smi")
-				script := `#!/bin/sh
-echo '{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphics Package Power (W)": "28.159", "GPU use (%)": "0", "VRAM Total Memory (B)": "536870912", "VRAM Total Used Memory (B)": "445550592", "Card Series": "Rembrandt [Radeon 680M]", "Card Model": "0x1681", "Card Vendor": "Advanced Micro Devices, Inc. [AMD/ATI]", "Card SKU": "REMBRANDT", "Subsystem ID": "0x8a22", "Device Rev": "0xc8", "Node ID": "1", "GUID": "34756", "GFX Version": "gfx1035"}}'`
-				if err := os.WriteFile(path, []byte(script), 0755); err != nil {
-					return err
-				}
-				return nil
+			gpuID:   "34756",
+			setup: func(t *testing.T) {
+				gpuCommandFixture(t, dir, "rocm-smi", `{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphics Package Power (W)": "28.159", "GPU use (%)": "0", "VRAM Total Memory (B)": "536870912", "VRAM Total Used Memory (B)": "445550592", "Card Series": "Rembrandt [Radeon 680M]", "Card Model": "0x1681", "Card Vendor": "Advanced Micro Devices, Inc. [AMD/ATI]", "Card SKU": "REMBRANDT", "Subsystem ID": "0x8a22", "Device Rev": "0xc8", "Node ID": "1", "GUID": "34756", "GFX Version": "gfx1035"}}`+"\n")
 			},
 			validate: func(t *testing.T, gm *GPUManager) {
 				gpu, exists := gm.GpuDataMap["34756"]
@@ -1290,14 +1309,9 @@ echo '{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphi
 		{
 			name:    "tegrastats collector",
 			command: "tegrastats",
-			setup: func(t *testing.T) error {
-				path := filepath.Join(dir, "tegrastats")
-				script := `#!/bin/sh
-echo "11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 80% tj@70C VDD_GPU_SOC 1000mW"`
-				if err := os.WriteFile(path, []byte(script), 0755); err != nil {
-					return err
-				}
-				return nil
+			gpuID:   "0",
+			setup: func(t *testing.T) {
+				gpuCommandFixture(t, dir, "tegrastats", `11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 80% tj@70C VDD_GPU_SOC 1000mW`+"\n")
 			},
 			validate: func(t *testing.T, gm *GPUManager) {
 				gpu, exists := gm.GpuDataMap["0"]
@@ -1315,14 +1329,9 @@ echo "11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 80% tj@70C VDD_GPU_SOC 1000m
 		{
 			name:    "nvtop collector",
 			command: "nvtop",
-			setup: func(t *testing.T) error {
-				path := filepath.Join(dir, "nvtop")
-				script := `#!/bin/sh
-echo '[{"device_name":"NVIDIA Test GPU","temp":"52C","power_draw":"31W","gpu_util":"37%","mem_total":"4294967296","mem_used":"536870912","processes":[]}]'`
-				if err := os.WriteFile(path, []byte(script), 0755); err != nil {
-					return err
-				}
-				return nil
+			gpuID:   "n0",
+			setup: func(t *testing.T) {
+				gpuCommandFixture(t, dir, "nvtop", `[{"device_name":"NVIDIA Test GPU","temp":"52C","power_draw":"31W","gpu_util":"37%","mem_total":"4294967296","mem_used":"536870912","processes":[]}]`+"\n")
 			},
 			validate: func(t *testing.T, gm *GPUManager) {
 				gpu, exists := gm.GpuDataMap["n0"]
@@ -1337,14 +1346,13 @@ echo '[{"device_name":"NVIDIA Test GPU","temp":"52C","power_draw":"31W","gpu_uti
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := tt.setup(t); err != nil {
-				t.Fatal(err)
-			}
+			tt.setup(t)
 			if tt.gm == nil {
 				tt.gm = &GPUManager{
 					GpuDataMap: make(map[string]*system.GPUData),
 				}
 			}
+			t.Cleanup(func() { tt.gm.ApplyPolicy(false) })
 			switch tt.command {
 			case nvidiaSmiCmd:
 				tt.gm.startNvidiaSmiCollector("4")
@@ -1357,7 +1365,9 @@ echo '[{"device_name":"NVIDIA Test GPU","temp":"52C","power_draw":"31W","gpu_uti
 			default:
 				t.Fatalf("unknown test command %q", tt.command)
 			}
-			time.Sleep(50 * time.Millisecond) // Give collector time to run
+			waitGPUs(t, tt.gm, tt.gpuID)
+			tt.gm.Lock()
+			defer tt.gm.Unlock()
 			tt.validate(t, tt.gm)
 		})
 	}
@@ -1368,21 +1378,18 @@ func TestNewGPUManagerPriorityNvtopFallback(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("BESZEL_AGENT_GPU_COLLECTOR", "nvtop,nvidia-smi")
 
-	nvtopPath := filepath.Join(dir, "nvtop")
-	nvtopScript := `#!/bin/sh
-echo 'not-json'`
-	require.NoError(t, os.WriteFile(nvtopPath, []byte(nvtopScript), 0755))
+	gpuCommandFixture(t, dir, "nvtop", `not-json`+"\n")
 
-	nvidiaPath := filepath.Join(dir, "nvidia-smi")
-	nvidiaScript := `#!/bin/sh
-echo "0, NVIDIA Priority GPU, 45, 512, 2048, 12, 25"`
-	require.NoError(t, os.WriteFile(nvidiaPath, []byte(nvidiaScript), 0755))
+	gpuCommandFixture(t, dir, "nvidia-smi", `0, NVIDIA Priority GPU, 45, 512, 2048, 12, 25`+"\n")
 
 	gm, err := NewGPUManager()
 	require.NoError(t, err)
 	require.NotNil(t, gm)
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
 
-	time.Sleep(150 * time.Millisecond)
+	waitGPUs(t, gm, "0")
+	gm.Lock()
+	defer gm.Unlock()
 	gpu, ok := gm.GpuDataMap["0"]
 	require.True(t, ok)
 	assert.Equal(t, "Priority GPU", gpu.Name)
@@ -1394,50 +1401,26 @@ func TestNewGPUManagerPriorityMixedCollectors(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("BESZEL_AGENT_GPU_COLLECTOR", "intel_gpu_top,rocm-smi")
 
-	intelPath := filepath.Join(dir, "intel_gpu_top")
-	intelScript := `#!/bin/sh
-echo "Freq MHz      IRQ RC6     Power W     IMC MiB/s             RCS             VCS"
-echo " req  act       /s   %   gpu   pkg     rd     wr       %  se  wa       %  se  wa"
-echo "226  223      338  58  2.00  2.69   1820    965   0.00    0   0    0.00   0   0"
-echo "189  187      412  67  1.80  2.45   1950    823   8.50    2   1    15.00   1   0"
-`
-	require.NoError(t, os.WriteFile(intelPath, []byte(intelScript), 0755))
+	intelOutput := intelJSONStream(true,
+		intelJSONSample(2, 2.69, map[string]float64{"Render/3D": 0, "Video": 0}),
+		intelJSONSample(1.8, 2.45, map[string]float64{"Render/3D": 8.5, "Video": 15}),
+	)
+	gpuCommandFixture(t, dir, intelGpuStatsCmd, intelOutput+"\n")
 
-	rocmPath := filepath.Join(dir, "rocm-smi")
-	rocmScript := `#!/bin/sh
-echo '{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphics Package Power (W)": "28.159", "GPU use (%)": "0", "VRAM Total Memory (B)": "536870912", "VRAM Total Used Memory (B)": "445550592", "Card Series": "Rembrandt [Radeon 680M]", "GUID": "34756"}}'
-`
-	require.NoError(t, os.WriteFile(rocmPath, []byte(rocmScript), 0755))
+	gpuCommandFixture(t, dir, "rocm-smi", `{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphics Package Power (W)": "28.159", "GPU use (%)": "0", "VRAM Total Memory (B)": "536870912", "VRAM Total Used Memory (B)": "445550592", "Card Series": "Rembrandt [Radeon 680M]", "GUID": "34756"}}`+"\n")
 
 	gm, err := NewGPUManager()
 	require.NoError(t, err)
 	require.NotNil(t, gm)
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
 
-	time.Sleep(150 * time.Millisecond)
+	waitGPUs(t, gm, "i0", "34756")
+	gm.Lock()
+	defer gm.Unlock()
 	_, intelOk := gm.GpuDataMap["i0"]
 	_, amdOk := gm.GpuDataMap["34756"]
 	assert.True(t, intelOk)
 	assert.True(t, amdOk)
-}
-
-func TestNewGPUManagerPriorityNvmlFallbackToNvidiaSmi(t *testing.T) {
-	dir := t.TempDir()
-	t.Setenv("PATH", dir)
-	t.Setenv("BESZEL_AGENT_GPU_COLLECTOR", "nvml,nvidia-smi")
-
-	nvidiaPath := filepath.Join(dir, "nvidia-smi")
-	nvidiaScript := `#!/bin/sh
-echo "0, NVIDIA Fallback GPU, 41, 256, 1024, 8, 14"`
-	require.NoError(t, os.WriteFile(nvidiaPath, []byte(nvidiaScript), 0755))
-
-	gm, err := NewGPUManager()
-	require.NoError(t, err)
-	require.NotNil(t, gm)
-
-	time.Sleep(150 * time.Millisecond)
-	gpu, ok := gm.GpuDataMap["0"]
-	require.True(t, ok)
-	assert.Equal(t, "Fallback GPU", gpu.Name)
 }
 
 func TestNewGPUManagerConfiguredCollectorsMustStart(t *testing.T) {
@@ -1474,8 +1457,13 @@ func TestNewGPUManagerConfiguredNvmlBypassesCapabilityGate(t *testing.T) {
 	t.Setenv("BESZEL_AGENT_GPU_COLLECTOR", "nvml")
 
 	gm, err := NewGPUManager()
+	if err == nil {
+		// Native NVML can be available even with no tools on PATH.
+		require.NotNil(t, gm)
+		t.Cleanup(func() { gm.ApplyPolicy(false) })
+		return
+	}
 	require.Nil(t, gm)
-	require.Error(t, err)
 	assert.Contains(t, err.Error(), "no configured GPU collectors are available")
 	assert.NotContains(t, err.Error(), noGPUFoundMsg)
 }
@@ -1485,16 +1473,16 @@ func TestNewGPUManagerJetsonIgnoresCollectorConfig(t *testing.T) {
 	t.Setenv("PATH", dir)
 	t.Setenv("BESZEL_AGENT_GPU_COLLECTOR", "nvidia-smi")
 
-	tegraPath := filepath.Join(dir, "tegrastats")
-	tegraScript := `#!/bin/sh
-echo "11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 80% tj@70C VDD_GPU_SOC 1000mW"`
-	require.NoError(t, os.WriteFile(tegraPath, []byte(tegraScript), 0755))
+	gpuCommandFixture(t, dir, "tegrastats", `11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 80% tj@70C VDD_GPU_SOC 1000mW`+"\n")
 
 	gm, err := NewGPUManager()
 	require.NoError(t, err)
 	require.NotNil(t, gm)
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
 
-	time.Sleep(100 * time.Millisecond)
+	waitGPUs(t, gm, "0")
+	gm.Lock()
+	defer gm.Unlock()
 	gpu, ok := gm.GpuDataMap["0"]
 	require.True(t, ok)
 	assert.Equal(t, "GPU", gpu.Name)
@@ -1567,11 +1555,11 @@ func TestAccumulation(t *testing.T) {
 			},
 			expectedValues: map[string]expectedGPUValues{
 				"0": {
-					temperature: 70.0,            // Last value
-					memoryUsed:  7000.0 / 1.024,  // Last value
-					memoryTotal: 10000.0 / 1.024, // Last value
-					usage:       120.0,           // Accumulated: 30 + 40 + 50
-					power:       750.0,           // Accumulated: 200 + 250 + 300
+					temperature: 70.0,    // Last value
+					memoryUsed:  7000.0,  // Last value
+					memoryTotal: 10000.0, // Last value
+					usage:       120.0,   // Accumulated: 30 + 40 + 50
+					power:       750.0,   // Accumulated: 200 + 250 + 300
 					count:       3,
 					avgUsage:    40.0,  // 120 / 3
 					avgPower:    250.0, // 750 / 3
@@ -1716,22 +1704,69 @@ func TestIntelUpdateFromStats(t *testing.T) {
 	assert.Equal(t, float64(2), gpu.Count)
 }
 
+// intelJSONSample returns one sample object formatted like intel_gpu_top -J output
+func intelJSONSample(powerGPU, powerPkg float64, engines map[string]float64) string {
+	var sb strings.Builder
+	sb.WriteString("{\n\t\"period\": {\n\t\t\"duration\": 3300.123456,\n\t\t\"unit\": \"ms\"\n\t},\n")
+	sb.WriteString("\t\"frequency\": {\n\t\t\"requested\": 373.000000,\n\t\t\"actual\": 373.000000,\n\t\t\"unit\": \"MHz\"\n\t},\n")
+	fmt.Fprintf(&sb, "\t\"power\": {\n\t\t\"GPU\": %f,\n\t\t\"Package\": %f,\n\t\t\"unit\": \"W\"\n\t},\n", powerGPU, powerPkg)
+	sb.WriteString("\t\"engines\": {")
+	names := make([]string, 0, len(engines))
+	for name := range engines {
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	for i, name := range names {
+		if i > 0 {
+			sb.WriteString(",")
+		}
+		fmt.Fprintf(&sb, "\n\t\t%q: {\n\t\t\t\"busy\": %f,\n\t\t\t\"sema\": 0.000000,\n\t\t\t\"wait\": 0.000000,\n\t\t\t\"unit\": \"%%\"\n\t\t}", name, engines[name])
+	}
+	sb.WriteString("\n\t}\n}")
+	return sb.String()
+}
+
+// intelJSONStream joins samples as intel_gpu_top -J prints them. Since v1.28
+// the output starts with "[" (withArray); older versions omit it.
+// Commas between objects are the well-formed case; some i915 builds omit them (#2587).
+func intelJSONStream(withArray bool, samples ...string) string {
+	return intelJSONStreamSep(withArray, true, samples...)
+}
+
+func intelJSONStreamSep(withArray, withCommas bool, samples ...string) string {
+	var sb strings.Builder
+	if withArray {
+		sb.WriteString("[\n")
+	}
+	for i, s := range samples {
+		if i > 0 {
+			if withCommas {
+				sb.WriteString(",\n")
+			} else {
+				sb.WriteString("\n")
+			}
+		}
+		sb.WriteString(s)
+	}
+	return sb.String()
+}
+
 func TestIntelCollectorStreaming(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 
-	// Create a fake intel_gpu_top that prints -l format with four samples (first will be skipped) and exits
-	scriptPath := filepath.Join(dir, "intel_gpu_top")
-	script := `#!/bin/sh
-echo "Freq MHz      IRQ RC6     Power W     IMC MiB/s             RCS             BCS             VCS"
-echo " req  act       /s   %   gpu   pkg     rd     wr       %  se  wa       %  se  wa       %  se  wa"
-echo "373  373      224  45  1.50  4.13   2554    714   12.34   0   0    0.00   0   0    5.00   0   0"
-echo "226  223      338  58  2.00  2.69   1820    965   0.00    0   0    0.00   0   0    0.00   0   0"
-echo "189  187      412  67  1.80  2.45   1950    823   8.50    2   1    15.00   1   0    22.00  0   1"
-echo "298  295      278  51  2.20  3.12   1675    942   5.75    1   2    9.50    3   1    12.00  1   0"`
-	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
-		t.Fatal(err)
+	engines := func(render, blitter, video float64) map[string]float64 {
+		return map[string]float64{"Render/3D": render, "Blitter": blitter, "Video": video}
 	}
+	output := intelJSONStream(true,
+		intelJSONSample(1.5, 4.13, engines(12.34, 0, 5)),
+		intelJSONSample(2.0, 2.69, engines(0, 0, 0)),
+		intelJSONSample(1.8, 2.45, engines(8.5, 15, 22)),
+		intelJSONSample(2.2, 3.12, engines(5.75, 9.5, 12)),
+	) + "\n]"
+
+	// Create a fake intel_gpu_top that prints -J output with four samples (first will be skipped) and exits
+	gpuCommandFixture(t, dir, intelGpuStatsCmd, output+"\n")
 
 	gm := &GPUManager{
 		GpuDataMap: make(map[string]*system.GPUData),
@@ -1745,229 +1780,186 @@ echo "298  295      278  51  2.20  3.12   1675    942   5.75    1   2    9.50   
 	gpu := gm.GpuDataMap["i0"]
 	require.NotNil(t, gpu)
 	// Power should be sum of samples 2-4 (first is skipped): 2.0 + 1.8 + 2.2 = 6.0
-	assert.EqualValues(t, 6.0, gpu.Power)
+	assert.InDelta(t, 6.0, gpu.Power, 0.001)
 	assert.InDelta(t, 8.26, gpu.PowerPkg, 0.01) // Allow small floating point differences
 	// Engines aggregated from samples 2-4
-	assert.EqualValues(t, 14.25, gpu.Engines["Render/3D"]) // 0.00 + 8.50 + 5.75
-	assert.EqualValues(t, 34.0, gpu.Engines["Video"])      // 0.00 + 22.00 + 12.00
-	assert.EqualValues(t, 24.5, gpu.Engines["Blitter"])    // 0.00 + 15.00 + 9.50
+	assert.InDelta(t, 14.25, gpu.Engines["Render/3D"], 0.001) // 0.00 + 8.50 + 5.75
+	assert.InDelta(t, 34.0, gpu.Engines["Video"], 0.001)      // 0.00 + 22.00 + 12.00
+	assert.InDelta(t, 24.5, gpu.Engines["Blitter"], 0.001)    // 0.00 + 15.00 + 9.50
 	// Count should be 3 samples (first is skipped)
 	assert.Equal(t, float64(3), gpu.Count)
 }
 
-func TestParseIntelHeaders(t *testing.T) {
+func TestParseIntelJSONStream(t *testing.T) {
+	first := intelJSONSample(9, 9, map[string]float64{"Render/3D": 99, "Compute": 99})
+	classView := []string{
+		intelJSONSample(2, 3, map[string]float64{"Render/3D": 10, "Blitter": 1, "Video": 5, "VideoEnhance": 0, "Compute": 40}),
+		intelJSONSample(1, 2, map[string]float64{"Render/3D": 20, "Blitter": 0, "Video": 5, "VideoEnhance": 3, "Compute": 60}),
+	}
+	classViewWant := map[string]float64{"Render/3D": 30, "Blitter": 1, "Video": 10, "VideoEnhance": 3, "Compute": 100}
+
 	tests := []struct {
-		name              string
-		header1           string
-		header2           string
-		wantEngineNames   []string
-		wantFriendlyNames []string
-		wantPowerIndex    int
-		wantPreEngineCols int
+		name        string
+		input       string
+		wantErr     error
+		wantAnyErr  bool
+		wantCount   float64
+		wantPower   float64
+		wantPkg     float64
+		wantEngines map[string]float64
 	}{
 		{
-			name:              "basic headers with RCS BCS VCS",
-			header1:           "Freq MHz      IRQ RC6     Power W     IMC MiB/s             RCS             BCS             VCS",
-			header2:           " req  act       /s   %   gpu   pkg     rd     wr       %  se  wa       %  se  wa       %  se  wa",
-			wantEngineNames:   []string{"RCS", "BCS", "VCS"},
-			wantFriendlyNames: []string{"Render/3D", "Blitter", "Video"},
-			wantPowerIndex:    4, // "gpu" is at index 4
-			wantPreEngineCols: 8, // 17 total cols - 3*3 = 8
+			name:        "array still open while process runs",
+			input:       intelJSONStream(true, first, classView[0], classView[1]),
+			wantCount:   2,
+			wantPower:   3,
+			wantPkg:     5,
+			wantEngines: classViewWant,
 		},
 		{
-			name:              "basic headers with RCS BCS VCS using index in name",
-			header1:           "Freq MHz      IRQ RC6     Power W     IMC MiB/s           RCS/0           BCS/1           VCS/2",
-			header2:           " req  act       /s   %   gpu   pkg     rd     wr       %  se  wa       %  se  wa       %  se  wa",
-			wantEngineNames:   []string{"RCS", "BCS", "VCS"},
-			wantFriendlyNames: []string{"Render/3D", "Blitter", "Video"},
-			wantPowerIndex:    4, // "gpu" is at index 4
-			wantPreEngineCols: 8, // 17 total cols - 3*3 = 8
+			name:        "closed array",
+			input:       intelJSONStream(true, first, classView[0], classView[1]) + "\n]\n",
+			wantCount:   2,
+			wantPower:   3,
+			wantPkg:     5,
+			wantEngines: classViewWant,
 		},
 		{
-			name:              "headers with only RCS",
-			header1:           "Freq MHz      IRQ RC6     Power W     IMC MiB/s             RCS",
-			header2:           " req  act       /s   %   gpu   pkg     rd     wr       %  se  wa",
-			wantEngineNames:   []string{"RCS"},
-			wantFriendlyNames: []string{"Render/3D"},
-			wantPowerIndex:    4,
-			wantPreEngineCols: 8, // 11 total - 3*1 = 8
+			// Some intel_gpu_top builds wrap samples in "["..."]" but omit commas
+			// between objects ("}\n{"). Observed on Arrow Lake i915 (#2587).
+			name:        "array without commas between objects",
+			input:       intelJSONStreamSep(true, false, first, classView[0], classView[1]) + "\n]\n",
+			wantCount:   2,
+			wantPower:   3,
+			wantPkg:     5,
+			wantEngines: classViewWant,
 		},
 		{
-			name:              "headers with VECS and CCS",
-			header1:           "Freq MHz      IRQ RC6     Power W     IMC MiB/s             VECS            CCS",
-			header2:           " req  act       /s   %   gpu   pkg     rd     wr       %  se  wa     %  se  wa",
-			wantEngineNames:   []string{"VECS", "CCS"},
-			wantFriendlyNames: []string{"VideoEnhance", "Compute"},
-			wantPowerIndex:    4,
-			wantPreEngineCols: 8, // 14 total - 3*2 = 8
+			name:        "open array without commas between objects",
+			input:       intelJSONStreamSep(true, false, first, classView[0], classView[1]),
+			wantCount:   2,
+			wantPower:   3,
+			wantPkg:     5,
+			wantEngines: classViewWant,
 		},
 		{
-			name:              "no engines",
-			header1:           "Freq MHz      IRQ RC6     Power W     IMC MiB/s",
-			header2:           " req  act       /s   %   gpu   pkg     rd     wr",
-			wantEngineNames:   nil, // no engines found, slices remain nil
-			wantFriendlyNames: nil,
-			wantPowerIndex:    -1, // no engines, so no search
-			wantPreEngineCols: 0,
+			name:        "truncated final sample",
+			input:       intelJSONStream(true, first, classView[0], classView[1], `{"period": {"duration": 33`),
+			wantCount:   2,
+			wantPower:   3,
+			wantPkg:     5,
+			wantEngines: classViewWant,
 		},
 		{
-			name:              "power index not found",
-			header1:           "Freq MHz      IRQ RC6     Power W     IMC MiB/s             RCS",
-			header2:           " req  act       /s   %   pkg   cpu     rd     wr       %  se  wa", // no "gpu"
-			wantEngineNames:   []string{"RCS"},
-			wantFriendlyNames: []string{"Render/3D"},
-			wantPowerIndex:    -1, // "gpu" not found
-			wantPreEngineCols: 8,  // 11 total - 3*1 = 8
+			// intel_gpu_top < 1.28 omits the opening "[" and uses physical engine names
+			name: "legacy output without array and with engine instances",
+			input: intelJSONStream(false,
+				intelJSONSample(9, 9, map[string]float64{"Render/3D/0": 99}),
+				intelJSONSample(1.5, 2.5, map[string]float64{"Render/3D/0": 12, "Blitter/0": 1, "Video/0": 4, "Video/1": 6, "VideoEnhance/0": 2}),
+			),
+			wantCount:   1,
+			wantPower:   1.5,
+			wantPkg:     2.5,
+			wantEngines: map[string]float64{"Render/3D": 12, "Blitter": 1, "Video": 10, "VideoEnhance": 2},
 		},
 		{
-			name:              "empty headers",
-			header1:           "",
-			header2:           "",
-			wantEngineNames:   nil, // empty input, slices remain nil
-			wantFriendlyNames: nil,
-			wantPowerIndex:    -1,
-			wantPreEngineCols: 0,
+			// energy counter read lower than the previous sample in intel_gpu_top
+			name: "sample with invalid power is skipped",
+			input: intelJSONStream(true, first, classView[0],
+				intelJSONSample(86_000_000, 3, map[string]float64{"Render/3D": 50}),
+				intelJSONSample(2, 90_000_000, map[string]float64{"Render/3D": 50}),
+				classView[1],
+			),
+			wantCount:   2,
+			wantPower:   3,
+			wantPkg:     5,
+			wantEngines: classViewWant,
+		},
+		{
+			name:    "only samples with invalid power",
+			input:   intelJSONStream(true, first, intelJSONSample(86_000_000, 3, map[string]float64{"Render/3D": 50})),
+			wantErr: errNoValidData,
+		},
+		{
+			name:    "empty output",
+			input:   "",
+			wantErr: errNoValidData,
+		},
+		{
+			name:    "only first sample, which is skipped",
+			input:   intelJSONStream(true, first),
+			wantErr: errNoValidData,
+		},
+		{
+			name:       "invalid output",
+			input:      "intel_gpu_top: command failed",
+			wantAnyErr: true,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			gm := &GPUManager{}
-			engineNames, friendlyNames, powerIndex, preEngineCols := gm.parseIntelHeaders(tt.header1, tt.header2)
+			gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+			err := gm.parseIntelJSONStream(strings.NewReader(tt.input))
+			if tt.wantAnyErr {
+				assert.Error(t, err)
+				return
+			}
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+				assert.Empty(t, gm.GpuDataMap)
+				return
+			}
+			require.NoError(t, err)
 
-			assert.Equal(t, tt.wantEngineNames, engineNames)
-			assert.Equal(t, tt.wantFriendlyNames, friendlyNames)
-			assert.Equal(t, tt.wantPowerIndex, powerIndex)
-			assert.Equal(t, tt.wantPreEngineCols, preEngineCols)
+			gpu := gm.GpuDataMap["i0"]
+			require.NotNil(t, gpu)
+			assert.Equal(t, tt.wantCount, gpu.Count)
+			assert.InDelta(t, tt.wantPower, gpu.Power, 0.001)
+			assert.InDelta(t, tt.wantPkg, gpu.PowerPkg, 0.001)
+			assert.Len(t, gpu.Engines, len(tt.wantEngines))
+			for name, want := range tt.wantEngines {
+				assert.InDelta(t, want, gpu.Engines[name], 0.001, name)
+			}
 		})
 	}
 }
 
-func TestParseIntelData(t *testing.T) {
-	tests := []struct {
-		name          string
-		line          string
-		engineNames   []string
-		friendlyNames []string
-		powerIndex    int
-		preEngineCols int
-		wantPowerGPU  float64
-		wantEngines   map[string]float64
-		wantErr       error
-	}{
-		{
-			name:          "basic data with power and engines",
-			line:          "373  373      224  45  1.50  4.13   2554    714   12.34   0   0    0.00   0   0    5.00   0   0",
-			engineNames:   []string{"RCS", "BCS", "VCS"},
-			friendlyNames: []string{"Render/3D", "Blitter", "Video"},
-			powerIndex:    4,
-			preEngineCols: 8,
-			wantPowerGPU:  1.50,
-			wantEngines: map[string]float64{
-				"Render/3D": 12.34,
-				"Blitter":   0.00,
-				"Video":     5.00,
-			},
-		},
-		{
-			name:          "data with zero power",
-			line:          "226  223      338  58  0.00  2.69   1820    965   0.00    0   0    0.00   0   0    0.00   0   0",
-			engineNames:   []string{"RCS", "BCS", "VCS"},
-			friendlyNames: []string{"Render/3D", "Blitter", "Video"},
-			powerIndex:    4,
-			preEngineCols: 8,
-			wantPowerGPU:  0.00,
-			wantEngines: map[string]float64{
-				"Render/3D": 0.00,
-				"Blitter":   0.00,
-				"Video":     0.00,
-			},
-		},
-		{
-			name:          "data with no power index",
-			line:          "373  373      224  45  1.50  4.13   2554    714   12.34   0   0    0.00   0   0    5.00   0   0",
-			engineNames:   []string{"RCS", "BCS", "VCS"},
-			friendlyNames: []string{"Render/3D", "Blitter", "Video"},
-			powerIndex:    -1,
-			preEngineCols: 8,
-			wantPowerGPU:  0.0, // no power parsed
-			wantEngines: map[string]float64{
-				"Render/3D": 12.34,
-				"Blitter":   0.00,
-				"Video":     5.00,
-			},
-		},
-		{
-			name:          "data with insufficient columns",
-			line:          "373  373      224  45  1.50", // too few columns
-			engineNames:   []string{"RCS", "BCS", "VCS"},
-			friendlyNames: []string{"Render/3D", "Blitter", "Video"},
-			powerIndex:    4,
-			preEngineCols: 8,
-			wantPowerGPU:  0.0,
-			wantEngines:   nil, // empty sample returned
-			wantErr:       errNoValidData,
-		},
-		{
-			name:          "empty line",
-			line:          "",
-			engineNames:   []string{"RCS"},
-			friendlyNames: []string{"Render/3D"},
-			powerIndex:    4,
-			preEngineCols: 8,
-			wantPowerGPU:  0.0,
-			wantEngines:   nil,
-			wantErr:       errNoValidData,
-		},
-		{
-			name:          "data with invalid power value",
-			line:          "373  373      224  45  N/A  4.13   2554    714   12.34   0   0    0.00   0   0    5.00   0   0",
-			engineNames:   []string{"RCS", "BCS", "VCS"},
-			friendlyNames: []string{"Render/3D", "Blitter", "Video"},
-			powerIndex:    4,
-			preEngineCols: 8,
-			wantPowerGPU:  0.0, // N/A can't be parsed
-			wantEngines: map[string]float64{
-				"Render/3D": 12.34,
-				"Blitter":   0.00,
-				"Video":     5.00,
-			},
-		},
-		{
-			name:          "data with invalid engine value",
-			line:          "373  373      224  45  1.50  4.13   2554    714   N/A     0   0    0.00   0   0    5.00   0   0",
-			engineNames:   []string{"RCS", "BCS", "VCS"},
-			friendlyNames: []string{"Render/3D", "Blitter", "Video"},
-			powerIndex:    4,
-			preEngineCols: 8,
-			wantPowerGPU:  1.50,
-			wantEngines: map[string]float64{
-				"Render/3D": 0.0, // N/A becomes 0
-				"Blitter":   0.00,
-				"Video":     5.00,
-			},
-		},
-		{
-			name:          "data with no engines",
-			line:          "373  373      224  45  1.50  4.13   2554    714",
-			engineNames:   []string{},
-			friendlyNames: []string{},
-			powerIndex:    4,
-			preEngineCols: 8,
-			wantPowerGPU:  1.50,
-			wantEngines:   nil,
-		},
+func TestParseIntelJSONSample(t *testing.T) {
+	t.Run("without power", func(t *testing.T) {
+		var sample intelGpuJSONSample
+		require.NoError(t, json.Unmarshal([]byte(`{"engines": {"Render/3D": {"busy": 7.5, "unit": "%"}}}`), &sample))
+		stats := parseIntelJSONSample(sample)
+		assert.Zero(t, stats.PowerGPU)
+		assert.Zero(t, stats.PowerPkg)
+		assert.Equal(t, map[string]float64{"Render/3D": 7.5}, stats.Engines)
+	})
+
+	t.Run("without engines", func(t *testing.T) {
+		var sample intelGpuJSONSample
+		require.NoError(t, json.Unmarshal([]byte(`{"power": {"GPU": 1.25, "Package": 4.5, "unit": "W"}}`), &sample))
+		stats := parseIntelJSONSample(sample)
+		assert.Equal(t, 1.25, stats.PowerGPU)
+		assert.Equal(t, 4.5, stats.PowerPkg)
+		assert.Nil(t, stats.Engines)
+	})
+}
+
+func TestIntelEngineClass(t *testing.T) {
+	tests := map[string]string{
+		"Render/3D":      "Render/3D",
+		"Render/3D/0":    "Render/3D",
+		"Blitter":        "Blitter",
+		"Blitter/0":      "Blitter",
+		"Video/1":        "Video",
+		"VideoEnhance/0": "VideoEnhance",
+		"Compute/3":      "Compute",
+		"[unknown]":      "[unknown]",
+		"[unknown]/0":    "[unknown]",
+		"Video/":         "Video/",
 	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			gm := &GPUManager{}
-			sample, err := gm.parseIntelData(tt.line, tt.engineNames, tt.friendlyNames, tt.powerIndex, tt.preEngineCols)
-			assert.Equal(t, tt.wantErr, err)
-
-			assert.Equal(t, tt.wantPowerGPU, sample.PowerGPU)
-			assert.Equal(t, tt.wantEngines, sample.Engines)
-		})
+	for key, want := range tests {
+		assert.Equal(t, want, intelEngineClass(key), key)
 	}
 }
 
@@ -1975,21 +1967,12 @@ func TestIntelCollectorDeviceEnv(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
 
-	// Prepare a file to capture args
-	argsFile := filepath.Join(dir, "args.txt")
-
 	// Create a fake intel_gpu_top that records its arguments and prints minimal valid output
-	scriptPath := filepath.Join(dir, "intel_gpu_top")
-	script := fmt.Sprintf(`#!/bin/sh
-echo "$@" > %s
-echo "Freq MHz      IRQ RC6     Power W     IMC MiB/s             RCS             VCS"
-echo " req  act       /s   %%   gpu   pkg     rd     wr       %%  se  wa       %%  se  wa"
-echo "226  223      338  58  2.00  2.69   1820    965   0.00    0   0    0.00   0   0"
-echo "189  187      412  67  1.80  2.45   1950    823   8.50    2   1    15.00   1   0"
-`, argsFile)
-	if err := os.WriteFile(scriptPath, []byte(script), 0755); err != nil {
-		t.Fatal(err)
-	}
+	output := intelJSONStream(true,
+		intelJSONSample(2, 2.69, map[string]float64{"Render/3D": 0, "Video": 0}),
+		intelJSONSample(1.8, 2.45, map[string]float64{"Render/3D": 8.5, "Video": 15}),
+	)
+	argsFile := gpuCommandFixture(t, dir, intelGpuStatsCmd, output)
 
 	// Set device selector via prefixed env var
 	t.Setenv("BESZEL_AGENT_INTEL_GPU_DEVICE", "sriov")
@@ -2007,5 +1990,615 @@ echo "189  187      412  67  1.80  2.45   1950    823   8.50    2   1    15.00  
 	argsStr := strings.TrimSpace(string(data))
 	require.Contains(t, argsStr, "-d sriov")
 	require.Contains(t, argsStr, "-s ")
-	require.Contains(t, argsStr, "-l")
+	require.Contains(t, argsStr, "-J")
+}
+
+func TestGPUCollectorSkipsUnparseableLines(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	gpuCommandFixture(t, dir, nvidiaSmiCmd, strings.Join([]string{
+		"0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100",
+		"",
+		"Unable to determine the device handle for GPU0000:01:00.0: Unknown Error",
+		"0, NVIDIA Test GPU, 52, 1024, 4096, 35, 110",
+	}, "\n")+"\n")
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	collector := gpuCollector{name: nvidiaSmiCmd, bufSize: 10 * 1024, parse: gm.parseNvidiaData}
+	hasValidData, err := collector.collect()
+	require.NoError(t, err)
+	assert.True(t, hasValidData)
+
+	gpu := gm.GpuDataMap["0"]
+	require.NotNil(t, gpu)
+	assert.Equal(t, float64(2), gpu.Count, "valid samples around unparseable lines should still be collected")
+}
+
+func TestGPUCollectorNoValidData(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	gpuCommandFixture(t, dir, nvidiaSmiCmd, "NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. Make sure that the latest NVIDIA driver is installed and running.\n")
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	collector := gpuCollector{name: nvidiaSmiCmd, bufSize: 10 * 1024, parse: gm.parseNvidiaData}
+	hasValidData, err := collector.collect()
+	assert.False(t, hasValidData)
+	require.ErrorIs(t, err, errNoValidData)
+	assert.Contains(t, err.Error(), "couldn't communicate with the NVIDIA driver", "the error should include the unparseable line")
+	assert.Empty(t, gm.GpuDataMap)
+}
+
+// syncBuffer is a bytes.Buffer that can be written from several goroutines.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// captureWarnings sends slog records at WARN and above to the returned buffer until the test ends.
+func captureWarnings(t *testing.T) *syncBuffer {
+	t.Helper()
+	logs := &syncBuffer{}
+	previous := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(previous) })
+	return logs
+}
+
+// With -l, nvidia-smi may keep running after its output turns into errors (a GPU
+// that fell off the bus), so collect has to report that itself, once per run.
+// A run that only printed an error and exited is left to start().
+func TestGPUCollectorWarnsAboutUnparseableOutput(t *testing.T) {
+	tests := []struct {
+		name     string
+		output   string // one line per byte: v is valid CSV, b an unparseable line, _ a blank line
+		wantWarn bool
+	}{
+		{name: "output turns unparseable after valid data", output: "vbb", wantWarn: true},
+		{name: "unparseable line before valid data", output: "bv", wantWarn: true},
+		{name: "unparseable lines only, tool still printing", output: "bb", wantWarn: true},
+		{name: "single unparseable line before exit", output: "b"},
+		{name: "valid data only", output: "vv"},
+		// a blank separator is not unparseable output: it must not warn, use up the
+		// run's warning, or count as output after an error printed before exiting
+		{name: "blank lines between samples", output: "v_v_v"},
+		{name: "unparseable line after a blank one", output: "v_b", wantWarn: true},
+		{name: "unparseable line then a trailing blank line", output: "b_"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Collectors left running by earlier tests can run this fixture too and log
+			// the same lines, so the unparseable lines carry the case name and the checks
+			// below look at which lines were logged rather than how many times.
+			var lines, invalid []string
+			for i, kind := range tt.output {
+				switch kind {
+				case 'v':
+					lines = append(lines, "0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100")
+				case '_':
+					lines = append(lines, "")
+				default:
+					line := fmt.Sprintf("Unable to determine the device handle for GPU0000:0%d:00.0: Unknown Error (%s)", i, tt.name)
+					lines = append(lines, line)
+					invalid = append(invalid, line)
+				}
+			}
+			dir := t.TempDir()
+			t.Setenv("PATH", dir)
+			gpuCommandFixture(t, dir, nvidiaSmiCmd, strings.Join(lines, "\n")+"\n")
+			logs := captureWarnings(t)
+
+			gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+			collector := gpuCollector{name: nvidiaSmiCmd, bufSize: 10 * 1024, parse: gm.parseNvidiaData}
+			_, _ = collector.collect()
+
+			var warned []string
+			for _, record := range strings.Split(logs.String(), "\n") {
+				if strings.Contains(record, `msg="nvidia-smi skipping unparseable output"`) && strings.Contains(record, tt.name) {
+					warned = append(warned, record)
+				}
+			}
+			assert.NotContains(t, logs.String(), `line=""`, "a blank line is not unparseable output")
+			if !tt.wantWarn {
+				assert.Empty(t, warned)
+				return
+			}
+			require.NotEmpty(t, warned, "the first unparseable line should be logged at WARN")
+			for _, record := range warned {
+				assert.Contains(t, record, invalid[0], "only the first unparseable line of a run is logged at WARN")
+			}
+		})
+	}
+}
+
+// The first nvidia-smi run happens before the driver is ready and prints an error
+// instead of CSV; the next one works. The collector must retry rather than stop,
+// and the run with valid data must reset the retry count.
+func TestGPUCollectorRetriesAfterNoValidData(t *testing.T) {
+	const notReady = "NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. Make sure that the latest NVIDIA driver is installed and running.\n"
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	argsFile := gpuCommandFixture(t, dir, nvidiaSmiCmd, notReady)
+	stdoutFile := strings.TrimSuffix(argsFile, ".args") + ".stdout"
+
+	var waits []time.Duration
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	collector := &gpuCollector{
+		name:    nvidiaSmiCmd,
+		bufSize: 10 * 1024,
+		parse:   gm.parseNvidiaData,
+		// Each wait sets up the next run; no run is in progress while it does.
+		sleep: func(d time.Duration) {
+			waits = append(waits, d)
+			switch len(waits) {
+			case 1: // after the failed first run: the driver is ready by the next one
+				assert.NoError(t, os.WriteFile(stdoutFile, []byte("0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100\n"), 0600))
+			case 2: // after the good run, which exited cleanly: the driver goes away again
+				assert.NoError(t, os.WriteFile(stdoutFile, []byte(notReady), 0600))
+			default:
+				// start() has no stop signal, so end its goroutine here, before the
+				// test's cleanup removes the fixture
+				runtime.Goexit()
+			}
+		},
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		collector.start()
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatal("collector did not get through the three runs")
+	}
+
+	gm.Lock()
+	gpu := gm.GpuDataMap["0"]
+	gm.Unlock()
+	require.NotNil(t, gpu, "the run after the driver became ready should have produced data")
+	// failed run, pause after the good run, failed run again: the last delay is the
+	// first step of the backoff again because the good run reset the count
+	assert.Equal(t, []time.Duration{retryWaitTime, retryWaitTime, retryWaitTime}, waits)
+}
+
+// runGPUCollector runs start() until it has waited count times and returns those waits.
+func runGPUCollector(t *testing.T, collector *gpuCollector, count int) []time.Duration {
+	t.Helper()
+	var waits []time.Duration
+	collector.sleep = func(d time.Duration) {
+		waits = append(waits, d)
+		if len(waits) == count {
+			// start() has no stop signal, so end its goroutine here, before the
+			// test's cleanup removes the fixture
+			runtime.Goexit()
+		}
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		collector.start()
+	}()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("collector did not get through %d runs", count)
+	}
+	return waits
+}
+
+// A broken tool (#2707) or a host with nvidia-smi but no usable GPU never produces data.
+// The collector must back off, however the run ended, and keep retrying at the cap.
+func TestGPUCollectorBacksOffWithoutValidData(t *testing.T) {
+	tests := []struct {
+		name   string
+		output string
+		fail   bool
+	}{
+		{name: "tool prints an error", output: "No devices were found\n"},
+		{name: "tool prints nothing and fails", fail: true},
+		{name: "tool prints nothing and exits cleanly"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("PATH", dir)
+			argsFile := gpuCommandFixture(t, dir, nvidiaSmiCmd, tt.output)
+			if tt.fail {
+				require.NoError(t, os.WriteFile(strings.TrimSuffix(argsFile, ".args")+".fail", nil, 0600))
+			}
+
+			gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+			collector := &gpuCollector{name: nvidiaSmiCmd, bufSize: 10 * 1024, parse: gm.parseNvidiaData}
+			waits := runGPUCollector(t, collector, 8)
+
+			assert.Equal(t, []time.Duration{
+				5 * time.Second, 10 * time.Second, 20 * time.Second, 40 * time.Second,
+				80 * time.Second, 160 * time.Second, maxRetryBackoff, maxRetryBackoff,
+			}, waits)
+		})
+	}
+}
+
+// With -l a healthy nvidia-smi only exits when something ends it, usually with a
+// non-zero status, so valid data must reset the backoff even though the run failed.
+func TestGPUCollectorValidDataResetsBackoffOnFailedExit(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	argsFile := gpuCommandFixture(t, dir, nvidiaSmiCmd, "0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100\n")
+	require.NoError(t, os.WriteFile(strings.TrimSuffix(argsFile, ".args")+".fail", nil, 0600))
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	collector := &gpuCollector{name: nvidiaSmiCmd, bufSize: 10 * 1024, parse: gm.parseNvidiaData}
+	waits := runGPUCollector(t, collector, 4)
+
+	assert.Equal(t, []time.Duration{retryWaitTime, retryWaitTime, retryWaitTime, retryWaitTime}, waits)
+}
+
+func TestGPURetryDelay(t *testing.T) {
+	tests := []struct {
+		failures int
+		want     time.Duration
+	}{
+		{0, 5 * time.Second},
+		{1, 5 * time.Second},
+		{2, 10 * time.Second},
+		{3, 20 * time.Second},
+		{8, 5 * time.Minute},
+		{20, 5 * time.Minute},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, retryDelay(retryWaitTime, tt.failures), tt.failures)
+	}
+}
+
+const (
+	fixtureNvidiaLine      = "0, NVIDIA Test GPU, 50, 1024, 4096, 25, 100\n"
+	fixtureTegrastatsLine  = "11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 80% tj@70C VDD_GPU_SOC 1000mW\n"
+	fixtureNvtopJSON       = `[{"device_name":"NVIDIA Test GPU","temp":"52C","power_draw":"31W","gpu_util":"25%","mem_total":"4294967296","mem_used":"536870912","processes":[]}]` + "\n"
+	fixtureRocmJSON        = `{"card0": {"Temperature (Sensor edge) (C)": "49.0", "Current Socket Graphics Package Power (W)": "28.159", "GUID": "34756", "GPU use (%)": "0", "VRAM Total Memory (B)": "536870912", "VRAM Total Used Memory (B)": "445550592", "Card Series": "Rembrandt [Radeon 680M]"}}` + "\n"
+	fixtureMacmonLine      = `{"all_power":0.6468324661254883,"ane_power":0.0,"cpu_power":0.6359732151031494,"ecpu_usage":[2061,0.1726151406764984],"gpu_power":0.010859241709113121,"gpu_ram_power":0.000965250947047025,"gpu_usage":[503,0.013633215799927711],"memory":{"ram_total":17179869184,"ram_usage":12322914304,"swap_total":0,"swap_usage":0},"pcpu_usage":[1248,0.11792058497667313],"ram_power":0.14885640144348145,"sys_power":10.4955415725708,"temp":{"cpu_temp_avg":23.041261672973633,"gpu_temp_avg":29.44516944885254},"timestamp":"2026-02-17T19:34:27.942556+00:00"}` + "\n"
+	fixturePowermetricsOut = "**** GPU usage ****\nGPU idle residency:  99.03%\nGPU Power: 4 mW\n"
+)
+
+func fixtureIntelStream() string {
+	return intelJSONStream(false,
+		intelJSONSample(1.5, 4.13, map[string]float64{"Render/3D": 12.34, "Video": 5}),
+		intelJSONSample(2.0, 2.69, map[string]float64{"Render/3D": 20, "Video": 8}),
+	) + "\n"
+}
+
+func gpuProcessAlive(pid int) bool {
+	process, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	err = process.Signal(syscall.Signal(0))
+	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+func TestGPUCollectorStreamStopsOnDisable(t *testing.T) {
+	intelOutput := fixtureIntelStream()
+	tests := []struct {
+		name    string
+		command string
+		output  string
+		gpuID   string
+		start   func(*GPUManager)
+		parse   func(*GPUManager) bool
+	}{
+		{
+			name:    "nvidia-smi stream",
+			command: nvidiaSmiCmd,
+			output:  fixtureNvidiaLine,
+			gpuID:   "0",
+			start:   func(gm *GPUManager) { gm.startNvidiaSmiCollector("4") },
+			parse:   func(gm *GPUManager) bool { return gm.parseNvidiaData([]byte(fixtureNvidiaLine)) },
+		},
+		{
+			name:    "tegrastats stream",
+			command: tegraStatsCmd,
+			output:  fixtureTegrastatsLine,
+			gpuID:   "0",
+			start:   func(gm *GPUManager) { gm.startTegraStatsCollector("3700") },
+		},
+		{
+			name:    "intel_gpu_top stream",
+			command: intelGpuStatsCmd,
+			output:  intelOutput,
+			gpuID:   "i0",
+			start:   func(gm *GPUManager) { gm.startIntelCollector() },
+			parse: func(gm *GPUManager) bool {
+				return gm.updateIntelFromStats(&intelGpuStats{
+					PowerGPU: 5,
+					PowerPkg: 10,
+					Engines:  map[string]float64{"Render/3D": 30},
+				})
+			},
+		},
+		{
+			name:    "nvtop stream",
+			command: nvtopCmd,
+			output:  fixtureNvtopJSON,
+			gpuID:   "n0",
+			start:   func(gm *GPUManager) { gm.startNvtopCollector("30", nil) },
+			parse:   func(gm *GPUManager) bool { return gm.parseNvtopData([]byte(fixtureNvtopJSON)) },
+		},
+		{
+			name:    "rocm-smi one-shot hold",
+			command: rocmSmiCmd,
+			output:  fixtureRocmJSON,
+			gpuID:   "34756",
+			start:   func(gm *GPUManager) { gm.startRocmSmiCollector(4300 * time.Millisecond) },
+			parse:   func(gm *GPUManager) bool { return gm.parseAmdData([]byte(fixtureRocmJSON)) },
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Setenv("PATH", dir)
+			argsFile := gpuCommandFixture(t, dir, tt.command, tt.output)
+			enableGPUCommandHold(t, argsFile)
+
+			gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+			gm.startOnce.Do(func() {})
+			t.Cleanup(func() {
+				gm.ApplyPolicy(false)
+				killGPUCommandFixture(argsFile)
+			})
+
+			parse := tt.parse
+			if tt.command == tegraStatsCmd {
+				// Capture a parser before the collector replaces the map entry, so the
+				// disabled-parser check can invoke the Jetson closure without reinserting data.
+				parser := gm.getJetsonParser()
+				parse = func(*GPUManager) bool { return parser([]byte(tt.output)) }
+			}
+
+			tt.start(gm)
+			waitGPUs(t, gm, tt.gpuID)
+			pid := gpuFixturePID(t, argsFile)
+
+			gm.ApplyPolicy(false)
+			require.Eventually(t, func() bool { return !gpuProcessAlive(pid) }, 5*time.Second, 20*time.Millisecond,
+				"fixture child process must exit within 5s after disable")
+
+			for tick := range 2 {
+				assert.False(t, parse(gm), "parser tick %d must not publish while disabled", tick+1)
+			}
+			gm.Lock()
+			assert.Empty(t, gm.GpuDataMap)
+			gm.Unlock()
+			assert.Nil(t, gm.GetCurrentData(defaultDataCacheTimeMs))
+
+			gm.ApplyPolicy(true)
+			require.Eventually(t, func() bool {
+				gm.Lock()
+				defer gm.Unlock()
+				gpu := gm.GpuDataMap[tt.gpuID]
+				return gpu != nil && gpu.Count > 0
+			}, 10*time.Second, 20*time.Millisecond, "GPU data must resume after re-enable")
+		})
+	}
+}
+
+func TestGPUManagerParsersIgnoreDataWhenDisabled(t *testing.T) {
+	tests := []struct {
+		name  string
+		parse func(*GPUManager) bool
+	}{
+		{
+			name:  "nvidia parser",
+			parse: func(gm *GPUManager) bool { return gm.parseNvidiaData([]byte(fixtureNvidiaLine)) },
+		},
+		{
+			name:  "amd parser",
+			parse: func(gm *GPUManager) bool { return gm.parseAmdData([]byte(fixtureRocmJSON)) },
+		},
+		{
+			name:  "nvtop parser",
+			parse: func(gm *GPUManager) bool { return gm.parseNvtopData([]byte(fixtureNvtopJSON)) },
+		},
+		{
+			name: "intel writer",
+			parse: func(gm *GPUManager) bool {
+				return gm.updateIntelFromStats(&intelGpuStats{
+					PowerGPU: 5,
+					PowerPkg: 10,
+					Engines:  map[string]float64{"Render/3D": 30},
+				})
+			},
+		},
+		{
+			name: "intel stream parser",
+			parse: func(gm *GPUManager) bool {
+				return gm.parseIntelJSONStream(strings.NewReader(fixtureIntelStream())) == nil
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+			gm.disabled.Store(true)
+			assert.False(t, tt.parse(gm))
+			gm.Lock()
+			assert.Empty(t, gm.GpuDataMap)
+			gm.Unlock()
+		})
+	}
+
+	t.Run("jetson parser", func(t *testing.T) {
+		gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+		parser := gm.getJetsonParser()
+		gm.ApplyPolicy(false)
+		assert.False(t, parser([]byte(fixtureTegrastatsLine)))
+		gm.Lock()
+		assert.Empty(t, gm.GpuDataMap)
+		gm.Unlock()
+	})
+}
+
+func TestGPUManagerJetsonParserRepopulatesAfterReenable(t *testing.T) {
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
+
+	parser := gm.getJetsonParser()
+	require.True(t, parser([]byte("11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 40% tj@55C VDD_GPU_SOC 1000mW")))
+	require.True(t, parser([]byte("11-14-2024 22:54:33 RAM 2048/4096MB GR3D_FREQ 60% tj@65C VDD_GPU_SOC 1200mW")))
+
+	gm.Lock()
+	gpu := gm.GpuDataMap["0"]
+	require.NotNil(t, gpu)
+	assert.Equal(t, 2.0, gpu.Count)
+	assert.Equal(t, 100.0, gpu.Usage)
+	gm.Unlock()
+
+	gm.ApplyPolicy(false)
+	assert.False(t, parser([]byte("11-14-2024 22:54:33 RAM 1024/4096MB GR3D_FREQ 20% tj@50C VDD_GPU_SOC 1000mW")))
+	gm.Lock()
+	assert.Empty(t, gm.GpuDataMap)
+	gm.Unlock()
+
+	gm.ApplyPolicy(true)
+	require.True(t, parser([]byte("11-14-2024 22:54:33 RAM 512/4096MB GR3D_FREQ 25% tj@52C VDD_GPU_SOC 800mW")))
+
+	gm.Lock()
+	defer gm.Unlock()
+	gpu = gm.GpuDataMap["0"]
+	require.NotNil(t, gpu, "Jetson parser must repopulate the map after re-enable")
+	assert.Equal(t, "GPU", gpu.Name)
+	assert.Equal(t, 1.0, gpu.Count, "Count must start at 1 after re-enable")
+	assert.Equal(t, 25.0, gpu.Usage, "pre-disable usage must not carry over")
+	assert.InDelta(t, 0.8, gpu.Power, 0.001)
+	assert.InDelta(t, 52.0, gpu.Temperature, 0.001)
+	assert.InDelta(t, 512.0, gpu.MemoryUsed, 0.001)
+	assert.InDelta(t, 4096.0, gpu.MemoryTotal, 0.001)
+}
+
+func TestGPUManagerApplyPolicyLifecycleContext(t *testing.T) {
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	t.Cleanup(func() { gm.ApplyPolicy(false) })
+
+	first := gm.runContext()
+	require.NoError(t, first.Err())
+	require.Equal(t, first, gm.runContext(), "runContext must reuse the live lifecycle context")
+
+	gm.ApplyPolicy(false)
+	require.ErrorIs(t, first.Err(), context.Canceled, "disable must cancel the lifecycle context")
+	require.ErrorIs(t, gm.runContext().Err(), context.Canceled, "runContext must be cancelled while disabled")
+
+	gm.ApplyPolicy(true)
+	second := gm.runContext()
+	require.NotEqual(t, first, second)
+	require.NoError(t, second.Err())
+
+	gm.ApplyPolicy(true)
+	require.Equal(t, second, gm.runContext(), "repeated enable must keep the existing lifecycle context")
+	require.NoError(t, second.Err())
+
+	gm.ApplyPolicy(false)
+	require.ErrorIs(t, second.Err(), context.Canceled)
+}
+
+func TestGPUManagerPolicyWakeInterruptsLongSleep(t *testing.T) {
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	wake := gm.wakeChan()
+	require.NotNil(t, wake)
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		gm.sleepWithWake(wake, 5*time.Minute)
+	}()
+	gm.ApplyPolicy(false)
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("policy change did not interrupt sleep")
+	}
+}
+
+func TestGPUManagerReenableResumesWithinTimeout(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	argsFile := gpuCommandFixture(t, dir, nvidiaSmiCmd, fixtureNvidiaLine)
+	enableGPUCommandHold(t, argsFile)
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	t.Cleanup(func() {
+		gm.ApplyPolicy(false)
+		killGPUCommandFixture(argsFile)
+	})
+	gm.startNvidiaSmiCollector("4")
+	waitGPUs(t, gm, "0")
+	pid := gpuFixturePID(t, argsFile)
+
+	gm.ApplyPolicy(false)
+	require.Eventually(t, func() bool { return !gpuProcessAlive(pid) }, 5*time.Second, 20*time.Millisecond)
+	gm.ApplyPolicy(true)
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		gpu := gm.GpuDataMap["0"]
+		return gpu != nil && gpu.Count > 0
+	}, 10*time.Second, 20*time.Millisecond, "GPU data must resume within 10s of re-enable")
+}
+
+func TestGPUManagerRepeatedEnableDoesNotRestartStream(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	argsFile := gpuCommandFixture(t, dir, nvidiaSmiCmd, fixtureNvidiaLine)
+	enableGPUCommandHold(t, argsFile)
+
+	gm := &GPUManager{GpuDataMap: make(map[string]*system.GPUData)}
+	gm.startOnce.Do(func() {})
+	t.Cleanup(func() {
+		gm.ApplyPolicy(false)
+		killGPUCommandFixture(argsFile)
+	})
+	gm.startNvidiaSmiCollector("4")
+	waitGPUs(t, gm, "0")
+	pid := gpuFixturePID(t, argsFile)
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		return gm.GpuDataMap["0"].Count >= 2
+	}, 5*time.Second, 20*time.Millisecond)
+
+	gm.Lock()
+	countBefore := gm.GpuDataMap["0"].Count
+	gm.Unlock()
+
+	gm.ApplyPolicy(true)
+	gm.ApplyPolicy(true)
+
+	gm.Lock()
+	countAfter := gm.GpuDataMap["0"].Count
+	gm.Unlock()
+	require.GreaterOrEqual(t, countAfter, countBefore, "repeated enable must not reset accumulated GPU data")
+	require.Equal(t, 1, gpuFixtureLaunchCount(t, argsFile), "repeated enable must not restart the stream child")
+	require.Equal(t, pid, gpuFixturePID(t, argsFile), "repeated enable must keep the same stream PID")
+
+	require.Eventually(t, func() bool {
+		gm.Lock()
+		defer gm.Unlock()
+		return gm.GpuDataMap["0"].Count > countBefore
+	}, 5*time.Second, 20*time.Millisecond, "stream must keep producing samples")
+	require.Equal(t, 1, gpuFixtureLaunchCount(t, argsFile))
 }

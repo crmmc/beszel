@@ -8,10 +8,11 @@ import (
 	"sync"
 	"time"
 
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/mailer"
+	"github.com/henrygd/beszel/internal/email"
 	"github.com/nicholas-fedor/shoutrrr"
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/mailer"
 )
 
 type hubLike interface {
@@ -20,10 +21,17 @@ type hubLike interface {
 }
 
 type AlertManager struct {
-	hub           hubLike
-	stopOnce      sync.Once
-	pendingAlerts sync.Map
-	alertsCache   *AlertsCache
+	hub                    hubLike
+	stopOnce               sync.Once
+	pendingAlerts          sync.Map
+	servicePendingAlerts   sync.Map
+	processPendingAlerts   sync.Map
+	containerAlertInFlight sync.Map
+	containerKnownMu       sync.Mutex
+	containerKnown         map[string]map[string]time.Time
+	containerKnownGen      map[string]uint64
+	alertsCache            *AlertsCache
+	networkMonitors        *networkMonitorCache
 }
 
 type AlertMessageData struct {
@@ -41,25 +49,43 @@ type UserNotificationSettings struct {
 }
 
 type SystemAlertFsStats struct {
-	DiskTotal float64 `json:"d"`
-	DiskUsed  float64 `json:"du"`
+	DiskTotal   float64 `json:"d"`
+	DiskUsed    float64 `json:"du"`
+	InodesTotal float64 `json:"it"`
+	InodesUsed  float64 `json:"iu"`
 }
 
 // Values pulled from system_stats.stats that are relevant to alerts.
 type SystemAlertStats struct {
 	Cpu          float64                       `json:"cpu"`
+	CpuBreakdown []float64                     `json:"cpub"`
 	Mem          float64                       `json:"mp"`
 	Disk         float64                       `json:"dp"`
+	InodesTotal  float64                       `json:"it"`
+	InodesUsed   float64                       `json:"iu"`
 	Bandwidth    [2]uint64                     `json:"b"`
 	GPU          map[string]SystemAlertGPUData `json:"g"`
 	Temperatures map[string]float32            `json:"t"`
 	LoadAvg      [3]float64                    `json:"la"`
 	Battery      [2]uint8                      `json:"bat"`
+	Batteries    map[string]uint8              `json:"bats"`
 	ExtraFs      map[string]SystemAlertFsStats `json:"efs"`
+	Swap         float64                       `json:"s"`
+	SwapUsed     float64                       `json:"su"`
+	DiskIoStats  [6]float64                    `json:"dios"`
+	ZfsPools     map[string]SystemAlertZfsPool `json:"z"`
 }
 
 type SystemAlertGPUData struct {
-	Usage float64 `json:"u"`
+	Usage       float64 `json:"u"`
+	MemoryUsed  float64 `json:"mu"`
+	MemoryTotal float64 `json:"mt"`
+}
+
+type SystemAlertZfsPool struct {
+	Raw   bool    `json:"raw,omitzero"`
+	Total float64 `json:"d"`
+	Used  float64 `json:"du"`
 }
 
 type SystemAlertData struct {
@@ -69,7 +95,7 @@ type SystemAlertData struct {
 	unit         string
 	val          float64
 	threshold    float64
-	triggered    bool
+	triggered    uint8
 	time         time.Time
 	count        uint8
 	min          uint8
@@ -98,8 +124,9 @@ var supportsTitle = map[string]struct{}{
 // NewAlertManager creates a new AlertManager instance.
 func NewAlertManager(app hubLike) *AlertManager {
 	am := &AlertManager{
-		hub:         app,
-		alertsCache: NewAlertsCache(app),
+		hub:             app,
+		alertsCache:     NewAlertsCache(app),
+		networkMonitors: newNetworkMonitorCache(app),
 	}
 	am.bindEvents()
 	return am
@@ -107,9 +134,15 @@ func NewAlertManager(app hubLike) *AlertManager {
 
 // Bind events to the alerts collection lifecycle
 func (am *AlertManager) bindEvents() {
+	am.bindNetworkMonitorAlertEvents()
 	am.hub.OnRecordAfterUpdateSuccess("alerts").BindFunc(updateHistoryOnAlertUpdate)
 	am.hub.OnRecordAfterDeleteSuccess("alerts").BindFunc(resolveHistoryOnAlertDelete)
+	am.hub.OnRecordAfterDeleteSuccess("alerts").BindFunc(am.clearKnownContainersOnAlertDelete)
+	am.hub.OnRecordAfterDeleteSuccess("systems").BindFunc(am.clearKnownContainersOnSystemDelete)
 	am.hub.OnRecordAfterUpdateSuccess("smart_devices").BindFunc(am.handleSmartDeviceAlert)
+	am.hub.OnRecordAfterCreateSuccess("zfs_pools").BindFunc(am.handleZfsPoolCreateAlert)
+	am.hub.OnRecordAfterUpdateSuccess("zfs_pools").BindFunc(am.handleZfsPoolAlert)
+	am.hub.OnRecordAfterDeleteSuccess("zfs_pools").BindFunc(resolveZfsPoolHistoryOnDelete)
 
 	am.hub.OnServe().BindFunc(func(e *core.ServeEvent) error {
 		// Populate all alerts into cache on startup
@@ -117,6 +150,9 @@ func (am *AlertManager) bindEvents() {
 
 		if err := resolveStatusAlerts(e.App); err != nil {
 			e.App.Logger().Error("Failed to resolve stale status alerts", "err", err)
+		}
+		if err := resolveSystemdAlerts(e.App); err != nil {
+			e.App.Logger().Error("Failed to resolve stale systemd alerts", "err", err)
 		}
 		if err := am.restorePendingStatusAlerts(); err != nil {
 			e.App.Logger().Error("Failed to restore pending status alerts", "err", err)
@@ -194,6 +230,10 @@ func (am *AlertManager) IsNotificationSilenced(userID, systemID string) bool {
 
 // SendAlert sends an alert to the user
 func (am *AlertManager) SendAlert(data AlertMessageData) error {
+	// Stored subscriptions and queued notifications may outlive system access.
+	if data.SystemID != "" && !userHasSystem(am.hub, data.UserID, data.SystemID) {
+		return nil
+	}
 	// Check if alert is silenced
 	if am.IsNotificationSilenced(data.UserID, data.SystemID) {
 		am.hub.Logger().Info("Notification silenced", "user", data.UserID, "system", data.SystemID, "title", data.Title)
@@ -217,8 +257,20 @@ func (am *AlertManager) SendAlert(data AlertMessageData) error {
 		am.hub.Logger().Error("Failed to unmarshal user settings", "err", err)
 	}
 	// send alerts via webhooks
+	send := sendPublicNotification
+	if len(userAlertSettings.Webhooks) > 0 {
+		// Read the owner's current role at delivery time, including for URLs
+		// saved before an admin was demoted. Never fall back on lookup failure.
+		owner, err := am.hub.FindRecordById("users", data.UserID)
+		if err != nil {
+			return fmt.Errorf("load notification owner: %w", err)
+		}
+		if owner.GetString("role") == "admin" {
+			send = shoutrrr.Send
+		}
+	}
 	for _, webhook := range userAlertSettings.Webhooks {
-		if err := am.SendShoutrrrAlert(webhook, data.Title, data.Message, data.Link, data.LinkText); err != nil {
+		if err := am.sendShoutrrrAlert(webhook, data.Title, data.Message, data.Link, data.LinkText, send); err != nil {
 			am.hub.Logger().Error("Failed to send shoutrrr alert", "err", err)
 		}
 	}
@@ -227,8 +279,8 @@ func (am *AlertManager) SendAlert(data AlertMessageData) error {
 		return nil
 	}
 	addresses := []mail.Address{}
-	for _, email := range userAlertSettings.Emails {
-		addresses = append(addresses, mail.Address{Address: email})
+	for _, address := range userAlertSettings.Emails {
+		addresses = append(addresses, mail.Address{Address: address})
 	}
 	message := mailer.Message{
 		To:      addresses,
@@ -238,6 +290,17 @@ func (am *AlertManager) SendAlert(data AlertMessageData) error {
 			Address: am.hub.Settings().Meta.SenderAddress,
 			Name:    am.hub.Settings().Meta.SenderName,
 		},
+	}
+	if html, err := email.RenderAlert(email.Alert{
+		Title:        data.Title,
+		Message:      data.Message,
+		Link:         data.Link,
+		LinkText:     data.LinkText,
+		SettingsLink: am.hub.MakeLink("settings", "notifications"),
+	}); err != nil {
+		am.hub.Logger().Error("Failed to render email alert HTML", "err", err)
+	} else {
+		message.HTML = html
 	}
 	err = am.hub.NewMailClient().Send(&message)
 	if err != nil {
@@ -249,6 +312,10 @@ func (am *AlertManager) SendAlert(data AlertMessageData) error {
 
 // SendShoutrrrAlert sends an alert via a Shoutrrr URL
 func (am *AlertManager) SendShoutrrrAlert(notificationUrl, title, message, link, linkText string) error {
+	return am.sendShoutrrrAlert(notificationUrl, title, message, link, linkText, shoutrrr.Send)
+}
+
+func (am *AlertManager) sendShoutrrrAlert(notificationUrl, title, message, link, linkText string, send func(string, string) error) error {
 	// Parse the URL
 	parsedURL, err := url.Parse(notificationUrl)
 	if err != nil {
@@ -291,7 +358,7 @@ func (am *AlertManager) SendShoutrrrAlert(notificationUrl, title, message, link,
 	parsedURL.RawQuery = queryParams.Encode()
 	// log.Println("URL after modification:", parsedURL.String())
 
-	err = shoutrrr.Send(parsedURL.String(), message)
+	err = send(parsedURL.String(), message)
 
 	if err == nil {
 		am.hub.Logger().Info("Sent shoutrrr alert", "title", title)
@@ -302,12 +369,13 @@ func (am *AlertManager) SendShoutrrrAlert(notificationUrl, title, message, link,
 	return nil
 }
 
-// setAlertTriggered updates the "triggered" status of an alert record in the database
-func (am *AlertManager) setAlertTriggered(alert CachedAlertData, triggered bool) error {
+// setAlertTriggered updates the "triggered" level of an alert record in the database.
+// level: 0 = not triggered, 1 = level 1 (unhealthy/inactive), 2 = level 2 (stopped/failed)
+func (am *AlertManager) setAlertTriggered(alert CachedAlertData, level uint8) error {
 	alertRecord, err := am.hub.FindRecordById("alerts", alert.Id)
 	if err != nil {
 		return err
 	}
-	alertRecord.Set("triggered", triggered)
+	alertRecord.Set("triggered", level)
 	return am.hub.Save(alertRecord)
 }

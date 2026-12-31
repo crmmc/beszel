@@ -9,15 +9,21 @@ import (
 
 	beszelTests "github.com/henrygd/beszel/internal/tests"
 
+	"ganigeorgiev.com/pocketbase/dbx"
 	"github.com/henrygd/beszel/internal/alerts"
-	"github.com/pocketbase/dbx"
 	"github.com/stretchr/testify/assert"
 )
 
 func TestAlertsHistory(t *testing.T) {
+	hub, user := beszelTests.GetHubWithUser(t)
+	defer hub.Cleanup()
+
 	synctest.Test(t, func(t *testing.T) {
-		hub, user := beszelTests.GetHubWithUser(t)
-		defer hub.Cleanup()
+		t.Cleanup(func() {
+			synctest.Wait()
+			hub.GetAlertManager().Stop()
+		})
+		hub.GetSystemManager().ResetContextForTesting(t)
 
 		// Create systems and alerts
 		systems, err := beszelTests.CreateSystems(hub, 1, user.Id, "up")
@@ -146,6 +152,7 @@ func TestAlertsHistory(t *testing.T) {
 func TestSetAlertTriggered(t *testing.T) {
 	hub, _ := beszelTests.NewTestHub(t.TempDir())
 	defer hub.Cleanup()
+	hub.DisableSystemUpdater = true
 
 	hub.StartHub()
 
@@ -170,18 +177,18 @@ func TestSetAlertTriggered(t *testing.T) {
 	alert.PopulateFromRecord(alertRecord)
 
 	// Test triggering the alert
-	err := am.SetAlertTriggered(alert, true)
+	err := am.SetAlertTriggered(alert, 1)
 	assert.NoError(t, err)
 
 	updatedRecord, err := hub.FindRecordById("alerts", alert.Id)
 	assert.NoError(t, err)
-	assert.True(t, updatedRecord.GetBool("triggered"))
+	assert.Equal(t, 1, updatedRecord.GetInt("triggered"))
 
 	// Test un-triggering the alert
-	err = am.SetAlertTriggered(alert, false)
+	err = am.SetAlertTriggered(alert, 0)
 	assert.NoError(t, err)
 
 	updatedRecord, err = hub.FindRecordById("alerts", alert.Id)
 	assert.NoError(t, err)
-	assert.False(t, updatedRecord.GetBool("triggered"))
+	assert.Equal(t, 0, updatedRecord.GetInt("triggered"))
 }

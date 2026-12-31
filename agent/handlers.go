@@ -7,18 +7,24 @@ import (
 
 	"github.com/fxamacker/cbor/v2"
 	"github.com/henrygd/beszel/internal/common"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
+	"github.com/henrygd/beszel/internal/entities/monitor"
 	"github.com/henrygd/beszel/internal/entities/smart"
+	"github.com/henrygd/beszel/internal/entities/system"
+	"github.com/lxzan/gws"
 
 	"log/slog"
 )
 
 // HandlerContext provides context for request handlers
 type HandlerContext struct {
-	Client      *WebSocketClient
-	Agent       *Agent
-	Request     *common.HubRequest[cbor.RawMessage]
-	RequestID   *uint32
-	HubVerified bool
+	Client         *WebSocketClient
+	Conn           *gws.Conn // WebSocket that carried this request, if any
+	Agent          *Agent
+	Request        *common.HubRequest[cbor.RawMessage]
+	RequestID      *uint32
+	HubVerified    bool
+	ConnectionType system.ConnectionType // Transport that carried this request
 	// SendResponse abstracts how a handler sends responses (WS or SSH)
 	SendResponse func(data any, requestID *uint32) error
 }
@@ -51,6 +57,13 @@ func NewHandlerRegistry() *HandlerRegistry {
 	registry.Register(common.GetContainerInfo, &GetContainerInfoHandler{})
 	registry.Register(common.GetSmartData, &GetSmartDataHandler{})
 	registry.Register(common.GetSystemdInfo, &GetSystemdInfoHandler{})
+	registry.Register(common.GetSystemdLogs, &GetSystemdLogsHandler{})
+	registry.Register(common.SyncNetworkMonitors, &SyncNetworkMonitorsHandler{})
+	registry.Register(common.GetZfsData, &GetZfsDataHandler{})
+	registry.Register(common.GetPackageUpdates, &GetPackageUpdatesHandler{})
+	registry.Register(common.GetProxmoxGuestDetails, &GetProxmoxGuestDetailsHandler{})
+	registry.Register(common.SyncAgentConfig, &SyncAgentConfigHandler{})
+	registry.Register(common.GetAgentCapabilities, &GetAgentCapabilitiesHandler{})
 
 	return registry
 }
@@ -94,8 +107,13 @@ func (h *GetDataHandler) Handle(hctx *HandlerContext) error {
 	var options common.DataRequestOptions
 	_ = cbor.Unmarshal(hctx.Request.Data, &options)
 
+	hctx.Agent.markHubRequest()
 	sysStats := hctx.Agent.gatherStats(options)
-	return hctx.SendResponse(sysStats, hctx.RequestID)
+	// Cached stats may be shared by concurrent SSH and WebSocket requests.
+	// Set the transport on the response copy, not on the cached data.
+	response := *sysStats
+	response.Info.ConnectionType = hctx.ConnectionType
+	return hctx.SendResponse(&response, hctx.RequestID)
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -105,7 +123,7 @@ func (h *GetDataHandler) Handle(hctx *HandlerContext) error {
 type CheckFingerprintHandler struct{}
 
 func (h *CheckFingerprintHandler) Handle(hctx *HandlerContext) error {
-	return hctx.Client.handleAuthChallenge(hctx.Request, hctx.RequestID)
+	return hctx.Client.handleAuthChallenge(hctx.Request, hctx.RequestID, hctx.Conn)
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -115,6 +133,9 @@ func (h *CheckFingerprintHandler) Handle(hctx *HandlerContext) error {
 type GetContainerLogsHandler struct{}
 
 func (h *GetContainerLogsHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorDocker) {
+		return errors.New("docker collector is disabled")
+	}
 	if hctx.Agent.dockerManager == nil {
 		return hctx.SendResponse("", hctx.RequestID)
 	}
@@ -140,6 +161,9 @@ func (h *GetContainerLogsHandler) Handle(hctx *HandlerContext) error {
 type GetContainerInfoHandler struct{}
 
 func (h *GetContainerInfoHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorDocker) {
+		return errors.New("docker collector is disabled")
+	}
 	if hctx.Agent.dockerManager == nil {
 		return hctx.SendResponse("", hctx.RequestID)
 	}
@@ -165,15 +189,63 @@ func (h *GetContainerInfoHandler) Handle(hctx *HandlerContext) error {
 type GetSmartDataHandler struct{}
 
 func (h *GetSmartDataHandler) Handle(hctx *HandlerContext) error {
-	if hctx.Agent.smartManager == nil {
-		// return empty map to indicate no data
-		return hctx.SendResponse(map[string]smart.SmartData{}, hctx.RequestID)
+	if !hctx.Agent.collectorEnabled(shared.CollectorSmart) {
+		return errors.New("smart collector is disabled")
 	}
-	if err := hctx.Agent.smartManager.Refresh(false); err != nil {
+	if hctx.Agent.smartManager == nil {
+		return hctx.SendResponse(smart.SmartDataResponse{Data: map[string]smart.SmartData{}}, hctx.RequestID)
+	}
+	complete, err := hctx.Agent.smartManager.Refresh(false)
+	if err != nil {
 		slog.Debug("smart refresh failed", "err", err)
 	}
-	data := hctx.Agent.smartManager.GetCurrentData()
-	return hctx.SendResponse(data, hctx.RequestID)
+	return hctx.SendResponse(smart.SmartDataResponse{
+		Data:     hctx.Agent.smartManager.GetCurrentData(),
+		Complete: complete,
+	}, hctx.RequestID)
+}
+
+////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////
+
+// GetZfsDataHandler handles ZFS detail data requests
+type GetZfsDataHandler struct{}
+
+func (h *GetZfsDataHandler) Handle(hctx *HandlerContext) error {
+	// Action 6 is shared with the pre-merge fork SyncAgentConfig. Classify the
+	// payload before collector checks so legacy policy sync works regardless of
+	// the storage pool collector state.
+	if isLegacySyncAgentConfigRequest(hctx.Request.Data) {
+		return (&SyncAgentConfigHandler{}).Handle(hctx)
+	}
+	if !hctx.Agent.collectorEnabled(shared.CollectorStoragePools) {
+		return errors.New("storage pool collector is disabled")
+	}
+	if hctx.Agent.storagePoolManager == nil {
+		return hctx.SendResponse(nil, hctx.RequestID)
+	}
+	var req common.ZfsDataRequest
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	return hctx.SendResponse(hctx.Agent.storagePoolManager.GetDetail(req.Force), hctx.RequestID)
+}
+
+////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////
+
+// GetPackageUpdatesHandler returns the pending package updates found by the
+// last background check. It never runs a check itself.
+type GetPackageUpdatesHandler struct{}
+
+func (h *GetPackageUpdatesHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorPackageUpdates) {
+		return errors.New("package update collector is disabled")
+	}
+	if hctx.Agent.packageUpdates == nil {
+		return hctx.SendResponse(system.PackageUpdates{}, hctx.RequestID)
+	}
+	return hctx.SendResponse(hctx.Agent.packageUpdates.list(), hctx.RequestID)
 }
 
 ////////////////////////////////////////////////////////////////////////////
@@ -184,6 +256,9 @@ func (h *GetSmartDataHandler) Handle(hctx *HandlerContext) error {
 type GetSystemdInfoHandler struct{}
 
 func (h *GetSystemdInfoHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorSystemd) {
+		return errors.New("systemd collector is disabled")
+	}
 	if hctx.Agent.systemdManager == nil {
 		return errors.ErrUnsupported
 	}
@@ -201,5 +276,109 @@ func (h *GetSystemdInfoHandler) Handle(hctx *HandlerContext) error {
 		return err
 	}
 
+	return hctx.SendResponse(details, hctx.RequestID)
+}
+
+////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////
+
+// SyncAgentConfigHandler applies collector policy sent by the hub.
+type SyncAgentConfigHandler struct{}
+
+func (h *SyncAgentConfigHandler) Handle(hctx *HandlerContext) error {
+	var policy shared.Policy
+	if err := cbor.Unmarshal(hctx.Request.Data, &policy); err != nil {
+		return err
+	}
+	status, persisted := hctx.Agent.collectorPolicy.ApplyWithResult(policy)
+	if persisted && (policy.ProcessPatternsSet || policy.ProcessPatterns != nil) {
+		hctx.Agent.processMonitor.UpdatePatterns(policy.ProcessPatterns)
+	}
+	hctx.Agent.Lock()
+	hctx.Agent.applyCollectorPolicy()
+	hctx.Agent.Unlock()
+	return hctx.SendResponse(status, hctx.RequestID)
+}
+
+type GetAgentCapabilitiesHandler struct{}
+
+func (h *GetAgentCapabilitiesHandler) Handle(hctx *HandlerContext) error {
+	return hctx.SendResponse(hctx.Agent.capabilityReport(), hctx.RequestID)
+}
+
+////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////
+
+// GetSystemdLogsHandler handles recent systemd service log requests.
+type GetSystemdLogsHandler struct{}
+
+func (h *GetSystemdLogsHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorSystemdLogs) {
+		return errors.New("systemd log collector is disabled")
+	}
+	if hctx.Agent.systemdManager == nil {
+		return errors.ErrUnsupported
+	}
+
+	var req common.SystemdLogsRequest
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	if req.ServiceName == "" {
+		return errors.New("service name is required")
+	}
+
+	logs, err := hctx.Agent.systemdManager.getServiceLogs(req.ServiceName)
+	if err != nil {
+		return err
+	}
+
+	return hctx.SendResponse(logs, hctx.RequestID)
+}
+
+////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////
+
+// SyncNetworkMonitorsHandler handles monitor configuration sync from hub
+type SyncNetworkMonitorsHandler struct{}
+
+func (h *SyncNetworkMonitorsHandler) Handle(hctx *HandlerContext) error {
+	var req monitor.SyncRequest
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	resp, err := hctx.Agent.monitorManager.HandleSyncRequest(req)
+	if err != nil {
+		return err
+	}
+	return hctx.SendResponse(resp, hctx.RequestID)
+}
+
+////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////
+
+// GetProxmoxGuestDetailsHandler handles live Proxmox VE guest detail requests
+type GetProxmoxGuestDetailsHandler struct{}
+
+func (h *GetProxmoxGuestDetailsHandler) Handle(hctx *HandlerContext) error {
+	if !hctx.Agent.collectorEnabled(shared.CollectorProxmox) {
+		return errors.New("proxmox collector is disabled")
+	}
+	if hctx.Agent.proxmoxManager == nil {
+		return errors.ErrUnsupported
+	}
+
+	var req common.ProxmoxGuestDetailsRequest
+	if err := cbor.Unmarshal(hctx.Request.Data, &req); err != nil {
+		return err
+	}
+	if req.VMID == 0 {
+		return errors.New("vmid is required")
+	}
+
+	details, err := hctx.Agent.proxmoxManager.guestDetails(req.VMID)
+	if err != nil {
+		return proxmoxUserError(err)
+	}
 	return hctx.SendResponse(details, hctx.RequestID)
 }

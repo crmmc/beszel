@@ -8,13 +8,54 @@ import (
 
 	"github.com/henrygd/beszel/internal/entities/system"
 
-	"github.com/pocketbase/dbx"
-	"github.com/pocketbase/pocketbase/core"
-	"github.com/pocketbase/pocketbase/tools/types"
+	"ganigeorgiev.com/pocketbase/dbx"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/tools/types"
 )
 
+var cpuStateAlerts = map[string]struct {
+	index int
+	label string
+}{
+	"CPUIOWait": {2, "CPU I/O Wait"},
+	"CPUSteal":  {3, "CPU Steal Time"},
+}
+
+func cpuStateAlertValue(name string, breakdown []float64) (float64, bool) {
+	state, ok := cpuStateAlerts[name]
+	if !ok || len(breakdown) < 5 {
+		return 0, false
+	}
+	var total float64
+	for _, value := range breakdown {
+		total += value
+	}
+	if total <= 0 {
+		return 0, false
+	}
+	return breakdown[state.index], true
+}
+
 func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *system.CombinedData) error {
-	alerts := am.alertsCache.GetAlertsExcludingNames(systemRecord.Id, "Status")
+	// Systemd alerts are binary state, not numeric thresholds, so they're handled
+	// separately. They read their own state from the database and don't use data.
+	if err := am.HandleSystemdAlerts(systemRecord); err != nil {
+		am.hub.Logger().Error("Error handling systemd alerts", "err", err)
+	}
+
+	if data == nil {
+		return nil
+	}
+
+	if err := am.HandlePackageUpdateAlerts(systemRecord, data); err != nil {
+		am.hub.Logger().Error("Error handling package update alerts", "err", err)
+	}
+
+	alerts := am.alertsCache.GetAlertsExcludingNames(systemRecord.Id,
+		"Status", "ServiceStatus", "DockerState", "DockerCPU", "DockerMemory", "ProcessStatus",
+		alertNameReboot, alertNameSystemdFailed, containerAlertName,
+		alertNameNetworkMonitorLoss, alertNameNetworkMonitorCert, packageUpdateAlertName,
+	)
 	if len(alerts) == 0 {
 		return nil
 	}
@@ -25,8 +66,13 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 
 	for _, alertData := range alerts {
 		name := alertData.Name
+		if !am.alertSourceEnabled(systemRecord.Id, name) {
+			continue
+		}
 		var val float64
 		unit := "%"
+		// names the disk or sensor behind val in a one-minute notification
+		var descriptor string
 
 		switch name {
 		case "CPU":
@@ -34,23 +80,62 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 		case "Memory":
 			val = data.Info.MemPct
 		case "Bandwidth":
-			val = float64(data.Info.BandwidthBytes) / (1024 * 1024)
+			val = float64(data.Info.BandwidthBytes) / (1000 * 1000)
 			unit = " MB/s"
 		case "Disk":
 			maxUsedPct := data.Info.DiskPct
-			for _, fs := range data.Stats.ExtraFs {
+			maxKey := "root"
+			for key, fs := range data.Stats.ExtraFs {
+				if fs == nil || fs.DiskTotal <= 0 {
+					continue
+				}
 				usedPct := fs.DiskUsed / fs.DiskTotal * 100
 				if usedPct > maxUsedPct {
 					maxUsedPct = usedPct
+					maxKey = key
+				}
+			}
+			for key, pool := range data.Stats.ZfsPools {
+				if pool != nil && !pool.Raw && pool.Total > 0 {
+					usedPct := pool.Used / pool.Total * 100
+					if usedPct > maxUsedPct {
+						maxUsedPct = usedPct
+						maxKey = zfsDiskAlertKey(zfsPoolName(key, pool))
+					}
 				}
 			}
 			val = maxUsedPct
+			descriptor = diskAlertDescriptor(maxKey)
+		case "Inodes":
+			maxUsedPct := data.Info.InodesPct
+			maxKey := "root"
+			for key, fs := range data.Stats.ExtraFs {
+				if fs == nil || fs.InodesTotal <= 0 {
+					continue
+				}
+				usedPct := fs.InodesUsed / fs.InodesTotal * 100
+				if usedPct > maxUsedPct {
+					maxUsedPct = usedPct
+					maxKey = key
+				}
+			}
+			val = maxUsedPct
+			descriptor = inodeAlertDescriptor(maxKey)
 		case "Temperature":
-			if data.Info.DashboardTemp < 1 {
+			// DashboardTemp may be a single PRIMARY_SENSOR or leave out GPU
+			// temperatures, so check every sensor like the averaged path below.
+			val = data.Info.DashboardTemp
+			for key, temp := range data.Stats.Temperatures {
+				// >= so the sensor is named when it is also the dashboard temperature
+				if temp >= val {
+					val = temp
+					descriptor = fmt.Sprintf("Highest sensor %s", key)
+				}
+			}
+			if val < 1 {
 				continue
 			}
-			val = data.Info.DashboardTemp
-			unit = "°C"
+			unit = celsiusUnit
 		case "LoadAvg1":
 			val = data.Info.LoadAvg[0]
 			unit = ""
@@ -63,10 +148,33 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 		case "GPU":
 			val = data.Info.GpuPct
 		case "Battery":
-			if data.Stats.Battery[0] == 0 {
+			if !hasRepresentativeBattery(data.Stats.Battery, data.Stats.Batteries) {
 				continue
 			}
 			val = float64(data.Stats.Battery[0])
+		case "Swap":
+			if data.Stats.Swap == 0 {
+				continue
+			}
+			val = data.Stats.SwapUsed / data.Stats.Swap * 100
+		case "DiskIO":
+			val = data.Stats.DiskIoStats[2]
+		case "GPUMemory":
+			maxMemPct := 0.0
+			for _, gpu := range data.Stats.GPUData {
+				if gpu.MemoryTotal > 0 {
+					pct := gpu.MemoryUsed / gpu.MemoryTotal * 100
+					if pct > maxMemPct {
+						maxMemPct = pct
+					}
+				}
+			}
+			val = maxMemPct
+		default:
+			var ok bool
+			if val, ok = cpuStateAlertValue(name, data.Stats.CpuBreakdown); !ok {
+				continue
+			}
 		}
 
 		triggered := alertData.Triggered
@@ -79,11 +187,11 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 		// For normal alerts: IF not triggered and curValue <= threshold, OR triggered and curValue > threshold
 		// For low alerts (Battery): IF not triggered and curValue >= threshold, OR triggered and curValue < threshold
 		if lowAlert {
-			if (!triggered && val >= threshold) || (triggered && val < threshold) {
+			if (triggered == 0 && val >= threshold) || (triggered > 0 && val < threshold) {
 				continue
 			}
 		} else {
-			if (!triggered && val <= threshold) || (triggered && val > threshold) {
+			if (triggered == 0 && val <= threshold) || (triggered > 0 && val > threshold) {
 				continue
 			}
 		}
@@ -104,10 +212,19 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 		// send alert immediately if min is 1 - no need to sum up values.
 		if min == 1 {
 			if lowAlert {
-				alert.triggered = val < threshold
+				if val < threshold {
+					alert.triggered = 1
+				} else {
+					alert.triggered = 0
+				}
 			} else {
-				alert.triggered = val > threshold
+				if val > threshold {
+					alert.triggered = 1
+				} else {
+					alert.triggered = 0
+				}
 			}
+			alert.descriptor = descriptor
 			go am.sendSystemAlert(alert)
 			continue
 		}
@@ -167,6 +284,7 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 		stat := systemStats[i]
 		// subtract 10 seconds to give a small time buffer
 		systemStatsCreation := stat.Created.Time().Add(-time.Second * 10)
+		stats = SystemAlertStats{}
 		if err := json.Unmarshal(stat.Stats, &stats); err != nil {
 			return err
 		}
@@ -188,7 +306,7 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 			case "Memory":
 				alert.val += stats.Mem
 			case "Bandwidth":
-				alert.val += float64(stats.Bandwidth[0]+stats.Bandwidth[1]) / (1024 * 1024)
+				alert.val += float64(stats.Bandwidth[0]+stats.Bandwidth[1]) / (1000 * 1000)
 			case "Disk":
 				if alert.mapSums == nil {
 					alert.mapSums = make(map[string]float32, len(stats.ExtraFs)+1)
@@ -205,6 +323,28 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 							alert.mapSums[key] = 0.0
 						}
 						alert.mapSums[key] += float32(fs.DiskUsed / fs.DiskTotal * 100)
+					}
+				}
+				// add zfs pool usage from historical record
+				for key, pool := range stats.ZfsPools {
+					if !pool.Raw && pool.Total > 0 {
+						zfsKey := zfsDiskAlertKey(key)
+						if _, ok := alert.mapSums[zfsKey]; !ok {
+							alert.mapSums[zfsKey] = 0.0
+						}
+						alert.mapSums[zfsKey] += float32(pool.Used / pool.Total * 100)
+					}
+				}
+			case "Inodes":
+				if alert.mapSums == nil {
+					alert.mapSums = make(map[string]float32, len(stats.ExtraFs)+1)
+				}
+				if stats.InodesTotal > 0 {
+					alert.mapSums["root"] += float32(stats.InodesUsed / stats.InodesTotal * 100)
+				}
+				for key, fs := range stats.ExtraFs {
+					if fs.InodesTotal > 0 {
+						alert.mapSums[key] += float32(fs.InodesUsed / fs.InodesTotal * 100)
 					}
 				}
 			case "Temperature":
@@ -235,15 +375,42 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 				}
 				alert.val += maxUsage
 			case "Battery":
+				if !hasRepresentativeBattery(stats.Battery, stats.Batteries) {
+					continue
+				}
 				alert.val += float64(stats.Battery[0])
+			case "Swap":
+				if stats.Swap > 0 {
+					alert.val += stats.SwapUsed / stats.Swap * 100
+				}
+			case "DiskIO":
+				alert.val += stats.DiskIoStats[2]
+			case "GPUMemory":
+				maxMemPct := 0.0
+				for _, gpu := range stats.GPU {
+					if gpu.MemoryTotal > 0 {
+						pct := gpu.MemoryUsed / gpu.MemoryTotal * 100
+						if pct > maxMemPct {
+							maxMemPct = pct
+						}
+					}
+				}
+				alert.val += maxMemPct
 			default:
-				continue
+				value, ok := cpuStateAlertValue(alert.name, stats.CpuBreakdown)
+				if !ok {
+					continue
+				}
+				alert.val += value
 			}
 			alert.count++
 		}
 	}
 	// sum up vals for each alert
 	for _, alert := range validAlerts {
+		if alert.count == 0 {
+			continue
+		}
 		switch alert.name {
 		case "Disk":
 			maxPct := float32(0)
@@ -251,7 +418,21 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 				sumPct := float32(value)
 				if sumPct > maxPct {
 					maxPct = sumPct
-					alert.descriptor = fmt.Sprintf("Usage of %s", key)
+					alert.descriptor = diskAlertDescriptor(key)
+					if poolKey, ok := strings.CutPrefix(key, "zfs:"); ok {
+						if pool := data.Stats.ZfsPools[poolKey]; pool != nil {
+							alert.descriptor = diskAlertDescriptor(zfsDiskAlertKey(zfsPoolName(poolKey, pool)))
+						}
+					}
+				}
+			}
+			alert.val = float64(maxPct / float32(alert.count))
+		case "Inodes":
+			maxPct := float32(0)
+			for key, sumPct := range alert.mapSums {
+				if sumPct > maxPct {
+					maxPct = sumPct
+					alert.descriptor = inodeAlertDescriptor(key)
 				}
 			}
 			alert.val = float64(maxPct / float32(alert.count))
@@ -276,19 +457,19 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 			// Battery alert has inverted logic: trigger when value is BELOW threshold
 			lowAlert := isLowAlert(alert.name)
 			if lowAlert {
-				if !alert.triggered && alert.val < alert.threshold {
-					alert.triggered = true
+				if alert.triggered == 0 && alert.val < alert.threshold {
+					alert.triggered = 1
 					go am.sendSystemAlert(alert)
-				} else if alert.triggered && alert.val >= alert.threshold {
-					alert.triggered = false
+				} else if alert.triggered > 0 && alert.val >= alert.threshold {
+					alert.triggered = 0
 					go am.sendSystemAlert(alert)
 				}
 			} else {
-				if !alert.triggered && alert.val > alert.threshold {
-					alert.triggered = true
+				if alert.triggered == 0 && alert.val > alert.threshold {
+					alert.triggered = 1
 					go am.sendSystemAlert(alert)
-				} else if alert.triggered && alert.val <= alert.threshold {
-					alert.triggered = false
+				} else if alert.triggered > 0 && alert.val <= alert.threshold {
+					alert.triggered = 0
 					go am.sendSystemAlert(alert)
 				}
 			}
@@ -297,13 +478,46 @@ func (am *AlertManager) HandleSystemAlerts(systemRecord *core.Record, data *syst
 	return nil
 }
 
+func zfsDiskAlertKey(poolName string) string {
+	return "zfs:" + poolName
+}
+
+// zfsPoolName returns the pool's display name, or its map key if it has none.
+func zfsPoolName(key string, pool *system.ZfsPool) string {
+	if pool.DisplayName != "" {
+		return pool.DisplayName
+	}
+	return key
+}
+
+func diskAlertDescriptor(key string) string {
+	if poolName, ok := strings.CutPrefix(key, "zfs:"); ok {
+		return fmt.Sprintf("Usage of storage pool %s", poolName)
+	}
+	return fmt.Sprintf("Usage of %s", key)
+}
+
+func inodeAlertDescriptor(key string) string {
+	return fmt.Sprintf("Inode usage of %s", key)
+}
+
+func hasRepresentativeBattery(legacy [2]uint8, batteries map[string]uint8) bool {
+	return legacy != [2]uint8{} || len(batteries) > 0
+}
+
 func (am *AlertManager) sendSystemAlert(alert SystemAlertData) {
 	// log.Printf("Sending alert %s: val %f | count %d | threshold %f\n", alert.name, alert.val, alert.count, alert.threshold)
 	systemName := alert.systemRecord.GetString("name")
 
-	// change Disk to Disk usage
+	if state, ok := cpuStateAlerts[alert.name]; ok {
+		alert.name = state.label
+	}
+	// change Disk / Inodes to usage labels
 	if alert.name == "Disk" {
 		alert.name += " usage"
+	}
+	if alert.name == "Inodes" {
+		alert.name = "Inode usage"
 	}
 	// format LoadAvg5 and LoadAvg15
 	if after, ok := strings.CutPrefix(alert.name, "LoadAvg"); ok {
@@ -312,13 +526,13 @@ func (am *AlertManager) sendSystemAlert(alert SystemAlertData) {
 
 	// make title alert name lowercase if not CPU or GPU
 	titleAlertName := alert.name
-	if titleAlertName != "CPU" && titleAlertName != "GPU" {
+	if titleAlertName != "CPU" && titleAlertName != "GPU" && !strings.HasPrefix(titleAlertName, "CPU") {
 		titleAlertName = strings.ToLower(titleAlertName)
 	}
 
 	var subject string
 	lowAlert := isLowAlert(alert.name)
-	if alert.triggered {
+	if alert.triggered > 0 {
 		if lowAlert {
 			subject = fmt.Sprintf("%s %s below threshold", systemName, titleAlertName)
 		} else {
@@ -338,10 +552,14 @@ func (am *AlertManager) sendSystemAlert(alert SystemAlertData) {
 	if alert.descriptor == "" {
 		alert.descriptor = alert.name
 	}
+	if alert.unit == celsiusUnit {
+		alert.val, alert.unit = am.userTemperature(alert.alertData.UserID, alert.val)
+	}
 	body := fmt.Sprintf("%s averaged %.2f%s for the previous %v %s.", alert.descriptor, alert.val, alert.unit, alert.min, minutesLabel)
 
 	if err := am.setAlertTriggered(alert.alertData, alert.triggered); err != nil {
-		// app.Logger().Error("failed to save alert record", "err", err)
+		am.hub.Logger().Error("Failed to update system alert triggered state",
+			"alert", alert.alertData.Id, "name", alert.name, "level", alert.triggered, "err", err)
 		return
 	}
 	am.SendAlert(AlertMessageData{
@@ -356,4 +574,31 @@ func (am *AlertManager) sendSystemAlert(alert SystemAlertData) {
 
 func isLowAlert(name string) bool {
 	return name == "Battery"
+}
+
+const (
+	celsiusUnit    = "°C"
+	fahrenheitUnit = "°F"
+	// unitFahrenheit is Unit.Fahrenheit from the site's enums.ts. The settings
+	// form stores it as a string, older saves may hold a number.
+	unitFahrenheit = "3"
+)
+
+// userTemperature converts a Celsius value to the temperature unit the user
+// picked in their settings. Falls back to Celsius if the settings can't be read.
+func (am *AlertManager) userTemperature(userID string, celsius float64) (float64, string) {
+	record, err := am.hub.FindFirstRecordByFilter("user_settings", "user={:user}", dbx.Params{"user": userID})
+	if err != nil {
+		return celsius, celsiusUnit
+	}
+	var settings struct {
+		UnitTemp json.RawMessage `json:"unitTemp"`
+	}
+	if err := record.UnmarshalJSONField("settings", &settings); err != nil {
+		return celsius, celsiusUnit
+	}
+	if strings.Trim(string(settings.UnitTemp), `"`) == unitFahrenheit {
+		return celsius*1.8 + 32, fahrenheitUnit
+	}
+	return celsius, celsiusUnit
 }

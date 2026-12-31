@@ -3,6 +3,7 @@ package agent
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/henrygd/beszel/agent/utils"
@@ -31,23 +33,38 @@ const (
 
 	// Command retry and timeout constants
 	retryWaitTime     time.Duration = 5 * time.Second
+	maxRetryBackoff   time.Duration = 5 * time.Minute
 	maxFailureRetries int           = 5
 
 	// Unit Conversions
-	mebibytesInAMegabyte float64 = 1.024  // nvidia-smi reports memory in MiB
-	milliwattsInAWatt    float64 = 1000.0 // tegrastats reports power in mW
+	milliwattsInAWatt float64 = 1000.0 // tegrastats reports power in mW
 )
+
+var rocmSmiSleep = time.Sleep
 
 // GPUManager manages data collection for GPUs (either Nvidia or AMD)
 type GPUManager struct {
 	sync.Mutex
-	GpuDataMap map[string]*system.GPUData
+	disabled             atomic.Bool
+	startOnce            sync.Once
+	startMu              sync.Mutex
+	startErr             error
+	capabilitiesKnown    bool
+	gpuAvailable         bool
+	gpuUnavailableReason string
+	lifecycleMu          sync.Mutex
+	ctx                  context.Context
+	cancel               context.CancelFunc
+	policyWake           chan struct{}
+	GpuDataMap           map[string]*system.GPUData
 	// lastAvgData stores the last calculated averages for each GPU
 	// Used when a collection happens before new data arrives (Count == 0)
 	lastAvgData map[string]system.GPUData
 	// Per-cache-key tracking for delta calculations
 	// cacheKey -> gpuId -> snapshot of last count/usage/power values
 	lastSnapshots map[uint16]map[string]*gpuSnapshot
+	// Per-card energy snapshots for Intel sysfs power calculation.
+	intelSysfsEnergySnapshots map[string]intelSysfsEnergySnapshot
 }
 
 // gpuSnapshot stores the last observed incremental values for delta tracking
@@ -73,11 +90,14 @@ type RocmSmiJson struct {
 
 // gpuCollector defines a collector for a specific GPU management utility (nvidia-smi or rocm-smi)
 type gpuCollector struct {
-	name    string
-	cmdArgs []string
-	parse   func([]byte) bool // returns true if valid data was found
-	buf     []byte
-	bufSize uint16
+	name       string
+	cmdArgs    []string
+	parse      func([]byte) bool // returns true if valid data was found
+	disabled   *atomic.Bool
+	buf        []byte
+	bufSize    uint16
+	sleep      func(time.Duration) // waits between runs; time.Sleep if nil
+	getContext func() context.Context
 }
 
 var errNoValidData = fmt.Errorf("no valid GPU data found") // Error for missing data
@@ -90,6 +110,7 @@ const (
 	collectorSourceNVML         collectorSource = "nvml"
 	collectorSourceNvidiaSMI    collectorSource = collectorSource(nvidiaSmiCmd)
 	collectorSourceIntelGpuTop  collectorSource = collectorSource(intelGpuStatsCmd)
+	collectorSourceIntelSysfs   collectorSource = "intel_sysfs"
 	collectorSourceAmdSysfs     collectorSource = "amd_sysfs"
 	collectorSourceRocmSMI      collectorSource = collectorSource(rocmSmiCmd)
 	collectorSourceMacmon       collectorSource = collectorSource(macmonCmd)
@@ -106,6 +127,7 @@ func isValidCollectorSource(source collectorSource) bool {
 		collectorSourceNVML,
 		collectorSourceNvidiaSMI,
 		collectorSourceIntelGpuTop,
+		collectorSourceIntelSysfs,
 		collectorSourceAmdSysfs,
 		collectorSourceRocmSMI,
 		collectorSourceMacmon,
@@ -122,6 +144,8 @@ type gpuCapabilities struct {
 	hasAmdSysfs     bool
 	hasTegrastats   bool
 	hasIntelGpuTop  bool
+	hasXe           bool
+	hasIntelSysfs   bool
 	hasNvtop        bool
 	hasMacmon       bool
 	hasPowermetrics bool
@@ -134,31 +158,76 @@ type collectorDefinition struct {
 	deprecationWarning string
 }
 
-// starts and manages the ongoing collection of GPU data for the specified GPU management utility
+// starts and manages the ongoing collection of GPU data for the specified GPU management utility.
+// The tool is restarted whenever it exits. A run without valid data counts as a failure, since the
+// tool may have started before the GPU driver was ready (e.g. right after boot) or may be broken,
+// and each consecutive failure doubles the delay up to maxRetryBackoff. A run that produces valid
+// data resets the count whatever its exit status, because tools started with -l or --interval
+// normally only exit when something ends them. Collection never stops for good, so it recovers
+// without an agent restart.
 func (c *gpuCollector) start() {
+	sleep := c.sleep
+	if sleep == nil {
+		sleep = time.Sleep
+	}
+	consecutiveFailures := 0
 	for {
-		err := c.collect()
-		if err != nil {
-			if err == errNoValidData {
-				slog.Warn(c.name + " found no valid GPU data, stopping")
-				break
-			}
-			slog.Warn(c.name+" failed, restarting", "err", err)
-			time.Sleep(retryWaitTime)
+		if c.disabled != nil && c.disabled.Load() {
+			consecutiveFailures = 0
+			sleep(time.Second)
 			continue
 		}
+		hasValidData, err := c.collect()
+		if c.disabled != nil && c.disabled.Load() {
+			consecutiveFailures = 0
+			continue
+		}
+		if hasValidData {
+			consecutiveFailures = 0
+		} else {
+			consecutiveFailures++
+		}
+		wait := retryDelay(retryWaitTime, consecutiveFailures)
+		slog.Warn(c.name+" stopped, restarting", "err", err, "failures", consecutiveFailures, "wait", wait.String())
+		sleep(wait)
 	}
 }
 
+// retryDelay doubles the base wait after each consecutive failure, capping at maxRetryBackoff
+func retryDelay(base time.Duration, consecutiveFailures int) time.Duration {
+	backoff := base
+	for range consecutiveFailures - 1 {
+		backoff *= 2
+		if backoff >= maxRetryBackoff {
+			return maxRetryBackoff
+		}
+	}
+	return backoff
+}
+
+// maxLoggedLineLen limits how much of an unparseable output line is included in errors
+const maxLoggedLineLen = 200
+
 // collect executes the command, parses output with the assigned parser function
-func (c *gpuCollector) collect() error {
-	cmd := exec.Command(c.name, c.cmdArgs...)
+// and reports whether any valid data was found. Blank lines are ignored. Lines the parser
+// rejects are skipped, and the first one is logged at WARN if valid data came before it or
+// more output after it. If the command printed output but none of it was valid, collect
+// returns errNoValidData with the first rejected line.
+func (c *gpuCollector) collect() (hasValidData bool, err error) {
+	if c.disabled != nil && c.disabled.Load() {
+		return false, errNoValidData
+	}
+	ctx := context.Background()
+	if c.getContext != nil {
+		ctx = c.getContext()
+	}
+	cmd := exec.CommandContext(ctx, c.name, c.cmdArgs...)
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := cmd.Start(); err != nil {
-		return err
+		return false, err
 	}
 
 	scanner := bufio.NewScanner(stdout)
@@ -167,17 +236,81 @@ func (c *gpuCollector) collect() error {
 	}
 	scanner.Buffer(c.buf, bufio.MaxScanTokenSize)
 
+	var (
+		invalidLine       string // first line of this run the parser rejected
+		hasInvalidLine    bool
+		warnedInvalidLine bool
+	)
+	// warnInvalidLine logs the run's first rejected line at WARN, once per run. It is only
+	// called once the run is more than a tool that printed an error and exited, which start()
+	// reports when the run ends: valid data came before the rejected line, or more output
+	// followed it. With -l the tool may never exit, so this is how a stream that stops
+	// producing valid data mid-run shows up above debug level.
+	warnInvalidLine := func() {
+		if hasInvalidLine && !warnedInvalidLine {
+			warnedInvalidLine = true
+			slog.Warn(c.name+" skipping unparseable output", "line", invalidLine)
+		}
+	}
 	for scanner.Scan() {
-		hasValidData := c.parse(scanner.Bytes())
-		if !hasValidData {
-			return errNoValidData
+		if c.disabled != nil && c.disabled.Load() {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return hasValidData, errNoValidData
+		}
+		if ctx.Err() != nil {
+			_ = cmd.Process.Kill()
+			_ = cmd.Wait()
+			return hasValidData, ctx.Err()
+		}
+		if len(bytes.TrimSpace(scanner.Bytes())) == 0 {
+			// a separator, not output to parse or report; nvidia-smi -l has been seen
+			// printing these between samples (#1803)
+			continue
+		}
+		warnInvalidLine() // output kept coming after a rejected line
+		if c.parse(scanner.Bytes()) {
+			hasValidData = true
+			continue
+		}
+		if hasInvalidLine {
+			slog.Debug(c.name+" skipping unparseable output", "line", scanner.Text())
+			continue
+		}
+		hasInvalidLine = true
+		invalidLine = scanner.Text()
+		if len(invalidLine) > maxLoggedLineLen {
+			invalidLine = invalidLine[:maxLoggedLineLen] + "..."
+		}
+		if hasValidData {
+			warnInvalidLine() // valid data came before it
 		}
 	}
 
 	if err := scanner.Err(); err != nil {
-		return fmt.Errorf("scanner error: %w", err)
+		// we stopped reading, so the command may never exit on its own
+		_ = cmd.Process.Kill()
+		_ = cmd.Wait()
+		if c.disabled != nil && c.disabled.Load() {
+			return hasValidData, errNoValidData
+		}
+		if ctx.Err() != nil {
+			return hasValidData, ctx.Err()
+		}
+		return hasValidData, fmt.Errorf("scanner error: %w", err)
 	}
-	return cmd.Wait()
+	// always wait so the process is reaped, even if its output was unusable
+	waitErr := cmd.Wait()
+	if c.disabled != nil && c.disabled.Load() {
+		return hasValidData, errNoValidData
+	}
+	if ctx.Err() != nil {
+		return hasValidData, ctx.Err()
+	}
+	if !hasValidData && hasInvalidLine {
+		return false, fmt.Errorf("%w: %q", errNoValidData, invalidLine)
+	}
+	return hasValidData, waitErr
 }
 
 // getJetsonParser returns a function to parse the output of tegrastats and update the GPUData map
@@ -197,6 +330,15 @@ func (gm *GPUManager) getJetsonParser() func(output []byte) bool {
 	return func(output []byte) bool {
 		gm.Lock()
 		defer gm.Unlock()
+		if gm.disabled.Load() {
+			return false
+		}
+		// A disable clears GpuDataMap; reset the cumulative entry on re-enable
+		// instead of carrying pre-disable averages into the first resumed sample.
+		if gm.GpuDataMap["0"] != gpuData {
+			gpuData = &system.GPUData{Name: "GPU"}
+			gm.GpuDataMap["0"] = gpuData
+		}
 		// Parse RAM usage
 		ramMatches := ramPattern.FindSubmatch(output)
 		if ramMatches != nil {
@@ -231,10 +373,17 @@ func (gm *GPUManager) getJetsonParser() func(output []byte) bool {
 	}
 }
 
-// parseNvidiaData parses the output of nvidia-smi and updates the GPUData map
+// parseNvidiaData parses the output of nvidia-smi and updates the GPUData map.
+// nvidia-smi reports memory in MiB, which is the unit GPUData uses.
 func (gm *GPUManager) parseNvidiaData(output []byte) bool {
+	if gm.disabled.Load() {
+		return false
+	}
 	gm.Lock()
 	defer gm.Unlock()
+	if gm.disabled.Load() {
+		return false
+	}
 	scanner := bufio.NewScanner(bytes.NewReader(output))
 	var valid bool
 	for scanner.Scan() {
@@ -258,8 +407,8 @@ func (gm *GPUManager) parseNvidiaData(output []byte) bool {
 		// update gpu data
 		gpu := gm.GpuDataMap[id]
 		gpu.Temperature = temp
-		gpu.MemoryUsed = memoryUsage / mebibytesInAMegabyte
-		gpu.MemoryTotal = totalMemory / mebibytesInAMegabyte
+		gpu.MemoryUsed = memoryUsage
+		gpu.MemoryTotal = totalMemory
 		gpu.Usage += usage
 		gpu.Power += power
 		gpu.Count++
@@ -269,12 +418,18 @@ func (gm *GPUManager) parseNvidiaData(output []byte) bool {
 
 // parseAmdData parses the output of rocm-smi and updates the GPUData map
 func (gm *GPUManager) parseAmdData(output []byte) bool {
+	if gm.disabled.Load() {
+		return false
+	}
 	var rocmSmiInfo map[string]RocmSmiJson
 	if err := json.Unmarshal(output, &rocmSmiInfo); err != nil || len(rocmSmiInfo) == 0 {
 		return false
 	}
 	gm.Lock()
 	defer gm.Unlock()
+	if gm.disabled.Load() {
+		return false
+	}
 	for _, v := range rocmSmiInfo {
 		var power float64
 		if v.PowerPackage != "" {
@@ -303,6 +458,9 @@ func (gm *GPUManager) parseAmdData(output []byte) bool {
 
 // GetCurrentData returns GPU utilization data averaged since the last call with this cacheKey
 func (gm *GPUManager) GetCurrentData(cacheKey uint16) map[string]system.GPUData {
+	if gm.disabled.Load() {
+		return nil
+	}
 	gm.Lock()
 	defer gm.Unlock()
 
@@ -355,12 +513,16 @@ func (gm *GPUManager) calculateGPUAverage(id string, gpu *system.GPUData, cacheK
 
 	// If no new data arrived
 	if deltaCount == 0 {
-		// If GPU appears suspended (instantaneous values are 0), return zero values
-		// Otherwise return last known average for temporary collection gaps
-		if gpu.Temperature == 0 && gpu.MemoryUsed == 0 {
+		// Only discrete GPUs report temp/memory, so treat all-zero as suspended (return zeros).
+		// Engine-based (Intel) GPUs don't, so carry the last average forward across sample gaps.
+		if gpu.Engines == nil && gpu.Temperature == 0 && gpu.MemoryUsed == 0 {
 			return system.GPUData{Name: gpu.Name}
 		}
-		return gm.lastAvgData[id] // zero value if not found
+		lastAvg := gm.lastAvgData[id] // zero value if not found
+		if lastAvg.Name == "" {
+			lastAvg.Name = gpu.Name
+		}
+		return lastAvg
 	}
 
 	// Calculate new average
@@ -369,12 +531,14 @@ func (gm *GPUManager) calculateGPUAverage(id string, gpu *system.GPUData, cacheK
 
 	gpuAvg.Power = utils.TwoDecimals(deltaPower / float64(deltaCount))
 
+	gpuAvg.PowerPkg = utils.TwoDecimals(deltaPowerPkg / float64(deltaCount))
+
 	if gpu.Engines != nil {
 		// make fresh map for averaged engine metrics to avoid mutating
 		// the accumulator map stored in gm.GpuDataMap
 		gpuAvg.Engines = make(map[string]float64, len(gpu.Engines))
-		gpuAvg.Usage = gm.calculateIntelGPUUsage(&gpuAvg, gpu, lastSnapshot, deltaCount)
-		gpuAvg.PowerPkg = utils.TwoDecimals(deltaPowerPkg / float64(deltaCount))
+		// Usage is the busiest of overall utilization and any engine (e.g. nvtop media engines).
+		gpuAvg.Usage = max(utils.TwoDecimals(deltaUsage/float64(deltaCount)), gm.calculateEngineUsage(&gpuAvg, gpu, lastSnapshot, deltaCount))
 	} else {
 		gpuAvg.Usage = utils.TwoDecimals(deltaUsage / float64(deltaCount))
 	}
@@ -401,8 +565,8 @@ func (gm *GPUManager) calculateDeltas(gpu *system.GPUData, lastSnapshot *gpuSnap
 	return gpu.Usage, gpu.Power, gpu.PowerPkg
 }
 
-// calculateIntelGPUUsage computes Intel GPU usage from engine metrics and returns max engine usage
-func (gm *GPUManager) calculateIntelGPUUsage(gpuAvg, gpu *system.GPUData, lastSnapshot *gpuSnapshot, deltaCount uint32) float64 {
+// calculateEngineUsage averages per-engine metrics into gpuAvg and returns the max engine usage
+func (gm *GPUManager) calculateEngineUsage(gpuAvg, gpu *system.GPUData, lastSnapshot *gpuSnapshot, deltaCount uint32) float64 {
 	maxEngineUsage := 0.0
 	for name, engine := range gpu.Engines {
 		var deltaEngine float64
@@ -443,7 +607,9 @@ func (gm *GPUManager) storeSnapshot(id string, gpu *system.GPUData, cacheKey uin
 // It only reports capability presence and does not apply policy decisions.
 func (gm *GPUManager) discoverGpuCapabilities() gpuCapabilities {
 	caps := gpuCapabilities{
-		hasAmdSysfs: gm.hasAmdSysfs(),
+		hasAmdSysfs:   gm.hasAmdSysfs(),
+		hasXe:         gm.hasXe(),
+		hasIntelSysfs: gm.hasIntelSysfs(),
 	}
 	if _, err := exec.LookPath(nvidiaSmiCmd); err == nil {
 		caps.hasNvidiaSmi = true
@@ -472,20 +638,30 @@ func (gm *GPUManager) discoverGpuCapabilities() gpuCapabilities {
 }
 
 func hasAnyGpuCollector(caps gpuCapabilities) bool {
-	return caps.hasNvidiaSmi || caps.hasRocmSmi || caps.hasAmdSysfs || caps.hasTegrastats || caps.hasIntelGpuTop || caps.hasNvtop || caps.hasMacmon || caps.hasPowermetrics
+	return caps.hasNvidiaSmi || caps.hasRocmSmi || caps.hasAmdSysfs || caps.hasTegrastats || caps.hasIntelGpuTop || caps.hasIntelSysfs || caps.hasNvtop || caps.hasMacmon || caps.hasPowermetrics
 }
 
 func (gm *GPUManager) startIntelCollector() {
 	go func() {
 		failures := 0
 		for {
-			if err := gm.collectIntelStats(); err != nil {
+			if gm.disabled.Load() {
+				failures = 0
+				gm.sleep(time.Second)
+				continue
+			}
+			err := gm.collectIntelStats()
+			if gm.disabled.Load() {
+				failures = 0
+				continue
+			}
+			if err != nil {
 				failures++
 				if failures > maxFailureRetries {
 					break
 				}
 				slog.Warn("Error collecting Intel GPU data; see https://beszel.dev/guide/gpu", "err", err)
-				time.Sleep(retryWaitTime)
+				gm.sleep(retryWaitTime)
 				continue
 			}
 		}
@@ -501,39 +677,57 @@ func (gm *GPUManager) startNvidiaSmiCollector(intervalSeconds string) {
 			"--query-gpu=index,name,temperature.gpu,memory.used,memory.total,utilization.gpu,power.draw",
 			"--format=csv,noheader,nounits",
 		},
-		parse: gm.parseNvidiaData,
+		parse:      gm.parseNvidiaData,
+		disabled:   &gm.disabled,
+		sleep:      gm.sleep,
+		getContext: gm.runContext,
 	}
 	go collector.start()
 }
 
 func (gm *GPUManager) startTegraStatsCollector(intervalMilliseconds string) {
 	collector := gpuCollector{
-		name:    tegraStatsCmd,
-		bufSize: 10 * 1024,
-		cmdArgs: []string{"--interval", intervalMilliseconds},
-		parse:   gm.getJetsonParser(),
+		name:       tegraStatsCmd,
+		bufSize:    10 * 1024,
+		cmdArgs:    []string{"--interval", intervalMilliseconds},
+		parse:      gm.getJetsonParser(),
+		disabled:   &gm.disabled,
+		sleep:      gm.sleep,
+		getContext: gm.runContext,
 	}
 	go collector.start()
 }
 
 func (gm *GPUManager) startRocmSmiCollector(pollInterval time.Duration) {
 	collector := gpuCollector{
-		name:    rocmSmiCmd,
-		bufSize: 10 * 1024,
-		cmdArgs: []string{"--showid", "--showtemp", "--showuse", "--showpower", "--showproductname", "--showmeminfo", "vram", "--json"},
-		parse:   gm.parseAmdData,
+		name:       rocmSmiCmd,
+		bufSize:    10 * 1024,
+		cmdArgs:    []string{"--showid", "--showtemp", "--showuse", "--showpower", "--showproductname", "--showmeminfo", "vram", "--json"},
+		parse:      gm.parseAmdData,
+		disabled:   &gm.disabled,
+		getContext: gm.runContext,
 	}
 	go func() {
 		failures := 0
 		for {
-			if err := collector.collect(); err != nil {
+			if gm.disabled.Load() {
+				failures = 0
+				rocmSmiSleep(time.Second)
+				continue
+			}
+			_, err := collector.collect()
+			if gm.disabled.Load() {
+				failures = 0
+				continue
+			}
+			if err != nil {
 				failures++
 				if failures > maxFailureRetries {
 					break
 				}
 				slog.Warn("Error collecting AMD GPU data via rocm-smi", "err", err)
 			}
-			time.Sleep(pollInterval)
+			rocmSmiSleep(pollInterval)
 		}
 	}()
 }
@@ -561,6 +755,13 @@ func (gm *GPUManager) collectorDefinitions(caps gpuCapabilities) map[collectorSo
 			start: func(_ func()) bool {
 				gm.startIntelCollector()
 				return true
+			},
+		},
+		collectorSourceIntelSysfs: {
+			group:     collectorGroupIntel,
+			available: caps.hasIntelSysfs,
+			start: func(_ func()) bool {
+				return gm.startIntelSysfsCollector()
 			},
 		},
 		collectorSourceAmdSysfs: {
@@ -705,8 +906,11 @@ func (gm *GPUManager) resolveLegacyCollectorPriority(caps gpuCapabilities) []col
 		priorities = append(priorities, collectorSourceAmdSysfs)
 	}
 
-	if caps.hasIntelGpuTop {
+	if caps.hasIntelGpuTop && !caps.hasXe {
 		priorities = append(priorities, collectorSourceIntelGpuTop)
+	}
+	if caps.hasIntelSysfs {
+		priorities = append(priorities, collectorSourceIntelSysfs)
 	}
 
 	// Apple collectors are currently opt-in only for testing.
@@ -727,38 +931,205 @@ func (gm *GPUManager) resolveLegacyCollectorPriority(caps gpuCapabilities) []col
 	return priorities
 }
 
-// NewGPUManager creates and initializes a new GPUManager
-func NewGPUManager() (*GPUManager, error) {
-	if skipGPU, _ := utils.GetEnv("SKIP_GPU"); skipGPU == "true" {
-		return nil, nil
-	}
-	var gm GPUManager
-	caps := gm.discoverGpuCapabilities()
-	gm.GpuDataMap = make(map[string]*system.GPUData)
+// gpuHwmonChips are hwmon chip names belonging to GPUs. Sensor reads on some
+// of these drivers (notably Intel Xe, where each read is a runtime PM resume)
+// wake the card, so SKIP_GPU must avoid touching them, not just hide them.
+var gpuHwmonChips = []string{"xe", "i915", "amdgpu", "radeon", "nvidia", "nouveau"}
 
-	// Jetson devices should always use tegrastats (ignore GPU_COLLECTOR).
-	if caps.hasTegrastats {
-		gm.startTegraStatsCollector("3700")
-		return &gm, nil
-	}
-
-	// Respect explicit collector selection before capability auto-detection.
-	if collectorConfig, ok := utils.GetEnv("GPU_COLLECTOR"); ok && strings.TrimSpace(collectorConfig) != "" {
-		priorities := parseCollectorPriority(collectorConfig)
-		if gm.startCollectorsByPriority(priorities, caps) == 0 {
-			return nil, fmt.Errorf("no configured GPU collectors are available")
+func isGpuChipName(name string) bool {
+	name = strings.ToLower(strings.TrimSpace(name))
+	for _, chip := range gpuHwmonChips {
+		if name == chip {
+			return true
 		}
-		return &gm, nil
 	}
+	return false
+}
 
-	if !hasAnyGpuCollector(caps) {
-		return nil, fmt.Errorf(noGPUFoundMsg)
+// SensorKeys are "<chip>" or "<chip>_<label>".
+func isGpuSensorKey(key string) bool {
+	key = strings.ToLower(strings.TrimSpace(key))
+	for _, chip := range gpuHwmonChips {
+		if key == chip || strings.HasPrefix(key, chip+"_") {
+			return true
+		}
 	}
+	return false
+}
 
-	// auto-detect and start collectors when GPU_COLLECTOR is unset.
-	if gm.startCollectorsByPriority(gm.resolveLegacyCollectorPriority(caps), caps) == 0 {
-		return nil, fmt.Errorf(noGPUFoundMsg)
+func newGPUManagerWithEnabled(enabled bool) (*GPUManager, error) {
+	var gm GPUManager
+	gm.disabled.Store(!enabled)
+	gm.GpuDataMap = make(map[string]*system.GPUData)
+	gm.policyWake = make(chan struct{})
+	if enabled {
+		gm.ctx, gm.cancel = context.WithCancel(context.Background())
+		if err := gm.startCollectors(); err != nil {
+			return nil, err
+		}
+	} else {
+		gm.discoverCapabilities()
 	}
-
 	return &gm, nil
+}
+
+// NewGPUManager creates and initializes a new GPUManager.
+func NewGPUManager() (*GPUManager, error) {
+	return newGPUManagerWithEnabled(true)
+}
+
+func (gm *GPUManager) startCollectors() error {
+	gm.startOnce.Do(func() {
+		caps := gm.discoverCapabilities()
+		if caps.hasTegrastats {
+			gm.startTegraStatsCollector("3700")
+			gm.setGPUAvailable(true, "")
+			return
+		}
+		if collectorConfig, ok := utils.GetEnv("GPU_COLLECTOR"); ok && strings.TrimSpace(collectorConfig) != "" {
+			if gm.startCollectorsByPriority(parseCollectorPriority(collectorConfig), caps) == 0 {
+				gm.setStartError(fmt.Errorf("no configured GPU collectors are available"))
+				return
+			}
+			gm.setGPUAvailable(true, "")
+			return
+		}
+		if gm.startCollectorsByPriority(gm.resolveLegacyCollectorPriority(caps), caps) == 0 {
+			gm.setStartError(fmt.Errorf(noGPUFoundMsg))
+			return
+		}
+		gm.setGPUAvailable(true, "")
+	})
+	gm.startMu.Lock()
+	defer gm.startMu.Unlock()
+	return gm.startErr
+}
+
+func (gm *GPUManager) discoverCapabilities() gpuCapabilities {
+	caps := gm.discoverGpuCapabilities()
+	if hasAnyGpuCollector(caps) {
+		gm.setGPUAvailable(true, "")
+	} else {
+		gm.setGPUAvailable(false, noGPUFoundMsg)
+	}
+	return caps
+}
+
+func (gm *GPUManager) setGPUAvailable(available bool, reason string) {
+	gm.startMu.Lock()
+	defer gm.startMu.Unlock()
+	gm.capabilitiesKnown = true
+	gm.gpuAvailable = available
+	gm.gpuUnavailableReason = reason
+}
+
+func (gm *GPUManager) setStartError(err error) {
+	gm.startMu.Lock()
+	defer gm.startMu.Unlock()
+	gm.startErr = err
+	gm.gpuAvailable = false
+	gm.gpuUnavailableReason = err.Error()
+}
+
+func (gm *GPUManager) capability() (supported, available bool, reason string) {
+	gm.startMu.Lock()
+	defer gm.startMu.Unlock()
+	if gm.startErr != nil {
+		return true, false, gm.startErr.Error()
+	}
+	if gm.capabilitiesKnown && !gm.gpuAvailable {
+		return true, false, gm.gpuUnavailableReason
+	}
+	return true, true, ""
+}
+
+func (gm *GPUManager) ApplyPolicy(enabled bool) {
+	if !enabled {
+		gm.disabled.Store(true)
+		gm.lifecycleMu.Lock()
+		if gm.cancel != nil {
+			gm.cancel()
+			gm.ctx = nil
+			gm.cancel = nil
+		}
+		gm.lifecycleMu.Unlock()
+		gm.Lock()
+		gm.wakeSleepersLocked()
+		gm.GpuDataMap = make(map[string]*system.GPUData)
+		gm.lastAvgData = make(map[string]system.GPUData)
+		gm.lastSnapshots = make(map[uint16]map[string]*gpuSnapshot)
+		gm.intelSysfsEnergySnapshots = make(map[string]intelSysfsEnergySnapshot)
+		gm.Unlock()
+		return
+	}
+	gm.lifecycleMu.Lock()
+	if gm.ctx == nil {
+		gm.ctx, gm.cancel = context.WithCancel(context.Background())
+	}
+	gm.disabled.Store(false)
+	gm.lifecycleMu.Unlock()
+	gm.Lock()
+	gm.wakeSleepersLocked()
+	gm.Unlock()
+	if err := gm.startCollectors(); err != nil {
+		slog.Warn("GPU collector could not start", "err", err)
+	}
+}
+
+// runContext returns the lifecycle context for GPU child processes. While
+// disabled it returns an already-cancelled context so a child cannot start.
+func (gm *GPUManager) runContext() context.Context {
+	gm.lifecycleMu.Lock()
+	defer gm.lifecycleMu.Unlock()
+	if gm.disabled.Load() {
+		ctx, cancel := context.WithCancel(context.Background())
+		cancel()
+		return ctx
+	}
+	if gm.ctx == nil {
+		gm.ctx, gm.cancel = context.WithCancel(context.Background())
+	}
+	return gm.ctx
+}
+
+// wakeSleepersLocked wakes all current gm.sleep waits and opens a fresh wake
+// channel. The caller must hold gm.Lock.
+func (gm *GPUManager) wakeSleepersLocked() {
+	if gm.policyWake == nil {
+		gm.policyWake = make(chan struct{})
+		return
+	}
+	close(gm.policyWake)
+	gm.policyWake = make(chan struct{})
+}
+
+// wakeChan returns the current policy wake channel, initializing it lazily so
+// bare GPUManager values are safe.
+func (gm *GPUManager) wakeChan() <-chan struct{} {
+	gm.Lock()
+	defer gm.Unlock()
+	if gm.policyWake == nil {
+		gm.policyWake = make(chan struct{})
+	}
+	return gm.policyWake
+}
+
+func (gm *GPUManager) sleepWithWake(wake <-chan struct{}, d time.Duration) {
+	select {
+	case <-time.After(d):
+	case <-wake:
+	}
+}
+
+// sleep waits for d while enabled, or uses the 1s disabled idle cadence, and
+// returns early when ApplyPolicy changes the policy.
+func (gm *GPUManager) sleep(d time.Duration) {
+	wake := gm.wakeChan()
+	gm.Lock()
+	disabled := gm.disabled.Load()
+	gm.Unlock()
+	if disabled {
+		d = time.Second
+	}
+	gm.sleepWithWake(wake, d)
 }

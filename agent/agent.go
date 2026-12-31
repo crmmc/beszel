@@ -5,9 +5,12 @@
 package agent
 
 import (
+	"context"
 	"log/slog"
+	"net"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gliderlabs/ssh"
@@ -15,6 +18,7 @@ import (
 	"github.com/henrygd/beszel/agent/deltatracker"
 	"github.com/henrygd/beszel/agent/utils"
 	"github.com/henrygd/beszel/internal/common"
+	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -26,16 +30,22 @@ type Agent struct {
 	debug                     bool                                                  // true if LOG_LEVEL is set to debug
 	zfs                       bool                                                  // true if system has arcstats
 	memCalc                   string                                                // Memory calculation formula
+	forceUseCgroup            bool                                                  // Explicitly use the cgroup mount root for CPU accounting
 	fsNames                   []string                                              // List of filesystem device names being monitored
 	fsStats                   map[string]*system.FsStats                            // Keeps track of disk stats for each filesystem
 	diskPrev                  map[uint16]map[string]prevDisk                        // Previous disk I/O counters per cache interval
+	diskBaseline              map[string]prevDisk                                   // Latest disk I/O counters of any interval, seeds a new interval
 	diskUsageCacheDuration    time.Duration                                         // How long to cache disk usage (to avoid waking sleeping disks)
 	lastDiskUsageUpdate       time.Time                                             // Last time disk usage was collected
-	netInterfaces             map[string]struct{}                                   // Stores all valid network interfaces
+	netInterfaces             map[string]bool                                       // Valid network interfaces; true if byte counters come from MAC stats (Jetson nvethernet)
 	netIoStats                map[uint16]system.NetIoStats                          // Keeps track of bandwidth usage per cache interval
 	netInterfaceDeltaTrackers map[uint16]*deltatracker.DeltaTracker[string, uint64] // Per-cache-time NIC delta trackers
+	netErrorCounters          map[uint16]map[string][4]uint64                       // Previous NIC error and discard counters per cache interval
 	dockerManager             *dockerManager                                        // Manages Docker API requests
+	proxmoxManager            *proxmoxManager                                       // Manages Proxmox VE API requests
 	sensorConfig              *SensorConfig                                         // Sensors config
+	tempsReading              atomic.Bool                                           // A temperature read is still running (possibly blocked in the kernel)
+	fansReading               atomic.Bool                                           // A fan read is still running (possibly blocked in the kernel)
 	systemInfo                system.Info                                           // Host system info (dynamic)
 	systemDetails             system.Details                                        // Host system details (static, once-per-connection)
 	detailsDirty              bool                                                  // Whether system details have changed and need to be resent
@@ -44,18 +54,28 @@ type Agent struct {
 	connectionManager         *ConnectionManager                                    // Channel to signal connection events
 	handlerRegistry           *HandlerRegistry                                      // Registry for routing incoming messages
 	server                    *ssh.Server                                           // SSH server
+	serverListener            net.Listener                                          // SSH listener, also closed if Serve has not started yet
+	serverMu                  sync.Mutex                                            // Guards server and serverListener
 	dataDir                   string                                                // Directory for persisting data
 	keys                      []gossh.PublicKey                                     // SSH public keys
 	smartManager              *SmartManager                                         // Manages SMART data
 	systemdManager            *systemdManager                                       // Manages systemd services
+	collectorPolicy           *collectorPolicyState                                 // Hub-managed collector policy and effective status
+	processMonitor            *processMonitor                                       // Monitors processes by regex pattern matching
+	swapTracker               swapTracker                                           // Tracks swap I/O rates
+	monitorManager            *MonitorManager                                       // Manages network monitors
+	storagePoolManager        *StoragePoolManager                                   // Manages storage pool and dataset data
+	packageUpdates            *packageUpdatesManager                                // Checks for pending package updates
+	lastHubRequest            atomic.Int64                                          // Wall clock Unix nanoseconds of the last hub stats request
 }
 
 // NewAgent creates a new agent with the given data directory for persisting data.
 // If the data directory is not set, it will attempt to find the optimal directory.
 func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	agent = &Agent{
-		fsStats: make(map[string]*system.FsStats),
-		cache:   NewSystemDataCache(),
+		fsStats:        make(map[string]*system.FsStats),
+		cache:          NewSystemDataCache(),
+		processMonitor: newProcessMonitor(),
 	}
 
 	// Initialize disk I/O previous counters storage
@@ -72,6 +92,12 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	}
 
 	agent.memCalc, _ = utils.GetEnv("MEM_CALC")
+
+	if useCgroup, exists := utils.GetEnv("USE_CGROUP"); exists {
+		agent.forceUseCgroup = useCgroup == "true"
+	}
+	agent.collectorPolicy = newCollectorPolicyState(agent.dataDir)
+	agent.initializeCpu()
 	agent.sensorConfig = agent.newSensorConfig()
 
 	// Parse disk usage cache duration (e.g., "15m", "1h") to avoid waking sleeping disks
@@ -99,8 +125,13 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 
 	slog.Debug(beszel.Version)
 
+	agent.warnIfRootCgroup()
+
 	// initialize docker manager
 	agent.dockerManager = newDockerManager(agent)
+
+	// initialize proxmox manager (nil unless PROXMOX_TOKEN is set)
+	agent.proxmoxManager = newProxmoxManager()
 
 	// initialize system info
 	agent.refreshSystemDetails()
@@ -121,6 +152,22 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	// initialize handler registry
 	agent.handlerRegistry = NewHandlerRegistry()
 
+	// initialize monitor manager
+	agent.monitorManager = newMonitorManager(agent)
+
+	agent.storagePoolManager = newStoragePoolManager()
+
+	// Retain ZFS_INTERVAL for the shared storage pool detail refresh interval.
+	if zfsIntervalEnv, exists := utils.GetEnv("ZFS_INTERVAL"); exists {
+		if duration, err := time.ParseDuration(zfsIntervalEnv); err == nil && duration > 0 {
+			agent.storagePoolManager.detailInterval = duration
+			agent.systemDetails.ZfsInterval = duration
+			slog.Info("ZFS_INTERVAL", "duration", duration)
+		} else {
+			slog.Warn("Invalid ZFS_INTERVAL", "err", err)
+		}
+	}
+
 	// initialize disk info
 	agent.initializeDiskInfo()
 
@@ -131,17 +178,23 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	if err != nil {
 		slog.Debug("Systemd", "err", err)
 	}
+	if agent.systemdManager != nil {
+		agent.systemInfo.SystemdLogs = agent.systemdManager.logsEnabled
+	}
 
 	agent.smartManager, err = NewSmartManager()
 	if err != nil {
 		slog.Debug("SMART", "err", err)
 	}
 
+	agent.packageUpdates = newPackageUpdatesManager(agent.dataDir)
+
 	// initialize GPU manager
-	agent.gpuManager, err = NewGPUManager()
+	agent.gpuManager, err = newGPUManagerWithEnabled(agent.collectorEnabled(shared.CollectorGPU))
 	if err != nil {
 		slog.Debug("GPU", "err", err)
 	}
+	agent.applyCollectorPolicy()
 
 	// if debugging, print stats
 	if agent.debug {
@@ -149,6 +202,18 @@ func NewAgent(dataDir ...string) (agent *Agent, err error) {
 	}
 
 	return agent, nil
+}
+
+// markHubRequest records a hub stats request. It doesn't use the agent lock,
+// which gatherStats holds through collection.
+func (a *Agent) markHubRequest() {
+	a.lastHubRequest.Store(time.Now().UnixNano())
+}
+
+// hubIdleFor reports whether the hub hasn't requested stats for at least d.
+// Wall time counts host suspend toward idle.
+func (a *Agent) hubIdleFor(d time.Duration) bool {
+	return time.Now().UnixNano()-a.lastHubRequest.Load() >= int64(d)
 }
 
 func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedData {
@@ -169,8 +234,9 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 
 	// slog.Info("System data", "data", data, "cacheTimeMs", cacheTimeMs)
 
-	if a.dockerManager != nil {
-		if containerStats, err := a.dockerManager.getDockerStats(cacheTimeMs); err == nil {
+	if a.dockerManager != nil && a.collectorEnabled(shared.CollectorDocker) {
+		policy := a.currentCollectorPolicy().DockerPolicy()
+		if containerStats, err := a.dockerManager.getCachedDockerStats(policy); err == nil {
 			data.Containers = containerStats
 			slog.Debug("Containers", "data", data.Containers)
 		} else {
@@ -178,22 +244,58 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 		}
 	}
 
+	if a.proxmoxManager != nil && a.collectorEnabled(shared.CollectorProxmox) {
+		data.Info.ProxmoxConfigured = true
+		if guests, err := a.proxmoxManager.getGuests(cacheTimeMs); err == nil {
+			data.Proxmox = guests
+			data.Info.Proxmox = proxmoxGuestCounts(guests)
+			slog.Debug("Proxmox", "guests", len(guests))
+		} else {
+			slog.Debug("Proxmox", "err", err)
+		}
+	}
+
+	if a.monitorManager != nil && a.collectorEnabled(shared.CollectorNetworkMonitors) {
+		data.Monitors = a.monitorManager.GetResults(cacheTimeMs)
+		slog.Debug("Monitors", "data", data.Monitors)
+	}
+
 	// skip updating systemd services if cache time is not the default 60sec interval
-	if a.systemdManager != nil && cacheTimeMs == defaultDataCacheTimeMs {
-		totalCount := uint16(a.systemdManager.getServiceStatsCount())
-		if totalCount > 0 {
-			numFailed := a.systemdManager.getFailedServiceCount()
-			data.Info.Services = []uint16{totalCount, numFailed}
+	if a.systemdManager != nil && cacheTimeMs == defaultDataCacheTimeMs && a.collectorEnabled(shared.CollectorSystemd) {
+		policy := a.currentCollectorPolicy().SystemdPolicy()
+		a.systemdManager.ApplyPolicy(policy)
+		if policy.Enabled {
+			totalCount := uint16(a.systemdManager.getServiceStatsCount())
+			if totalCount > 0 {
+				numFailed := a.systemdManager.getFailedServiceCount()
+				data.Info.Services = []uint16{totalCount, numFailed}
+			}
+			if a.systemdManager.hasFreshStats {
+				data.SystemdServices = a.systemdManager.getServiceStats(nil, false)
+				data.SystemdServicesUpdated = true
+				// Preserve an explicit zero count so the hub can distinguish a fresh
+				// empty snapshot from a response that omitted systemd data.
+				if totalCount == 0 {
+					data.Info.Services = []uint16{0, 0}
+				}
+			}
 		}
-		if a.systemdManager.hasFreshStats {
-			data.SystemdServices = a.systemdManager.getServiceStats(nil, false)
-		}
+	}
+
+	if a.packageUpdates != nil && a.collectorEnabled(shared.CollectorPackageUpdates) {
+		data.Info.PackageUpdates = a.packageUpdates.get(time.Now())
 	}
 
 	data.Stats.ExtraFs = make(map[string]*system.FsStats)
 	data.Info.ExtraFsPct = make(map[string]float64)
 	for name, stats := range a.fsStats {
-		if !stats.Root && stats.DiskTotal > 0 {
+		if stats.Root {
+			if stats.Name != "" {
+				data.Info.RootDiskName = stats.Name
+			}
+			continue
+		}
+		if stats.DiskTotal > 0 {
 			// Use custom name if available, otherwise use device name
 			key := name
 			if stats.Name != "" {
@@ -209,15 +311,107 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 	}
 	slog.Debug("Extra FS", "data", data.Stats.ExtraFs)
 
+	if a.collectorEnabled(shared.CollectorProcessMonitor) {
+		if processes := a.processMonitor.Match(); processes != nil {
+			data.Processes = processes
+		}
+	}
+
 	a.cache.Set(data, cacheTimeMs)
 
 	return a.attachSystemDetails(data, cacheTimeMs, options.IncludeDetails)
 }
 
-// Start initializes and starts the agent with optional WebSocket connection
-func (a *Agent) Start(serverOptions ServerOptions) error {
+func (a *Agent) currentCollectorPolicy() *collectorPolicyState {
+	if a.collectorPolicy == nil {
+		a.collectorPolicy = newCollectorPolicyState(a.dataDir)
+	}
+	return a.collectorPolicy
+}
+
+func (a *Agent) collectorEnabled(name string) bool {
+	if a.collectorPolicy == nil {
+		return true
+	}
+	return a.currentCollectorPolicy().effectivePolicy(name).Enabled
+}
+
+func (a *Agent) applyCollectorPolicy() {
+	if a.cache != nil {
+		a.cache.Clear()
+	}
+	if a.collectorPolicy != nil {
+		if interval := a.currentCollectorPolicy().effectivePolicy(shared.CollectorSmart).IntervalSeconds; interval > 0 {
+			a.systemDetails.SmartInterval = time.Duration(interval) * time.Second
+			a.detailsDirty = true
+		}
+		if interval := a.currentCollectorPolicy().effectivePolicy(shared.CollectorStoragePools).IntervalSeconds; interval > 0 {
+			a.systemDetails.ZfsInterval = time.Duration(interval) * time.Second
+			a.detailsDirty = true
+		}
+	}
+	if a.systemdManager != nil {
+		a.systemdManager.ApplyPolicy(a.currentCollectorPolicy().SystemdPolicy())
+	}
+	if a.gpuManager != nil {
+		a.gpuManager.ApplyPolicy(a.collectorEnabled(shared.CollectorGPU))
+	}
+	if a.sensorConfig != nil {
+		a.sensorConfig.setSkipGPU(!a.collectorEnabled(shared.CollectorGPU))
+	}
+	if a.monitorManager != nil {
+		a.monitorManager.SetEnabled(a.collectorEnabled(shared.CollectorNetworkMonitors))
+	}
+	if a.dockerManager != nil {
+		dockerEnabled := a.collectorEnabled(shared.CollectorDocker)
+		if !dockerEnabled {
+			a.dockerManager.resetRuntimeStats()
+		}
+		a.dockerManager.setImageUpdatesEnabled(dockerEnabled && a.collectorEnabled(shared.CollectorDockerImageUpdates))
+	}
+	if a.packageUpdates != nil {
+		policy := a.currentCollectorPolicy().effectivePolicy(shared.CollectorPackageUpdates)
+		a.packageUpdates.SetEnabled(policy.Enabled)
+		if policy.IntervalSeconds > 0 {
+			a.packageUpdates.SetInterval(time.Duration(policy.IntervalSeconds) * time.Second)
+		}
+	}
+	if !a.collectorEnabled(shared.CollectorSystemd) {
+		a.systemInfo.Services = nil
+	}
+	a.systemInfo.SystemdLogs = a.collectorEnabled(shared.CollectorSystemd) &&
+		a.collectorEnabled(shared.CollectorSystemdLogs) &&
+		a.systemdManager != nil && a.systemdManager.logsEnabled
+	if !a.collectorEnabled(shared.CollectorPackageUpdates) {
+		a.systemInfo.PackageUpdates = nil
+	}
+	if !a.collectorEnabled(shared.CollectorProxmox) {
+		a.systemInfo.Proxmox = nil
+		a.systemInfo.ProxmoxConfigured = false
+	}
+	if !a.collectorEnabled(shared.CollectorWifi) {
+		a.systemInfo.WiFi = nil
+	}
+	if !a.collectorEnabled(shared.CollectorBattery) {
+		a.systemInfo.Battery = system.Battery{}
+	}
+	if !a.collectorEnabled(shared.CollectorGPU) {
+		a.systemInfo.GpuPct = 0
+	}
+	if !a.collectorEnabled(shared.CollectorSensors) {
+		a.systemInfo.DashboardTemp = 0
+	}
+}
+
+// Start initializes and starts the agent with optional WebSocket connection.
+// It runs until ctx is cancelled or the process receives SIGINT or SIGTERM.
+func (a *Agent) Start(ctx context.Context, serverOptions ServerOptions) error {
 	a.keys = serverOptions.Keys
-	return a.connectionManager.Start(serverOptions)
+	err := a.connectionManager.Start(ctx, serverOptions)
+	if err != nil {
+		a.cleanupSensorShadow()
+	}
+	return err
 }
 
 func (a *Agent) getFingerprint() string {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/pocketbase/pocketbase/core"
+	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
 type alertInfo struct {
@@ -26,6 +26,14 @@ func (am *AlertManager) Stop() {
 			am.pendingAlerts.Delete(key)
 			return true
 		})
+		am.servicePendingAlerts.Range(func(key, value any) bool {
+			am.servicePendingAlerts.Delete(key)
+			return true
+		})
+		am.containerKnownMu.Lock()
+		am.containerKnown = nil
+		am.containerKnownGen = nil
+		am.containerKnownMu.Unlock()
 	})
 }
 
@@ -86,7 +94,7 @@ func (am *AlertManager) handleSystemUp(systemName string, alerts []CachedAlertDa
 		if am.cancelPendingAlert(alertData.Id) {
 			continue
 		}
-		if !alertData.Triggered {
+		if alertData.Triggered == 0 {
 			continue
 		}
 		if err := am.sendStatusAlert("up", systemName, alertData); err != nil {
@@ -130,7 +138,7 @@ func (am *AlertManager) processPendingAlert(alertID string) {
 
 	info := value.(*alertInfo)
 	refreshedAlertData, ok := am.alertsCache.Refresh(info.alertData)
-	if !ok || refreshedAlertData.Triggered {
+	if !ok || refreshedAlertData.Triggered > 0 {
 		return
 	}
 	if err := am.sendStatusAlert("down", info.systemName, refreshedAlertData); err != nil {
@@ -141,8 +149,11 @@ func (am *AlertManager) processPendingAlert(alertID string) {
 // sendStatusAlert sends a status alert ("up" or "down") to the users associated with the alert records.
 func (am *AlertManager) sendStatusAlert(alertStatus string, systemName string, alertData CachedAlertData) error {
 	// Update trigger state for alert record before sending alert
-	triggered := alertStatus == "down"
-	if err := am.setAlertTriggered(alertData, triggered); err != nil {
+	var level uint8
+	if alertStatus == "down" {
+		level = 1
+	}
+	if err := am.setAlertTriggered(alertData, level); err != nil {
 		return err
 	}
 
@@ -180,7 +191,7 @@ func resolveStatusAlerts(app core.App) error {
 		FROM alerts a
 		JOIN systems s ON a.system = s.id
 		WHERE a.name = 'Status' 
-		AND a.triggered = true
+		AND a.triggered != 0
 		AND s.status = 'up'
 	`).Column(&alertIds)
 	if err != nil {
@@ -192,7 +203,7 @@ func resolveStatusAlerts(app core.App) error {
 		if err != nil {
 			return err
 		}
-		alert.Set("triggered", false)
+		alert.Set("triggered", 0)
 		err = app.Save(alert)
 		if err != nil {
 			return err
@@ -216,7 +227,7 @@ func (am *AlertManager) restorePendingStatusAlerts() error {
 		FROM alerts a
 		JOIN systems s ON a.system = s.id
 		WHERE a.name = 'Status'
-		AND a.triggered = false
+		AND a.triggered = 0
 		AND s.status = 'down'
 	`).All(&pending)
 	if err != nil {

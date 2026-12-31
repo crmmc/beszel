@@ -6,7 +6,7 @@ import "github.com/blang/semver"
 
 const (
 	// Version is the current version of the application.
-	Version = "0.18.7"
+	Version = "0.22.0"
 	// AppName is the name of the application.
 	AppName = "beszel"
 )
@@ -16,3 +16,18 @@ var MinVersionCbor = semver.MustParse("0.12.0")
 
 // MinVersionAgentResponse is the minimum supported version for AgentResponse compatibility.
 var MinVersionAgentResponse = semver.MustParse("0.13.0")
+
+// MinVersionZfsData is the minimum agent version that supports ZFS detail requests.
+var MinVersionZfsData = semver.MustParse("0.18.9")
+
+// MinVersionCombinedDataModern is the minimum hub version that decodes the
+// modern CombinedData layout. Hubs before 0.19.0 ignore key 5; agents send the
+// pre-merge fork layout (container State at key 11, Processes at key 5) to them.
+var MinVersionCombinedDataModern = semver.MustParse("0.19.0")
+
+// MinVersionNetworkMonitors is the minimum agent version that supports network monitor sync.
+var MinVersionNetworkMonitors = semver.MustParse("0.20.0")
+
+// MinVersionMonitorOptions is the minimum agent version that honors a monitor's IP version
+// and accepted status codes.
+var MinVersionMonitorOptions = semver.MustParse("0.22.0")
