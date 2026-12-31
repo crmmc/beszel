@@ -24,22 +24,36 @@ export function getFirstAlert(systemAlerts: Map<string, AlertRecord>, name: stri
 export function hasAlertByNameAndTarget(systemAlerts: Map<string, AlertRecord>, name: string, target: string): boolean {
 	const normalizedTarget = target.trim()
 	for (const alert of systemAlerts.values()) {
-		if (alert.name === name && (alert.target || "") === normalizedTarget) {
+		if (alert.name === name && (alert.target || "").trim() === normalizedTarget) {
 			return true
 		}
 	}
 	return false
 }
 
-export function getSystemIdsWithAlertByNameAndTarget(
-	alerts: AlertMap,
+export function getGlobalAlertSystemIds(
+	baseline: AlertMap,
 	systems: readonly SystemRecord[],
 	name: string,
-	target = ""
+	target = "",
+	overwrite = false
 ): string[] {
 	return systems
-		.filter((system) => hasAlertByNameAndTarget(alerts[system.id] ?? new Map(), name, target))
-		.map((system) => system.id)
+		.filter((s) => overwrite || !hasAlertByNameAndTarget(baseline[s.id] ?? new Map(), name, target))
+		.map((s) => s.id)
+}
+
+export function getAlertTargetSystemIds(
+	currentTab: string,
+	systemId: string,
+	baseline: AlertMap,
+	systems: readonly SystemRecord[],
+	name: string,
+	target = "",
+	overwrite = false
+): string[] {
+	if (currentTab !== "global") return [systemId]
+	return getGlobalAlertSystemIds(baseline, systems, name, target, overwrite)
 }
 
 export function removeAlertsByName(systemAlerts: Map<string, AlertRecord>, name: string): Map<string, AlertRecord> {

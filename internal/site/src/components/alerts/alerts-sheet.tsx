@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { toast } from "@/components/ui/use-toast"
 import { buildAlertBatch, cloneAlertMap, hasAlertBatchChanges, replaceSystemDraftAlerts } from "@/lib/alert-drafts"
-import { getSystemIdsWithAlertByNameAndTarget, hasAlertByNameAndTarget } from "@/lib/alert-map"
+import { getAlertTargetSystemIds } from "@/lib/alert-map"
 import { alertInfo, alertManager, getAlertsByName, getFirstAlert } from "@/lib/alerts"
 import { $alerts, $systems } from "@/lib/stores"
 import type { AlertMap, SystemRecord } from "@/types"
@@ -80,31 +80,19 @@ export const AlertDialogContent = memo(function AlertDialogContent({
 	}, [alerts, currentTab, hasChanges])
 
 	const getTargetSystemIds = useCallback(
-		(name: string, target = "") => {
-			if (currentTab !== "global") return [system.id]
-			return systems
-				.filter((s) => overwriteExisting || !hasAlertByNameAndTarget(globalBaseline[s.id] ?? new Map(), name, target))
-				.map((s) => s.id)
-		},
+		(name: string, target = "") =>
+			getAlertTargetSystemIds(currentTab, system.id, globalBaseline, systems, name, target, overwriteExisting),
 		[currentTab, globalBaseline, overwriteExisting, system.id, systems]
-	)
-
-	const getDeleteTargetSystemIds = useCallback(
-		(name: string, target = "") => {
-			if (currentTab !== "global") return [system.id]
-			return getSystemIdsWithAlertByNameAndTarget(draftAlerts, systems, name, target)
-		},
-		[currentTab, draftAlerts, system.id, systems]
 	)
 
 	const draft = useMemo<AlertDraftHandlers>(
 		() => ({
 			getSystemIds: getTargetSystemIds,
 			onUpsert: (alert) => updateDraftAlert(getTargetSystemIds, setDraftAlerts, alert),
-			onDelete: (name, target) => deleteDraftTarget(getDeleteTargetSystemIds, setDraftAlerts, name, target),
+			onDelete: (name, target) => deleteDraftTarget(getTargetSystemIds, setDraftAlerts, name, target),
 			onRenameTarget: (alert) => renameDraftTarget(getTargetSystemIds, setDraftAlerts, alert),
 		}),
-		[getDeleteTargetSystemIds, getTargetSystemIds]
+		[getTargetSystemIds]
 	)
 
 	function copyAlertsFromSystem(sourceSystemId: string) {
