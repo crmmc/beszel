@@ -44,12 +44,17 @@ const (
 // New agents populate Stats.State directly. Older agents (and legacy records
 // from before the json:"s" tag existed) only have Stats.Status with display
 // strings like "Up 2 hours" produced by parseDockerStatus. We fall back to
-// prefix matching on those.
+// matching those.
 func canonicalContainerState(c *container.Stats) string {
 	if c.State != "" {
 		return c.State
 	}
 	s := c.Status
+	// Docker reports a paused container as "Up 2 hours (Paused)". It has no running
+	// stats (see container.IsStoppedStatus), so the suffix wins over the "Up" prefix.
+	if strings.HasSuffix(s, "(Paused)") {
+		return "paused"
+	}
 	if strings.HasPrefix(s, "Up") {
 		return "running"
 	}
@@ -172,6 +177,11 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 	samples := parseContainerStatSamples(rows)
 
 	for _, alertData := range dockerAlerts {
+		expectedState, err := alertEnumValue(alertData.Name, alertData.Value)
+		if err != nil {
+			am.hub.Logger().Error("Skipping docker alert", "alert", alertData.Id, "err", err)
+			continue
+		}
 		min := max(1, alertData.Min)
 		alertTime := now.Add(-time.Duration(min) * time.Minute)
 
@@ -192,7 +202,7 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 
 		switch {
 		case isEmptyTargetState:
-			statePerContainer = evaluateEmptyTargetDockerState(samples, alertData, specificTargets, alertTime, known)
+			statePerContainer = evaluateEmptyTargetDockerState(samples, alertData, expectedState, specificTargets, alertTime, known)
 			am.mergeKnownContainers(systemRecord.Id, knownGen, known)
 		case alertData.Target != "" && alertData.Name == "DockerState":
 			// Specific-target DockerState: a missing target in a sample means the
@@ -214,7 +224,6 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 						break
 					}
 					matchCount++
-					expectedState := uint8(alertData.Value)
 					dev := containerDeviation(c, expectedState)
 					if dev > maxDeviation {
 						maxDeviation = dev
@@ -223,7 +232,7 @@ func (am *AlertManager) HandleDockerAlerts(systemRecord *core.Record) error {
 				}
 				if !found {
 					matchCount++
-					dev := containerDeviationByState("exited", container.DockerHealthNone, uint8(alertData.Value))
+					dev := containerDeviationByState("exited", container.DockerHealthNone, expectedState)
 					if dev > maxDeviation {
 						maxDeviation = dev
 					}

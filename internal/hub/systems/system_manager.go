@@ -82,6 +82,7 @@ type hubLike interface {
 	HandleContainerAlerts(systemRecord *core.Record, data *system.CombinedData, fetchLogs func(containerID string) (string, error)) error
 	CancelPendingStatusAlerts(systemID string)
 	CancelPendingContainerAlerts(systemID string)
+	CancelPendingServiceProcessAlerts(systemID string)
 }
 
 // NewSystemManager creates a new SystemManager instance with the provided hub.
@@ -278,7 +279,7 @@ func (sm *SystemManager) onRecordUpdate(e *core.RecordEvent) error {
 // - paused: Closes SSH connection and deactivates alerts
 // - pending: Starts monitoring (reuses WebSocket if available)
 // - up: Triggers system alerts
-// - down: Cancels pending container alerts and triggers status change alerts
+// - down: Cancels pending container, service and process alerts and triggers status change alerts
 func (sm *SystemManager) onRecordAfterUpdateSuccess(e *core.RecordEvent) error {
 	newStatus := e.Record.GetString("status")
 	prevStatus := pending
@@ -296,6 +297,7 @@ func (sm *SystemManager) onRecordAfterUpdateSuccess(e *core.RecordEvent) error {
 		_ = deactivateAlerts(e.App, e.Record.Id, false)
 		sm.hub.CancelPendingStatusAlerts(e.Record.Id)
 		sm.hub.CancelPendingContainerAlerts(e.Record.Id)
+		sm.hub.CancelPendingServiceProcessAlerts(e.Record.Id)
 		return e.Next()
 	case pending:
 		// Keep an active status alert until connectivity is confirmed. This lets
@@ -315,7 +317,9 @@ func (sm *SystemManager) onRecordAfterUpdateSuccess(e *core.RecordEvent) error {
 	case down:
 		// Docker state is unknown while the system is unreachable. Do not let a
 		// delayed container-health alert fire from the last received snapshot.
+		// Service and process durations restart from the first update after recovery.
 		sm.hub.CancelPendingContainerAlerts(e.Record.Id)
+		sm.hub.CancelPendingServiceProcessAlerts(e.Record.Id)
 	}
 
 	// Handle systems not in manager, such as those still waiting to start after a hub restart
@@ -537,7 +541,9 @@ func deactivateAlerts(app core.App, systemID string, preserveStatusAlert bool) e
 		}
 		alert.Set("triggered", 0)
 		if err := app.SaveNoValidate(alert); err != nil {
-			return err
+			// Keep going so one record that fails to save, such as a legacy alert with an
+			// invalid value, doesn't leave the system's other alerts active.
+			app.Logger().Error("Failed to deactivate alert", "alert", alert.Id, "err", err)
 		}
 	}
 	return nil

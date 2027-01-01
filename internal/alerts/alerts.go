@@ -135,9 +135,12 @@ func NewAlertManager(app hubLike) *AlertManager {
 // Bind events to the alerts collection lifecycle
 func (am *AlertManager) bindEvents() {
 	am.bindNetworkMonitorAlertEvents()
+	am.hub.OnRecordCreate("alerts").BindFunc(validateAlertRecord)
+	am.hub.OnRecordUpdate("alerts").BindFunc(validateAlertRecord)
 	am.hub.OnRecordAfterUpdateSuccess("alerts").BindFunc(updateHistoryOnAlertUpdate)
 	am.hub.OnRecordAfterDeleteSuccess("alerts").BindFunc(resolveHistoryOnAlertDelete)
 	am.hub.OnRecordAfterDeleteSuccess("alerts").BindFunc(am.clearKnownContainersOnAlertDelete)
+	am.hub.OnRecordAfterDeleteSuccess("alerts").BindFunc(am.cancelPendingAlertsOnDelete)
 	am.hub.OnRecordAfterDeleteSuccess("systems").BindFunc(am.clearKnownContainersOnSystemDelete)
 	am.hub.OnRecordAfterUpdateSuccess("smart_devices").BindFunc(am.handleSmartDeviceAlert)
 	am.hub.OnRecordAfterCreateSuccess("zfs_pools").BindFunc(am.handleZfsPoolCreateAlert)
