@@ -1340,6 +1340,80 @@ func TestMcpListAlertEventsValueSchemaDescribesThreshold(t *testing.T) {
 	require.Contains(t, value.Description, "not the measured value")
 }
 
+func TestMcpListAlertsTargetValueZeroAndLevels(t *testing.T) {
+	hub, user, _, server, userSystem := setupHub(t)
+	for _, alert := range []map[string]any{
+		{"name": "DockerState", "target": "web", "value": 0, "triggered": 2},
+		{"name": "DockerState", "target": "db", "value": 0, "triggered": 1},
+		{"name": "ProcessStatus", "target": "nginx", "value": 0, "triggered": 1},
+		{"name": "CPU", "value": 90},
+	} {
+		alert["user"], alert["system"] = user.Record.Id, userSystem.Id
+		_, err := beszelTests.CreateRecord(hub, "alerts", alert)
+		require.NoError(t, err)
+	}
+	session := mcpClient(t, server.URL, user.Token)
+	data := callTool(t, session, "list_alerts", nil)
+	alerts := data["alerts"].([]any)
+	require.Len(t, alerts, 4)
+	byName := map[string][]map[string]any{}
+	for _, item := range alerts {
+		alert := item.(map[string]any)
+		byName[alert["name"].(string)] = append(byName[alert["name"].(string)], alert)
+	}
+
+	// the two DockerState rules differ only by target
+	require.Len(t, byName["DockerState"], 2)
+	web, db := byName["DockerState"][0], byName["DockerState"][1]
+	if web["target"] == "db" {
+		web, db = db, web
+	}
+	require.Equal(t, "web", web["target"])
+	require.Equal(t, "db", db["target"])
+	// value=0 is the Running enum and must not be omitted
+	require.Equal(t, float64(0), web["value"])
+	require.Equal(t, float64(0), db["value"])
+	// triggered keeps the 1/2 level instead of collapsing to true
+	require.Equal(t, float64(2), web["triggered"])
+	require.Equal(t, float64(1), db["triggered"])
+
+	process := byName["ProcessStatus"][0]
+	require.Equal(t, "nginx", process["target"])
+	require.Equal(t, float64(0), process["value"], "value=0 is the Not Exists enum")
+	require.Equal(t, float64(1), process["triggered"])
+
+	// system-wide alert: no target, not triggered
+	cpu := byName["CPU"][0]
+	require.NotContains(t, cpu, "target")
+	require.Equal(t, float64(0), cpu["triggered"])
+	require.Equal(t, float64(90), cpu["value"])
+}
+
+func TestMcpListAlertEventsTargetAndValueZero(t *testing.T) {
+	hub, user, _, server, userSystem := setupHub(t)
+	for _, history := range []map[string]any{
+		{"alert_id": "alert-1", "name": "ServiceStatus", "target": "nginx", "value": 2},
+		{"alert_id": "alert-2", "name": "DockerState", "target": "web", "value": 0},
+	} {
+		history["user"], history["system"] = user.Record.Id, userSystem.Id
+		_, err := beszelTests.CreateRecord(hub, "alerts_history", history)
+		require.NoError(t, err)
+	}
+	session := mcpClient(t, server.URL, user.Token)
+	data := callTool(t, session, "list_alert_events", nil)
+	events := data["events"].([]any)
+	require.Len(t, events, 2)
+	byName := map[string]map[string]any{}
+	for _, item := range events {
+		event := item.(map[string]any)
+		byName[event["name"].(string)] = event
+	}
+	require.Equal(t, "nginx", byName["ServiceStatus"]["target"])
+	require.Equal(t, float64(2), byName["ServiceStatus"]["value"])
+	require.Equal(t, "web", byName["DockerState"]["target"])
+	require.Equal(t, float64(0), byName["DockerState"]["value"], "value=0 is the Running enum and must not be omitted")
+}
+
 // getSystemIdByName returns a system's id by exact name.
 func getSystemIdByName(t *testing.T, hub *beszelTests.TestHub, name string) string {
 	t.Helper()

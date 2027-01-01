@@ -74,8 +74,9 @@ func registerTools(app core.App, server *mcpsdk.Server) {
 			"Disk I/O is omitted when not reported.",
 	}, h.listContainers)
 	mcpsdk.AddTool(server, &mcpsdk.Tool{
-		Name:        "list_alerts",
-		Description: "List the authenticated user's alert configurations (CPU, memory, disk, status, etc.) with state.",
+		Name: "list_alerts",
+		Description: "List the authenticated user's alert configurations (CPU, memory, disk, status, etc.) with state. " +
+			"triggered is a level: 0 = not triggered, 1 = unhealthy/inactive, 2 = stopped/failed.",
 	}, h.listAlerts)
 	mcpsdk.AddTool(server, &mcpsdk.Tool{
 		Name: "list_alert_events",
@@ -245,9 +246,10 @@ type alertSummary struct {
 	Id        string   `json:"id"`
 	System    string   `json:"system"` // system id; see systems map in the list result
 	Name      string   `json:"name"`
-	Value     *float64 `json:"value,omitempty"`
+	Target    string   `json:"target,omitempty" jsonschema:"container, systemd service or process regex the alert applies to; omitted for system-wide alerts"`
+	Value     float64  `json:"value" jsonschema:"threshold, or the expected state for state-based alerts (DockerState, ServiceStatus, ProcessStatus) where 0 is a valid state"`
 	Min       *float64 `json:"min,omitempty"`
-	Triggered bool     `json:"triggered,omitzero"`
+	Triggered int      `json:"triggered" jsonschema:"0 = not triggered, 1 = level 1 (unhealthy/inactive), 2 = level 2 (stopped/failed)"`
 	State     any      `json:"state,omitempty"` // per-monitor state object of network monitor alerts
 	Created   string   `json:"created,omitempty"`
 	Updated   string   `json:"updated,omitempty"`
@@ -988,7 +990,9 @@ func (h *mcphub) listAlerts(ctx context.Context, req *mcpsdk.CallToolRequest, _ 
 			Id:        record.Id,
 			System:    record.GetString("system"),
 			Name:      record.GetString("name"),
-			Triggered: record.GetBool("triggered"),
+			Target:    record.GetString("target"),
+			Value:     record.GetFloat("value"),
+			Triggered: record.GetInt("triggered"),
 			Created:   record.GetDateTime("created").Time().UTC().Format(time.RFC3339),
 			Updated:   record.GetDateTime("updated").Time().UTC().Format(time.RFC3339),
 		}
@@ -998,9 +1002,6 @@ func (h *mcphub) listAlerts(ctx context.Context, req *mcpsdk.CallToolRequest, _ 
 		var state any
 		if err := record.UnmarshalJSONField("state", &state); err == nil {
 			alert.State = state
-		}
-		if value := record.GetFloat("value"); value != 0 {
-			alert.Value = &value
 		}
 		if min := record.GetFloat("min"); min != 0 {
 			alert.Min = &min
@@ -1186,11 +1187,10 @@ func (h *mcphub) listAlertEvents(ctx context.Context, req *mcpsdk.CallToolReques
 			Id:          record.Id,
 			System:      record.GetString("system"),
 			Name:        record.GetString("name"),
+			Target:      record.GetString("target"),
 			MonitorName: record.GetString("monitor_name"),
+			Value:       record.GetFloat("value"),
 			TriggeredAt: record.GetDateTime("created").Time().UTC().Format(time.RFC3339),
-		}
-		if value := record.GetFloat("value"); value != 0 {
-			event.Value = &value
 		}
 		// resolved stays unset while the event is ongoing
 		if resolved := record.GetDateTime("resolved"); !resolved.IsZero() {
@@ -1202,13 +1202,14 @@ func (h *mcphub) listAlertEvents(ctx context.Context, req *mcpsdk.CallToolReques
 }
 
 type alertEvent struct {
-	Id          string   `json:"id"`
-	System      string   `json:"system"` // system id; see systems map
-	Name        string   `json:"name"`   // alert name (CPU, Memory, StatusFailedServices, ...)
-	MonitorName string   `json:"monitor_name,omitempty"`
-	Value       *float64 `json:"value,omitempty" jsonschema:"for system alerts (CPU, Memory, Disk, Temperature, ...) the configured alert threshold, not the measured value; for NetworkMonitorLoss the observed packet loss % and for NetworkMonitorCert the days left until the certificate expires (negative once expired)"`
-	TriggeredAt string   `json:"triggered_at"` // RFC3339
-	ResolvedAt  string   `json:"resolved_at,omitempty"`
+	Id          string  `json:"id"`
+	System      string  `json:"system"` // system id; see systems map
+	Name        string  `json:"name"`   // alert name (CPU, Memory, StatusFailedServices, ...)
+	Target      string  `json:"target,omitempty" jsonschema:"container, systemd service or process regex the alert applies to; omitted for system-wide alerts"`
+	MonitorName string  `json:"monitor_name,omitempty"`
+	Value       float64 `json:"value" jsonschema:"for system alerts (CPU, Memory, Disk, Temperature, ...) the configured alert threshold, not the measured value; for NetworkMonitorLoss the observed packet loss % and for NetworkMonitorCert the days left until the certificate expires (negative once expired); for state-based alerts (DockerState, ServiceStatus, ProcessStatus) the expected state, where 0 is a valid state"`
+	TriggeredAt string  `json:"triggered_at"` // RFC3339
+	ResolvedAt  string  `json:"resolved_at,omitempty"`
 }
 
 type alertEventList struct {
