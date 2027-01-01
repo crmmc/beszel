@@ -7,6 +7,13 @@ import { alertInfo, formatAlertValue } from "@/lib/alerts"
 import { cn, formatDuration, formatShortDate, toFixedFloat } from "@/lib/utils"
 import type { AlertsHistoryRecord } from "@/types"
 
+/** Alert label followed by the monitor or rule target it belongs to, when there is one */
+export function alertsHistoryLabel(record: Pick<AlertsHistoryRecord, "name" | "monitor_name" | "target">): string {
+	const label = alertInfo[record.name]?.name().replace("cpu", "CPU") || record.name
+	const detail = record.monitor_name || record.target
+	return detail ? `${label}: ${detail}` : label
+}
+
 export const alertsHistoryColumns: ColumnDef<AlertsHistoryRecord>[] = [
 	{
 		accessorKey: "system",
@@ -26,12 +33,7 @@ export const alertsHistoryColumns: ColumnDef<AlertsHistoryRecord>[] = [
 		id: "name",
 		meta: { label: () => t`Name` },
 		enableHiding: false,
-		accessorFn: (record) => {
-			const name = record.name
-			const info = alertInfo[name]
-			const label = info?.name().replace("cpu", "CPU") || name
-			return record.monitor_name ? `${label}: ${record.monitor_name}` : label
-		},
+		accessorFn: (record) => alertsHistoryLabel(record),
 		header: sortableHeader,
 		cell: ({ getValue, row }) => {
 			const name = getValue() as string
@@ -56,6 +58,11 @@ export const alertsHistoryColumns: ColumnDef<AlertsHistoryRecord>[] = [
 			const info = alertInfo[name]
 			if (info?.triggeredDesc) {
 				return <span className="ps-2">{info.triggeredDesc(getValue() as number)}</span>
+			}
+			// state-based alerts store the expected state (DockerState, ServiceStatus, ProcessStatus)
+			const level = info?.levelOptions?.find((option) => option.value === getValue())
+			if (level) {
+				return <span className="ps-2">{level.label()}</span>
 			}
 			if (name === "Status") {
 				return <span className="ps-2">{t`Down`}</span>
