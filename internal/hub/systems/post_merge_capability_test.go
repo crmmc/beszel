@@ -41,8 +41,9 @@ func (capabilityTestHub) HandleRebootAlert(*core.Record) error          { return
 func (capabilityTestHub) HandleContainerAlerts(*core.Record, *system.CombinedData, func(string) (string, error)) error {
 	return nil
 }
-func (capabilityTestHub) CancelPendingStatusAlerts(string)    {}
-func (capabilityTestHub) CancelPendingContainerAlerts(string) {}
+func (capabilityTestHub) CancelPendingStatusAlerts(string)         {}
+func (capabilityTestHub) CancelPendingContainerAlerts(string)      {}
+func (capabilityTestHub) CancelPendingServiceProcessAlerts(string) {}
 func (capabilityTestHub) Logger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
