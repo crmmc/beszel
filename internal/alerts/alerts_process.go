@@ -15,21 +15,28 @@ type processAlertInfo struct {
 }
 
 func (am *AlertManager) HandleProcessAlerts(systemRecord *core.Record, data *system.CombinedData) error {
-	if !am.collectorEnabled(systemRecord.Id, shared.CollectorProcessMonitor) {
-		return nil
-	}
 	alerts := am.alertsCache.GetAlertsByName(systemRecord.Id, "ProcessStatus")
 	if len(alerts) == 0 {
 		return nil
 	}
-	if data.Processes == nil {
+	if !am.collectorEnabled(systemRecord.Id, shared.CollectorProcessMonitor) {
 		am.cancelPendingProcessAlerts(alerts)
+		return nil
+	}
+	// nil means no snapshot this round (old agent, policy not synced yet); only a
+	// real map, even an empty one, says something about the processes.
+	if data.Processes == nil {
 		return nil
 	}
 
 	systemName := systemRecord.GetString("name")
 	for _, alertData := range alerts {
 		if alertData.Target == "" {
+			am.cancelPendingProcessAlert(alertData.Id)
+			continue
+		}
+		if _, err := alertEnumValue(alertData.Name, alertData.Value); err != nil {
+			am.hub.Logger().Error("Skipping process alert", "alert", alertData.Id, "err", err)
 			am.cancelPendingProcessAlert(alertData.Id)
 			continue
 		}

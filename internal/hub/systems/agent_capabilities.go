@@ -16,6 +16,11 @@ var capabilityRefreshInterval = 5 * time.Minute
 
 const capabilityRefreshTimeout = 5 * time.Second
 
+// capabilityRejectedRetryInterval is how long the hub waits before asking again
+// an agent that rejected the probe (upstream 0.22.0 answers action 12 with
+// "unknown action"), so reconnects don't repeat the rejected request.
+const capabilityRejectedRetryInterval = time.Hour
+
 func (sys *System) MarkAgentCapabilitiesForRefresh() {
 	sys.capabilitiesNeedRefresh.Store(true)
 }
@@ -32,16 +37,37 @@ func hasUnavailableCollector(cache *shared.CapabilityCache) bool {
 	return false
 }
 
+// agentCapabilitiesRefreshDue reports whether the periodic backstop should refresh the
+// capability cache now. A nil cache (never discovered, or a probe that failed on the
+// transport) keeps retrying, a discovered cache retries while a collector is unavailable,
+// and a cache whose probe the agent rejected waits for the longer backoff.
 func (sys *System) agentCapabilitiesRefreshDue() bool {
 	cache := sys.agentCapabilitiesSnapshot()
+	if cache == nil {
+		return sys.capabilityRefreshOverdue(capabilityRefreshInterval, 0)
+	}
+	if !cache.DiscoverySupported {
+		// The version gate is deterministic for the connected version; it is only
+		// re-evaluated when a connection sets the refresh flag.
+		if version := sys.getAgentVersion(); !version.EQ(semver.Version{}) && version.LT(beszel.MinVersionAgentCapabilities) {
+			return false
+		}
+		return sys.capabilityRefreshOverdue(capabilityRejectedRetryInterval, cache.RefreshedAt)
+	}
 	if !hasUnavailableCollector(cache) {
 		return false
 	}
-	lastCheck := cache.RefreshedAt * int64(time.Second)
+	return sys.capabilityRefreshOverdue(capabilityRefreshInterval, cache.RefreshedAt)
+}
+
+// capabilityRefreshOverdue reports whether interval has passed since the cache was
+// last written (unix seconds) or a refresh was last attempted, whichever is later.
+func (sys *System) capabilityRefreshOverdue(interval time.Duration, refreshedAt int64) bool {
+	lastCheck := refreshedAt * int64(time.Second)
 	if lastAttempt := sys.capabilitiesLastAttempt.Load(); lastAttempt > lastCheck {
 		lastCheck = lastAttempt
 	}
-	return time.Now().UnixNano()-lastCheck >= int64(capabilityRefreshInterval)
+	return time.Now().UnixNano()-lastCheck >= int64(interval)
 }
 
 // maybeRefreshAgentCapabilities refreshes the capability cache in the background
@@ -50,15 +76,32 @@ func (sys *System) agentCapabilitiesRefreshDue() bool {
 // was missing when the agent started) may still require an agent restart before
 // a refresh reports them as available.
 func (sys *System) maybeRefreshAgentCapabilities() {
-	if sys.capabilitiesNeedRefresh.Swap(false) || sys.agentCapabilitiesRefreshDue() {
-		go func() {
-			ctx, cancel := context.WithTimeout(sys.ctx, capabilityRefreshTimeout)
-			defer cancel()
-			if err := sys.RefreshAgentCapabilities(ctx); err != nil {
-				sys.manager.hub.Logger().Debug("Agent capability refresh failed", "system", sys.Id, "err", err)
-			}
-		}()
+	connectRefresh := sys.capabilitiesNeedRefresh.Swap(false) && !sys.agentCapabilitiesBackedOff()
+	if !connectRefresh && !sys.agentCapabilitiesRefreshDue() {
+		return
 	}
+	go func() {
+		parent := sys.ctx
+		if parent == nil {
+			// Bare Systems built by tests have no context; NewSystem always sets one.
+			parent = context.Background()
+		}
+		ctx, cancel := context.WithTimeout(parent, capabilityRefreshTimeout)
+		defer cancel()
+		if err := sys.RefreshAgentCapabilities(ctx); err != nil {
+			sys.manager.hub.Logger().Debug("Agent capability refresh failed", "system", sys.Id, "err", err)
+		}
+	}()
+}
+
+// agentCapabilitiesBackedOff reports whether the connected agent version already
+// rejected discovery inside the current backoff, so a reconnect would only repeat
+// the rejected probe. A different version, and the manual refresh, are never held back.
+func (sys *System) agentCapabilitiesBackedOff() bool {
+	cache := sys.agentCapabilitiesSnapshot()
+	return cache != nil && !cache.DiscoverySupported &&
+		cache.AgentVersion == sys.getAgentVersion().String() &&
+		!sys.capabilityRefreshOverdue(capabilityRejectedRetryInterval, cache.RefreshedAt)
 }
 
 func (sys *System) setAgentCapabilities(cache *shared.CapabilityCache) {

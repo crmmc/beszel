@@ -356,8 +356,15 @@ func (sys *System) createRecords(data *system.CombinedData) (*core.Record, error
 					return err
 				}
 			}
-			if err := createContainerStatsRecord(txApp, data.Containers, systemRecord.Id); err != nil {
-				return err
+			// Stopped containers stay in the containers list but are left out of the
+			// history: they have no stats, so they would only add empty chart series.
+			// An explicit empty list (Docker enabled with zero containers) still records a
+			// sample; a list that only lost stopped containers records nothing.
+			runningContainers := slices.DeleteFunc(slices.Clone(data.Containers), isStoppedContainer)
+			if len(runningContainers) > 0 || len(data.Containers) == 0 {
+				if err := createContainerStatsRecord(txApp, runningContainers, systemRecord.Id); err != nil {
+					return err
+				}
 			}
 		}
 

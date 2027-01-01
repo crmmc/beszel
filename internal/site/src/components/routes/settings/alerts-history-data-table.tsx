@@ -33,11 +33,14 @@ import {
 import { TableFilterInput, TableSettingsMenu, useTableSettings } from "@/components/ui/data-table-settings"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useToast } from "@/components/ui/use-toast"
-import { alertInfo, formatAlertValue } from "@/lib/alerts"
+import { formatAlertValue } from "@/lib/alerts"
 import { pb } from "@/lib/api"
 import { cn, formatDuration, formatShortDate, matchesTableFilter } from "@/lib/utils"
 import type { AlertsHistoryRecord } from "@/types"
-import { alertsHistoryColumns } from "../../alerts-history-columns"
+import { alertsHistoryColumns, alertsHistoryLabel } from "../../alerts-history-columns"
+
+/** Fields fetched for the initial list and the realtime subscription */
+export const alertsHistoryFields = "id,name,monitor_name,target,value,state,created,resolved,expand.system.name"
 
 const SectionIntro = memo(() => {
 	return (
@@ -73,7 +76,7 @@ export default function AlertsHistoryDataTable() {
 		let unsubscribe: (() => void) | undefined
 		const pbOptions = {
 			expand: "system",
-			fields: "id,name,monitor_name,value,state,created,resolved,expand.system.name",
+			fields: alertsHistoryFields,
 		}
 		// Initial load
 		pb.collection<AlertsHistoryRecord>("alerts_history")
@@ -191,7 +194,7 @@ export default function AlertsHistoryDataTable() {
 		if (!selectedRows.length) return
 		const cells: Record<string, (record: AlertsHistoryRecord) => string> = {
 			system: (record) => record.expand?.system?.name || record.system,
-			name: (record) => [alertInfo[record.name]?.name() || record.name, record.monitor_name].filter(Boolean).join(": "),
+			name: (record) => alertsHistoryLabel(record),
 			value: (record) => {
 				const { value, unit } = formatAlertValue(record.name, record.value)
 				return value + unit

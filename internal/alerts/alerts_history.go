@@ -85,6 +85,7 @@ func createAlertHistoryRecord(app core.App, alertRecord *core.Record) (alertHist
 	alertHistoryRecord.Set("system", alertRecord.GetString("system"))
 	alertHistoryRecord.Set("name", alertRecord.GetString("name"))
 	alertHistoryRecord.Set("value", alertRecord.GetFloat("value"))
+	alertHistoryRecord.Set("target", alertRecord.GetString("target"))
 	err = app.Save(alertHistoryRecord)
 	if err != nil {
 		app.Logger().Error("Failed to save alert history", "err", err)

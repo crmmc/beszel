@@ -60,7 +60,10 @@ func (am *AlertManager) HandleServiceAlerts(systemRecord *core.Record, data *sys
 		}
 		event, err := newServiceAlertEvent(systemRecord, serviceStates, alertData)
 		if err != nil {
-			return err
+			// Keep evaluating the system's other alerts; an invalid record must not block them.
+			am.hub.Logger().Error("Skipping service alert", "alert", alertData.Id, "err", err)
+			am.cancelPendingServiceAlert(alertData.Id)
+			continue
 		}
 		am.handleServiceAlertEvent(event)
 	}
@@ -167,13 +170,11 @@ func (am *AlertManager) cancelPendingServiceAlerts(alerts []CachedAlertData) {
 }
 
 func expectedServiceState(value float64) (systemd.ServiceState, error) {
-	state := systemd.ServiceState(uint8(value))
-	switch state {
-	case systemd.StatusActive, systemd.StatusInactive, systemd.StatusFailed:
-		return state, nil
-	default:
-		return systemd.StatusActive, fmt.Errorf("invalid ServiceStatus alert value: %.0f", value)
+	state, err := alertEnumValue("ServiceStatus", value)
+	if err != nil {
+		return systemd.StatusActive, err
 	}
+	return systemd.ServiceState(state), nil
 }
 
 func serviceDeviation(state, expectedState systemd.ServiceState) uint8 {

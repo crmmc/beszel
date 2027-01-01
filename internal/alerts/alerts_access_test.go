@@ -75,10 +75,19 @@ func TestAlertRecordSystemAccess(t *testing.T) {
 			require.NoError(t, err)
 			for _, name := range collection.Fields.GetByName("name").(*core.SelectField).Values {
 				t.Run(name, func(t *testing.T) {
+					// Enum alerts only accept their small set of values; this test is about
+					// record access, not about value validation.
+					createValue, updateValue, target := float64(50), float64(51), ""
+					switch name {
+					case "ServiceStatus", "DockerState":
+						createValue, updateValue = 0, 1
+					case "ProcessStatus":
+						createValue, updateValue, target = 0, 1, "nginx"
+					}
 					// Scalar and array representations both pass through PocketBase's relation binding.
 					for _, relation := range []any{foreign[0].Id, []string{foreign[0].Id}} {
 						result := alertAPIRequest(t, handler, token, "POST", records, map[string]any{
-							"name": name, "user": user.Id, "system": relation, "value": 50,
+							"name": name, "user": user.Id, "system": relation, "value": createValue, "target": target,
 						}, createStatus)
 						if id, ok := result["id"].(string); ok {
 							record, err := hub.FindRecordById("alerts", id)
@@ -87,7 +96,7 @@ func TestAlertRecordSystemAccess(t *testing.T) {
 						}
 					}
 					result := alertAPIRequest(t, handler, token, "POST", records, map[string]any{
-						"name": name, "user": user.Id, "system": own[0].Id, "value": 50,
+						"name": name, "user": user.Id, "system": own[0].Id, "value": createValue, "target": target,
 					}, 200)
 					id := result["id"].(string)
 					defer func() {
@@ -95,7 +104,7 @@ func TestAlertRecordSystemAccess(t *testing.T) {
 						require.NoError(t, err)
 						require.NoError(t, hub.Delete(record))
 					}()
-					alertAPIRequest(t, handler, token, "PATCH", records+"/"+id, map[string]any{"value": 51}, 200)
+					alertAPIRequest(t, handler, token, "PATCH", records+"/"+id, map[string]any{"value": updateValue}, 200)
 					// The system of an existing alert is immutable through the API, even between accessible systems.
 					for _, body := range []map[string]any{
 						{"system": foreign[0].Id},

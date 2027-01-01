@@ -5,12 +5,18 @@ import { Unit } from "../src/lib/enums"
 import type { AlertDraftHandlers } from "../src/components/alerts/alert-content"
 import type { AlertInfo, AlertRecord, SystemRecord, UserSettings } from "@/types"
 
+/** Messages passed through the mocked t, so tests can check that a string is translated */
+export const translatedMessages: string[] = []
+
 const t = (strings: TemplateStringsArray | string | { message?: string }, ...values: unknown[]) => {
-	if (typeof strings === "string") return strings
-	if (Array.isArray(strings)) {
-		return strings.reduce((acc, part, i) => acc + part + (values[i] ?? ""), "")
-	}
-	return strings?.message ?? ""
+	const message =
+		typeof strings === "string"
+			? strings
+			: "raw" in strings
+				? strings.reduce((acc, part, i) => acc + part + (values[i] ?? ""), "")
+				: (strings.message ?? "")
+	translatedMessages.push(message)
+	return message
 }
 
 // The Bun test runner doesn't transform Lingui macros; keep exports compatible with other test files.

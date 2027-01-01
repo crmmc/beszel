@@ -55,18 +55,6 @@ msgstr "{alertCount, plural, one {目前有 # 個警報被觸發} other {目前�
 msgid "{cores, plural, one {# core} other {# cores}}"
 msgstr "{cores, plural, one {# 核心} other {# 核心}}"
 
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} day} other {{countString} days}}"
-#~ msgstr "{count, plural, one {{countString} 天} other {{countString} 天}}"
-
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} hour} other {{countString} hours}}"
-#~ msgstr "{count, plural, one {{countString} 小時} other {{countString} 小時}}"
-
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
-#~ msgstr "{count, plural, one {{countString} 分鐘} few {{countString} 分鐘} many {{countString} 分鐘} other {{countString} 分鐘}}"
-
 #: src/components/containers-table/containers-table-columns.tsx
 #: src/components/tags/manage-tags-dialog.tsx
 msgid "{count, plural, one {# system} other {# systems}}"
@@ -124,39 +112,15 @@ msgstr "{up} 個上線"
 msgid "{value, plural, one {# day} other {# days}}"
 msgstr "{value, plural, one {# 天} other {# 天}}"
 
-#: src/lib/utils.ts
-#~ msgid "1 hour"
-#~ msgstr "1小時"
-
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "1 min"
 msgstr "1 分鐘"
 
-#: src/lib/utils.ts
-#~ msgid "1 minute"
-#~ msgstr "1 分鐘"
-
-#: src/lib/utils.ts
-#~ msgid "1 week"
-#~ msgstr "1週"
-
-#: src/lib/utils.ts
-#~ msgid "12 hours"
-#~ msgstr "12小時"
-
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "15 min"
 msgstr "15 分鐘"
-
-#: src/lib/utils.ts
-#~ msgid "24 hours"
-#~ msgstr "24小時"
-
-#: src/lib/utils.ts
-#~ msgid "30 days"
-#~ msgstr "30天"
 
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
@@ -184,7 +148,6 @@ msgstr "操作"
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/lib/alerts.ts
 msgid "Active"
 msgstr "啟用中"
 
@@ -209,10 +172,6 @@ msgstr "新增"
 #: src/components/system-actions-button.tsx
 msgid "Add {foo}"
 msgstr "新增 {foo}"
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Add Rule"
-msgstr ""
 
 #: src/components/add-system.tsx
 #: src/components/add-system.tsx
@@ -254,29 +213,6 @@ msgstr "設置環境變數後，請重新啟動 Beszel hub 以使更改生效。
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Agent"
 msgstr "代理程式"
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/layout.tsx
-msgid "Agent Collection"
-msgstr "Agent 採集"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Agent collection policy applied"
-msgstr "Agent 採集策略已套用"
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Agent collection policy saved"
-msgstr "Agent 採集策略已儲存"
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Agent unsupported"
-msgstr "Agent 不支援"
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Alert configuration saved"
-msgstr "告警配置已儲存"
 
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
@@ -334,26 +270,6 @@ msgstr "API 金鑰"
 msgid "API keys let scripts and integrations use the Beszel API as your user. A key has the same access as your account and works until it expires or is revoked."
 msgstr "API 金鑰讓指令碼和整合服務以您的使用者身份使用 Beszel API。金鑰擁有與您帳戶相同的存取權限，直至到期或被撤銷為止。"
 
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Applied"
-msgstr "已套用"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply"
-msgstr "套用"
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Apply global changes to systems that already have matching alert rules."
-msgstr "將全域更改套用到已有匹配告警規則的系統。"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply to all agents"
-msgstr "套用到所有 Agent"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply to all agents?"
-msgstr "套用到所有 Agent？"
-
 #: src/components/system-actions-button.tsx
 msgid "Are you sure you want to delete {name}?"
 msgstr "您確定要刪除 {name} 嗎？"
@@ -374,13 +290,13 @@ msgstr "自動"
 msgid "Automatic copy requires a secure context."
 msgstr "自動複製需要安全的上下文。"
 
-#. Package version available to install
-#: src/components/routes/system/package-updates-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+msgctxt "Disk space available"
 msgid "Available"
 msgstr "可用"
 
-#: src/components/routes/system/storage-pools-table.tsx
-msgctxt "Disk space available"
+#. Package version available to install
+#: src/components/routes/system/package-updates-table.tsx
 msgid "Available"
 msgstr "可用"
 
@@ -392,19 +308,11 @@ msgstr "平均"
 msgid "Average CPU utilization of containers"
 msgstr "容器的平均 CPU 使用率"
 
-#: src/components/alerts/alert-content.tsx
-#~ msgid "Average drops below <0>{value}{0}</0>"
-#~ msgstr "平均值降至<0>{value}{0}</0>以下"
-
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "Average drops below <0>{value}{unitLabel}</0>"
 msgstr "平均值低於 <0>{value}{unitLabel}</0>"
 
-#: src/components/alerts/alert-content.tsx
-#~ msgid "Average exceeds <0>{value}{0}</0>"
-#~ msgstr "平均值超過 <0>{value}{0}</0>"
-
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "Average exceeds <0>{value}{unitLabel}</0>"
 msgstr "平均值超過 <0>{value}{unitLabel}</0>"
 
@@ -550,10 +458,7 @@ msgstr "可啟動"
 msgid "Can stop"
 msgstr "可停止"
 
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/alerts/alert-button.tsx
 #: src/components/network-monitors-table/network-monitors-table.tsx
-#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/api-keys.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -744,7 +649,6 @@ msgid "Conflicts"
 msgstr "衝突"
 
 #: src/components/active-alerts.tsx
-#: src/components/active-alerts.tsx
 msgid "Connection is down"
 msgstr "連線中斷"
 
@@ -754,9 +658,6 @@ msgid "Consistent"
 msgstr "固定"
 
 #: src/lib/alerts.ts
-#: src/lib/alerts.ts
-#: src/lib/alerts.ts
-#: src/lib/alerts.ts
 msgid "Container"
 msgstr "容器"
 
@@ -765,24 +666,8 @@ msgid "Container colors"
 msgstr "容器顏色"
 
 #: src/lib/alerts.ts
-msgid "Container CPU"
-msgstr "容器 CPU"
-
-#: src/lib/alerts.ts
 msgid "Container Health"
 msgstr "容器健康狀態"
-
-#: src/lib/alerts.ts
-msgid "Container Memory"
-msgstr "容器記憶體"
-
-#: src/lib/alerts.ts
-msgid "Container State"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Container state changed"
-msgstr ""
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -890,10 +775,6 @@ msgstr "CPU 核心"
 #: src/lib/alerts.ts
 msgid "CPU I/O Wait"
 msgstr "CPU I/O 等待時間 (IOWait)"
-
-#: src/lib/alerts.ts
-#~ msgid "CPU IOwait"
-#~ msgstr "CPU IOwait"
 
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "CPU Peak"
@@ -1034,19 +915,6 @@ msgstr "詳細資訊"
 msgid "Device"
 msgstr "裝置"
 
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Discard"
-msgstr "放棄"
-
-#: src/components/alerts/alert-button.tsx
-msgid "Discard changes"
-msgstr "放棄更改"
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/alerts/alert-button.tsx
-msgid "Discard unsaved changes?"
-msgstr "放棄未儲存的更改？"
-
 #: src/components/routes/system/charts/network-errors-chart.tsx
 msgid "Discards Received"
 msgstr "接收丟棄"
@@ -1070,10 +938,6 @@ msgstr "磁碟"
 #: src/components/proxmox-table/proxmox-table-columns.tsx
 msgid "Disk I/O"
 msgstr "磁碟 I/O"
-
-#: src/lib/alerts.ts
-msgid "Disk IO Utilization"
-msgstr "磁碟 IO 使用率"
 
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Disk Read"
@@ -1121,11 +985,6 @@ msgstr "顯示"
 #: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "DNS Server"
 msgstr "DNS 伺服器"
-
-#: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Docker"
-msgstr ""
 
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Docker CPU Usage"
@@ -1208,10 +1067,6 @@ msgstr "電子郵件通知"
 msgid "Empty"
 msgstr "空電"
 
-#: src/components/alerts/multi-alert-rule.tsx
-msgid "Empty = all"
-msgstr ""
-
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "End Time"
@@ -1240,10 +1095,6 @@ msgstr "輸入電子郵件地址..."
 #: src/components/login/otp-forms.tsx
 msgid "Enter your one-time password."
 msgstr "輸入您的一次性密碼。"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Env override"
-msgstr "環境變數覆蓋"
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Ephemeral"
@@ -1296,10 +1147,6 @@ msgstr "在過去的{2, plural, one {# 分鐘} other {# 分鐘}}中超過{0}{1}"
 msgid "Exec main PID"
 msgstr "執行主進程 ID"
 
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Existing per-agent overrides will be replaced."
-msgstr "現有的單 Agent 覆蓋設定將被取代。"
-
 #: src/components/routes/settings/config-yaml.tsx
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
 msgstr "未在<0>config.yml</0>中定義的現有系統將被刪除。請定期備份。"
@@ -1308,22 +1155,9 @@ msgstr "未在<0>config.yml</0>中定義的現有系統將被刪除。請定期�
 msgid "Existing:"
 msgstr "現有："
 
-#: src/lib/alerts.ts
-msgid "Exists"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "退出活動狀態"
-
-#: src/components/active-alerts.tsx
-#: src/components/active-alerts.tsx
-msgid "Expected {levelLabel}"
-msgstr "狀態：{levelLabel}"
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Expected State"
-msgstr "期望狀態"
 
 #: src/components/alerts-history-columns.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
@@ -1343,8 +1177,8 @@ msgid "Expires after one hour or on hub restart."
 msgstr "一小時後或重新啟動集線器時過期。"
 
 #: src/components/alerts/alerts-sheet.tsx
-#~ msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
-#~ msgstr "<0>{value, plural, one {# 天} other {# 天}}</0>內到期"
+msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
+msgstr "<0>{value, plural, one {# 天} other {# 天}}</0>內到期"
 
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "Export"
@@ -1361,10 +1195,6 @@ msgstr "匯出您現在的系統設定。"
 #: src/components/routes/settings/general.tsx
 msgid "Fahrenheit (°F)"
 msgstr "華氏 (°F)"
-
-#: src/lib/alerts.ts
-msgid "Failed"
-msgstr "失敗"
 
 #: src/components/routes/system/smart-table.tsx
 msgid "Failed Attributes:"
@@ -1395,9 +1225,6 @@ msgstr "無法載入日誌。"
 msgid "Failed to load package updates"
 msgstr "無法載入軟件包更新"
 
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/agent-collectors.tsx
-#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -1451,7 +1278,7 @@ msgstr "指紋"
 msgid "Firmware"
 msgstr "韌體"
 
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "For <0>{min}</0> {min, plural, one {minute} other {minutes}}"
 msgstr "持續<0>{min}</0> {min, plural, one {分鐘} other {分鐘}}"
 
@@ -1495,15 +1322,11 @@ msgstr "全域"
 
 #: src/components/routes/system.tsx
 msgid "GPU"
-msgstr "GPU"
+msgstr ""
 
 #: src/components/routes/system/charts/gpu-charts.tsx
 msgid "GPU Engines"
 msgstr "GPU 引擎"
-
-#: src/lib/alerts.ts
-msgid "GPU Memory"
-msgstr "GPU 顯存"
 
 #: src/components/routes/system/charts/gpu-charts.tsx
 msgid "GPU Power Draw"
@@ -1536,10 +1359,6 @@ msgstr "按標籤分組"
 #: src/components/routes/system/storage-pools-table.tsx
 msgid "Health"
 msgstr "健康狀態"
-
-#: src/lib/alerts.ts
-msgid "Healthy"
-msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Heartbeat"
@@ -1633,21 +1452,12 @@ msgid "Image update available"
 msgstr "有可用的鏡像更新"
 
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/lib/alerts.ts
 msgid "Inactive"
 msgstr "未啟用"
 
 #: src/components/tags/tag-color-picker.tsx
 msgid "Indigo"
 msgstr "靛藍色"
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Inherit global default"
-msgstr "繼承全域預設值"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Inherited"
-msgstr "已繼承"
 
 #: src/components/routes/system/charts/disk-charts.tsx
 #: src/lib/alerts.ts
@@ -1663,7 +1473,6 @@ msgstr "{extraFsName} 的 Inode 使用率"
 msgid "Inodes"
 msgstr "Inode"
 
-#: src/components/agent-config/collector-policy-form.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Interval"
@@ -1672,10 +1481,6 @@ msgstr "間隔"
 #: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "Interval (seconds)"
 msgstr "間隔 (秒)"
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Invalid"
-msgstr "無效"
 
 #: src/components/login/auth-form.tsx
 msgid "Invalid email address."
@@ -1863,10 +1668,6 @@ msgstr "記憶體使用"
 msgid "Memory usage of containers"
 msgstr "容器記憶體使用量"
 
-#: src/components/routes/system/charts/memory-charts.tsx
-#~ msgid "Memory usage of docker containers"
-#~ msgstr "Docker 容器的記憶體使用量"
-
 #: src/components/routes/system/charts/proxmox-charts.tsx
 msgid "Memory usage of VMs and LXC containers"
 msgstr "虛擬機和 LXC 容器的記憶體使用量"
@@ -1879,11 +1680,6 @@ msgstr "1 小時最小"
 #: src/components/routes/system/package-updates-table.tsx
 msgid "Minor"
 msgstr "次要"
-
-#: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-rule.tsx
-msgid "Minutes"
-msgstr ""
 
 #. Device model
 #: src/components/routes/system/smart-table.tsx
@@ -1959,10 +1755,6 @@ msgstr "網絡監控"
 #: src/components/routes/system/charts/network-charts.tsx
 msgid "Network traffic of containers"
 msgstr "容器網絡流量"
-
-#: src/components/routes/system/charts/network-charts.tsx
-#~ msgid "Network traffic of docker containers"
-#~ msgstr "Docker 容器的網絡流量"
 
 #: src/components/routes/system/charts/network-charts.tsx
 #: src/components/routes/system/network-sheet.tsx
@@ -2056,10 +1848,6 @@ msgstr "尚未有標籤。請建立標籤，或在編輯系統時加入。"
 msgid "No targets found."
 msgstr "找不到目標。"
 
-#: src/components/alerts/alerts-sheet.tsx
-msgid "No unsaved changes"
-msgstr "沒有未儲存的更改"
-
 #: src/components/routes/system/storage-pools-table.tsx
 msgid "None"
 msgstr "無"
@@ -2075,10 +1863,6 @@ msgstr "僅一般更新"
 #: src/lib/alerts.ts
 msgid "Normal updates are available"
 msgstr "有可用的一般更新"
-
-#: src/lib/alerts.ts
-msgid "Not Exists"
-msgstr ""
 
 #: src/components/proxmox-table/guest-sheet.tsx
 msgid "Notes"
@@ -2181,14 +1965,6 @@ msgstr "作業系統"
 #: src/components/routes/system/package-updates-table.tsx
 msgid "Other"
 msgstr "其他"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Overridden"
-msgstr "已覆蓋"
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Overridden by env"
-msgstr "被環境變數覆蓋"
 
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Overwrite existing alerts"
@@ -2399,21 +2175,9 @@ msgstr "首選語言"
 msgid "Pressure"
 msgstr "壓力"
 
-#: src/lib/alerts.ts
-msgid "Process Regex"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Process started"
 msgstr "進程啟動"
-
-#: src/lib/alerts.ts
-msgid "Process state changed"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Process Status"
-msgstr ""
 
 #: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
@@ -2551,10 +2315,6 @@ msgstr "被需要"
 msgid "Requires"
 msgstr "需要"
 
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Reset"
-msgstr "重設"
-
 #: src/components/login/forgot-pass-form.tsx
 msgid "Reset Password"
 msgstr "重設密碼"
@@ -2624,7 +2384,6 @@ msgid "Rows per page"
 msgstr "每頁行數"
 
 #: src/components/proxmox-table/proxmox-table-columns.tsx
-#: src/lib/alerts.ts
 msgid "Running"
 msgstr "執行中"
 
@@ -2652,18 +2411,6 @@ msgstr "儲存 {foo}"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "使用回車鍵或逗號保存地址。留空以禁用電子郵件通知。"
 
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Save configuration"
-msgstr "儲存配置"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Save default policy"
-msgstr "儲存預設策略"
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Save policy"
-msgstr "儲存策略"
-
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -2676,10 +2423,6 @@ msgstr "儲存 系統"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "儲存在資料庫中，在您停用之前不會過期。"
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Saving..."
-msgstr "正在儲存..."
 
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table.tsx
@@ -2805,21 +2548,9 @@ msgstr "發送"
 msgid "Serial Number"
 msgstr "序列號"
 
-#: src/lib/alerts.ts
-msgid "Service"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Service Details"
 msgstr "服務詳情"
-
-#: src/lib/alerts.ts
-msgid "Service State"
-msgstr "服務狀態"
-
-#: src/lib/alerts.ts
-msgid "Service state changed"
-msgstr "服務狀態變更"
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -2878,10 +2609,6 @@ msgctxt "Usage chart option: absolute sizes"
 msgid "Size"
 msgstr "容量"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
-msgstr "已略過 {skippedCount, plural, one {# 個已有此規則的系統} other {# 個已有此規則的系統}}"
-
 #: src/components/tags/tag-color-picker.tsx
 msgid "Sky blue"
 msgstr "天藍色"
@@ -2928,7 +2655,6 @@ msgid "Stop filtering by {tag}"
 msgstr "停止按 {tag} 篩選"
 
 #: src/components/proxmox-table/proxmox-table-columns.tsx
-#: src/lib/alerts.ts
 msgid "Stopped"
 msgstr "已停止"
 
@@ -2967,7 +2693,6 @@ msgid "Swap space used by the system"
 msgstr "系統使用的交換空間"
 
 #: src/components/routes/system/charts/memory-charts.tsx
-#: src/lib/alerts.ts
 msgid "Swap Usage"
 msgstr "交換使用"
 
@@ -3045,7 +2770,6 @@ msgstr "標籤已更新"
 msgid "Tags"
 msgstr "標籤"
 
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
 msgid "Target"
@@ -3128,17 +2852,9 @@ msgstr "此標籤已存在，將加入所選的系統。"
 msgid "This will permanently delete all selected records from the database."
 msgstr "這將從資料庫中永久刪除所有選定的記錄。"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Threshold"
-msgstr ""
-
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Throughput of {extraFsName}"
 msgstr "{extraFsName}的吞吐量"
-
-#: src/components/routes/system/charts/disk-charts.tsx
-#~ msgid "Throughput of root filesystem"
-#~ msgstr "根文件系統的吞吐量"
 
 #: src/components/routes/system/charts/storage-pool-charts.tsx
 msgid "Throughput of storage pool {displayName}"
@@ -3248,14 +2964,6 @@ msgid "Triggers when a container's health check reports unhealthy"
 msgstr "當容器健康檢查報告不健康狀態時觸發"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a process matching the regex deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when a systemd service deviates from expected state"
-msgstr "當 systemd 服務偏離期望狀態時觸發"
-
-#: src/lib/alerts.ts
 msgid "Triggers when an HTTPS certificate nears expiration"
 msgstr "HTTPS 憑證即將到期時觸發"
 
@@ -3276,24 +2984,8 @@ msgid "Triggers when combined up/down exceeds a threshold"
 msgstr "當組合的上/下超過閾值時觸發"
 
 #: src/lib/alerts.ts
-msgid "Triggers when container CPU usage exceeds a threshold"
-msgstr "當容器 CPU 使用率超過閾值時觸發"
-
-#: src/lib/alerts.ts
-msgid "Triggers when container deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when container memory usage exceeds a threshold"
-msgstr "當容器記憶體使用量超過閾值時觸發"
-
-#: src/lib/alerts.ts
 msgid "Triggers when CPU I/O wait exceeds a threshold"
 msgstr "當 CPU I/O 等待時間超過閾值時觸發"
-
-#: src/lib/alerts.ts
-#~ msgid "Triggers when CPU iowait exceeds a threshold"
-#~ msgstr "當 CPU iowait 超過閾值時觸發"
 
 #: src/lib/alerts.ts
 msgid "Triggers when CPU steal time exceeds a threshold"
@@ -3302,14 +2994,6 @@ msgstr "當 CPU 竊取時間超過閾值時觸發"
 #: src/lib/alerts.ts
 msgid "Triggers when CPU usage exceeds a threshold"
 msgstr "當CPU使用率超過閾值時觸發"
-
-#: src/lib/alerts.ts
-msgid "Triggers when disk IO utilization exceeds a threshold"
-msgstr "當磁碟 IO 使用率超過閾值時觸發"
-
-#: src/lib/alerts.ts
-msgid "Triggers when GPU memory usage exceeds a threshold"
-msgstr "當 GPU 顯存使用率超過閾值時觸發"
 
 #: src/lib/alerts.ts
 msgid "Triggers when GPU usage exceeds a threshold"
@@ -3336,10 +3020,6 @@ msgid "Triggers when status switches between up and down"
 msgstr "當狀態在上和下之間切換時觸發"
 
 #: src/lib/alerts.ts
-msgid "Triggers when swap usage exceeds a threshold"
-msgstr "當 SWAP 使用率超過閾值時觸發"
-
-#: src/lib/alerts.ts
 msgid "Triggers when the system restarts"
 msgstr "系統重新啟動時觸發"
 
@@ -3360,7 +3040,6 @@ msgstr "類型"
 msgid "Unable to get Proxmox guests from {names}. Check the agent logs for details."
 msgstr "無法從 {names} 取得 Proxmox 虛擬機和容器。詳情請查看代理程式日誌。"
 
-#: src/lib/alerts.ts
 #: src/lib/alerts.ts
 msgid "Unhealthy"
 msgstr "不健康"
@@ -3392,14 +3071,6 @@ msgstr "未知"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "無限制"
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Unsaved alert configuration changes"
-msgstr "告警配置有未儲存的更改"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Unsupported"
-msgstr "不支援"
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -3458,10 +3129,6 @@ msgstr "運行時間"
 #: src/components/routes/system/cpu-sheet.tsx
 msgid "Usage"
 msgstr "使用"
-
-#: src/components/routes/system/charts/disk-charts.tsx
-#~ msgid "Usage of root partition"
-#~ msgstr "根分區的使用"
 
 #: src/components/routes/system/charts/storage-pool-charts.tsx
 msgid "Usage of storage pool {displayName}"
@@ -3611,14 +3278,6 @@ msgstr "黃色"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "是"
-
-#: src/components/alerts/alert-button.tsx
-msgid "Your alert configuration changes have not been saved."
-msgstr "你的告警配置更改尚未儲存。"
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Your changes have not been saved."
-msgstr "你的更改尚未儲存。"
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

@@ -434,6 +434,7 @@ export interface AlertRecord extends RecordModel {
 
 export interface AlertsHistoryRecord extends RecordModel {
 	monitor_name?: string
+	target?: string
 	alert: string
 	user: string
 	system: string

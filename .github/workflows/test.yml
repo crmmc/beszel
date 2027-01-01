@@ -18,37 +18,18 @@ concurrency:
 
 jobs:
   go:
-    name: Go tests and cross-platform vet
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v7
-
-      - name: Set up Go
-        uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: Create site embed placeholder
-        run: mkdir -p internal/site/dist && touch internal/site/dist/index.html
-
-      - name: Test
-        run: go test -tags='testing no_ui' ./... -count=1
-
-      - name: Cross-platform vet and builds
-        run: |
-          GOOS=linux GOARCH=amd64 go build ./...
-          GOOS=linux go vet ./agent/...
-          GOOS=darwin go vet ./agent/...
-          GOOS=freebsd go vet ./agent/...
-          GOOS=linux GOARCH=amd64 go vet -tags glibc ./agent/...
-          GOOS=linux GOARCH=amd64 go test -tags='testing no_ui' -c -o /tmp/agent-linux-amd64.test ./agent
-          GOOS=linux GOARCH=amd64 go test -tags='testing no_ui glibc' -c -o /tmp/agent-linux-amd64-glibc.test ./agent
-
-  windows:
-    name: Windows vet and build
-    runs-on: ubuntu-latest
+    name: Go tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - ubuntu-latest
+          - macos-latest
+          - windows-latest
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,23 +41,41 @@ jobs:
           cache: true
 
       - name: Set up .NET
+        if: runner.os == 'Windows'
         uses: actions/setup-dotnet@v6
         with:
           dotnet-version: "9.0.x"
 
       - name: Build .NET LHM executable for Windows sensors
+        if: runner.os == 'Windows'
         run: dotnet build -c Release ./agent/lhm/beszel_lhm.csproj
 
       - name: Fetch smartctl for Windows
+        if: runner.os == 'Windows'
         run: go generate -run fetchsmartctl ./agent
 
       - name: Create site embed placeholder
         run: mkdir -p internal/site/dist && touch internal/site/dist/index.html
 
+      - name: Test
+        run: go test -tags='testing no_ui' ./... -count=1
+
       - name: Windows vet and build
+        if: runner.os == 'Windows'
         run: |
           GOOS=windows go vet ./agent/...
           GOOS=windows GOARCH=amd64 go build ./...
+
+      - name: Cross-platform vet and builds
+        if: runner.os == 'Linux'
+        run: |
+          GOOS=linux GOARCH=amd64 go build ./...
+          GOOS=linux go vet ./agent/...
+          GOOS=darwin go vet ./agent/...
+          GOOS=freebsd go vet ./agent/...
+          GOOS=linux GOARCH=amd64 go vet -tags glibc ./agent/...
+          GOOS=linux GOARCH=amd64 go test -tags='testing no_ui' -c -o /tmp/agent-linux-amd64.test ./agent
+          GOOS=linux GOARCH=amd64 go test -tags='testing no_ui glibc' -c -o /tmp/agent-linux-amd64-glibc.test ./agent
 
   web:
     name: Web build, test, and lint

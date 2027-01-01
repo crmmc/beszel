@@ -58,7 +58,9 @@ type AlertInfo struct {
 	SystemID   string  `json:"system_id"`
 	SystemName string  `json:"system_name"`
 	AlertName  string  `json:"alert_name"`
-	Threshold  float64 `json:"threshold"`
+	Target     string  `json:"target,omitempty"` // container, service or process regex; omitted for system-wide alerts
+	Threshold  float64 `json:"threshold"`        // threshold, or the expected state for state-based alerts
+	Level      int     `json:"level"`            // 1 = unhealthy/inactive, 2 = stopped/failed
 }
 
 // Config holds heartbeat settings read from environment variables.
@@ -244,10 +246,12 @@ func (hb *Heartbeat) buildPayload() (*Payload, error) {
 		SystemID   string  `db:"system"`
 		SystemName string  `db:"system_name"`
 		AlertName  string  `db:"name"`
+		Target     string  `db:"target"`
 		Value      float64 `db:"value"`
+		Level      int     `db:"triggered"`
 	}
 	err = db.NewQuery(`
-		SELECT a.system, s.name as system_name, a.name, a.value
+		SELECT a.system, s.name as system_name, a.name, a.target, a.value, a.triggered
 		FROM alerts a
 		JOIN systems s ON a.system = s.id
 		WHERE a.triggered > 0
@@ -263,7 +267,9 @@ func (hb *Heartbeat) buildPayload() (*Payload, error) {
 			SystemID:   ta.SystemID,
 			SystemName: ta.SystemName,
 			AlertName:  ta.AlertName,
+			Target:     ta.Target,
 			Threshold:  ta.Value,
+			Level:      ta.Level,
 		})
 	}
 

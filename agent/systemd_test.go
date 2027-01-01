@@ -99,7 +99,7 @@ func TestKeepUnit(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			sm := &systemdManager{serviceStatsMap: map[string]*systemd.Service{}}
+			sm := &systemdManager{systemdStats: systemdStats{serviceStatsMap: map[string]*systemd.Service{}}}
 			if tt.hadEntry {
 				sm.serviceStatsMap["backup.service"] = &systemd.Service{Name: "backup", State: systemd.StatusFailed}
 			}
@@ -124,9 +124,9 @@ func TestKeepUnit(t *testing.T) {
 	}
 
 	t.Run("lookup error keeps existing entry", func(t *testing.T) {
-		sm := &systemdManager{serviceStatsMap: map[string]*systemd.Service{
+		sm := &systemdManager{systemdStats: systemdStats{serviceStatsMap: map[string]*systemd.Service{
 			"backup.service": {Name: "backup", State: systemd.StatusFailed},
-		}}
+		}}}
 		lookupErr := errors.New("dbus error")
 
 		keep, err := sm.keepUnit(dbus.UnitStatus{Name: "backup.service", ActiveState: "inactive"}, func() (any, error) {
@@ -170,12 +170,12 @@ func TestGetServiceLogsOnlyMonitoredUnits(t *testing.T) {
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
 
-	sm := &systemdManager{logsEnabled: true, serviceStatsMap: map[string]*systemd.Service{
+	sm := &systemdManager{logsEnabled: true, systemdStats: systemdStats{serviceStatsMap: map[string]*systemd.Service{
 		"nginx.service":       {Name: "nginx"},
 		"backup.timer":        {Name: "backup.timer"},
 		"foo\\x2dbar.service": {Name: "foo-bar"},
 		"getty@tty1.service":  {Name: "getty@tty1"},
-	}}
+	}}}
 
 	tests := []struct {
 		name string
@@ -271,7 +271,7 @@ func TestIsSystemdAvailable(t *testing.T) {
 }
 
 func TestSystemdApplyPolicyUpdatesIntervalAndDisabledState(t *testing.T) {
-	manager := &systemdManager{hasFreshStats: true}
+	manager := &systemdManager{systemdStats: systemdStats{hasFreshStats: true}}
 
 	manager.ApplyPolicy(shared.CollectorPolicy{
 		Name: shared.CollectorSystemd, Enabled: true, IntervalSeconds: 120,
@@ -524,7 +524,7 @@ func TestAddTimerJobDetails(t *testing.T) {
 
 func newTestSystemdManager(refreshStats func(uint64) bool) *systemdManager {
 	return &systemdManager{
-		serviceStatsMap: make(map[string]*systemd.Service),
+		systemdStats:    systemdStats{serviceStatsMap: make(map[string]*systemd.Service)},
 		refreshInterval: defaultSystemdRefreshInterval,
 		refreshNow:      make(chan struct{}, 1),
 		refreshStats:    refreshStats,

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"math"
 	"os"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -112,7 +113,7 @@ var apfsPhysicalDisk = diskutilPhysicalDisk
 // apfsIoDevice returns the physical disk I/O key for an APFS volume on
 // darwin, if it has I/O counters.
 func (ctx fsRegistrationContext) apfsIoDevice(device string) (string, bool) {
-	if !ctx.isDarwin || !filepath.IsAbs(device) {
+	if !ctx.isDarwin || !path.IsAbs(device) {
 		return "", false
 	}
 	physical := apfsPhysicalDisk(device)
@@ -129,15 +130,15 @@ func registerFilesystemStats(existing map[string]*system.FsStats, device, mountp
 	key := device
 	resolvedKey := ""
 	if !ctx.isWindows {
-		key = filepath.Base(device)
+		key = path.Base(device)
 		// Device-mapper mounts appear as symlinked paths like /dev/vg/lv whose
 		// base name matches neither the diskstats name (dm-N) nor the dm label
 		// (vg-lv); the resolved target's base is one of those existing names.
 		// Bare names (folder devices, ZFS datasets) are skipped because they
 		// would resolve relative to the agent's working directory.
-		if filepath.IsAbs(device) {
+		if path.IsAbs(device) {
 			if resolved, err := evalSymlinks(device); err == nil {
-				if base := filepath.Base(resolved); base != key {
+				if base := path.Base(resolved); base != key {
 					resolvedKey = base
 				}
 			}
