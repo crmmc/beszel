@@ -20,6 +20,7 @@ import (
 	"github.com/henrygd/beszel/internal/common"
 	shared "github.com/henrygd/beszel/internal/entities/agentconfig"
 	"github.com/henrygd/beszel/internal/entities/system"
+	"github.com/henrygd/beszel/internal/entities/systemd"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -270,8 +271,9 @@ func (a *Agent) gatherStats(options common.DataRequestOptions) *system.CombinedD
 				numFailed := a.systemdManager.getFailedServiceCount()
 				data.Info.Services = []uint16{totalCount, numFailed}
 			}
-			if a.systemdManager.hasFreshStats {
-				data.SystemdServices = a.systemdManager.getServiceStats(nil, false)
+			// Services are nil unless a collection completed since the last request.
+			if services := a.systemdManager.getServiceStats(nil, false); services != nil {
+				data.SystemdServices = services
 				data.SystemdServicesUpdated = true
 				// Preserve an explicit zero count so the hub can distinguish a fresh
 				// empty snapshot from a response that omitted systemd data.
@@ -348,7 +350,15 @@ func (a *Agent) applyCollectorPolicy() {
 		if interval := a.currentCollectorPolicy().effectivePolicy(shared.CollectorStoragePools).IntervalSeconds; interval > 0 {
 			a.systemDetails.ZfsInterval = time.Duration(interval) * time.Second
 			a.detailsDirty = true
+			if a.storagePoolManager != nil {
+				a.storagePoolManager.setDetailInterval(time.Duration(interval) * time.Second)
+			}
 		}
+	}
+	// Startup and later policy changes share this path, so patterns persisted
+	// before a restart apply before the hub sends them again.
+	if a.processMonitor != nil {
+		a.processMonitor.UpdatePatterns(a.currentCollectorPolicy().Policy().ProcessPatterns)
 	}
 	if a.systemdManager != nil {
 		a.systemdManager.ApplyPolicy(a.currentCollectorPolicy().SystemdPolicy())
@@ -416,4 +426,31 @@ func (a *Agent) Start(ctx context.Context, serverOptions ServerOptions) error {
 
 func (a *Agent) getFingerprint() string {
 	return GetFingerprint(a.dataDir, a.systemDetails.Hostname, a.systemDetails.CpuModel)
+}
+
+// systemdStats is the service snapshot shared by the systemd refresh worker and
+// stats requests. Its mutex also guards the manager's collection bookkeeping,
+// which is read and written together with the snapshot.
+type systemdStats struct {
+	sync.Mutex
+	serviceStatsMap map[string]*systemd.Service
+	hasFreshStats   bool
+}
+
+// takeFreshServices returns a copy of the services if a collection has completed
+// since the last call, else nil. The copies let the caller read them without the
+// lock while the worker keeps updating its own entries.
+func (s *systemdStats) takeFreshServices() []*systemd.Service {
+	s.Lock()
+	defer s.Unlock()
+	if !s.hasFreshStats {
+		return nil
+	}
+	s.hasFreshStats = false
+	services := make([]*systemd.Service, 0, len(s.serviceStatsMap))
+	for _, service := range s.serviceStatsMap {
+		copied := *service
+		services = append(services, &copied)
+	}
+	return services
 }

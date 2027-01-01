@@ -310,6 +310,9 @@ func (dm *dockerManager) getCachedDockerStats(policy shared.CollectorPolicy) ([]
 	if stats, ok := dm.cachedStats(policy); ok {
 		return stats, nil
 	}
+	// The sample is dated from the collection start. Dating it from the end left
+	// the next poll inside the interval when the hub polls at the same interval.
+	startedAt := time.Now()
 	stats, err := dm.getDockerStats(defaultDataCacheTimeMs)
 	dm.statsMu.Lock()
 	defer dm.statsMu.Unlock()
@@ -322,7 +325,7 @@ func (dm *dockerManager) getCachedDockerStats(policy shared.CollectorPolicy) ([]
 		return nil, err
 	}
 	dm.lastStats = stats
-	dm.lastStatsAt = time.Now()
+	dm.lastStatsAt = startedAt
 	dm.lastErr = nil
 	return stats, nil
 }
@@ -334,7 +337,8 @@ func (dm *dockerManager) cachedStats(policy shared.CollectorPolicy) ([]*containe
 		return nil, false
 	}
 	interval := time.Duration(policy.IntervalSeconds) * time.Second
-	return dm.lastStats, time.Since(dm.lastStatsAt) < interval
+	// 1s slack: a hub polling at the docker interval arrives just under it (arrival jitter, clock rate differences), which skipped every other refresh.
+	return dm.lastStats, time.Since(dm.lastStatsAt) < interval-time.Second
 }
 
 // initializeCpuTracking initializes CPU tracking maps for a specific cache time interval

@@ -38,7 +38,8 @@ func (a *Agent) refreshSystemDetails() {
 		a.systemDetails.Podman = a.dockerManager.IsPodman()
 		// Docker's host info describes the machine its daemon runs on. On macOS and
 		// Windows that is a Linux VM, so its CPU and memory totals are not this host's.
-		if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
+		// The policy gate keeps a disabled collector from touching the socket.
+		if a.collectorEnabled(shared.CollectorDocker) && runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 			hostInfo, _ = a.dockerManager.GetHostInfo()
 		}
 	}

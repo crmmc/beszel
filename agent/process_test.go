@@ -24,3 +24,21 @@ func TestProcessMonitor_MatchEmpty(t *testing.T) {
 		t.Errorf("expected nil for empty patterns, got %v", result)
 	}
 }
+
+// Both benchmarks enumerate the real process list of the machine running them,
+// so results depend on its process count.
+func BenchmarkGetProcessCmdlines(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		getProcessCmdlines()
+	}
+}
+
+func BenchmarkProcessMonitorMatch(b *testing.B) {
+	pm := newProcessMonitor()
+	pm.UpdatePatterns([]string{`nginx`, `python3.*server`, `postgres`})
+	b.ReportAllocs()
+	for b.Loop() {
+		pm.Match()
+	}
+}

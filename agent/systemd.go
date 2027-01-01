@@ -71,10 +71,8 @@ const defaultSystemdRefreshInterval = 10 * time.Minute
 
 // systemdManager manages the collection of systemd service statistics.
 type systemdManager struct {
-	sync.Mutex
-	serviceStatsMap map[string]*systemd.Service
+	systemdStats
 	isRunning       bool
-	hasFreshStats   bool
 	logsEnabled     bool // journal logs are readable; policy gates the handler separately
 	patterns        []string
 	intervalMu      sync.RWMutex
@@ -126,7 +124,7 @@ func newSystemdManager() (*systemdManager, error) {
 	conn.Close()
 
 	manager := &systemdManager{
-		serviceStatsMap: make(map[string]*systemd.Service),
+		systemdStats:    systemdStats{serviceStatsMap: make(map[string]*systemd.Service)},
 		logsEnabled:     systemdLogsEnabled(),
 		patterns:        getServicePatterns(),
 		refreshInterval: defaultSystemdRefreshInterval,
@@ -290,6 +288,8 @@ func (sm *systemdManager) signalRefresh() {
 
 // getServiceStatsCount returns the number of systemd services.
 func (sm *systemdManager) getServiceStatsCount() int {
+	sm.Lock()
+	defer sm.Unlock()
 	return len(sm.serviceStatsMap)
 }
 
@@ -316,14 +316,7 @@ func (sm *systemdManager) getServiceStats(conn *dbus.Conn, refresh bool) []*syst
 	var services []*systemd.Service
 
 	if !refresh {
-		// return nil
-		sm.Lock()
-		defer sm.Unlock()
-		for _, service := range sm.serviceStatsMap {
-			services = append(services, service)
-		}
-		sm.hasFreshStats = false
-		return services
+		return sm.takeFreshServices()
 	}
 
 	services, _ = sm.fetchServiceStatsWithConn(conn)
