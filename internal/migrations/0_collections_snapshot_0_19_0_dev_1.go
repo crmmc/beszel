@@ -7,6 +7,17 @@ import (
 
 func init() {
 	m.Register(func(app core.App) error {
+		// Upstream databases recorded the 0_20_0 snapshot, which already defines
+		// these collections. Replaying this older snapshot would overwrite them
+		// with pre-fork definitions, so skip it once 0_20_0 has been applied.
+		var upstreamSnapshotApplied int
+		if err := app.DB().NewQuery("SELECT COUNT(*) FROM _migrations WHERE file = '0_collections_snapshot_0_20_0.go'").Row(&upstreamSnapshotApplied); err != nil {
+			return err
+		}
+		if upstreamSnapshotApplied > 0 {
+			return nil
+		}
+
 		// update collections
 		jsonData := `[
 	{
