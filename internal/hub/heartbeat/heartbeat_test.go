@@ -238,6 +238,67 @@ func TestSendPOSTBuildsExpectedStatuses(t *testing.T) {
 	}
 }
 
+func TestSendPOSTTriggeredAlertsIncludeTargetAndLevel(t *testing.T) {
+	app := newTestHub(t)
+	user := createTestUser(t, app)
+	system := createTestSystem(t, app, user.Id, "web-1", "10.6.0.1", "up")
+	for _, alert := range []map[string]any{
+		// state-based alerts: threshold 0 is the expected state (Active)
+		{"name": "ServiceStatus", "target": "nginx", "value": 0, "triggered": 2},
+		{"name": "ServiceStatus", "target": "sshd", "value": 0, "triggered": 2},
+		{"name": "DockerCPU", "target": "api", "value": 80, "triggered": 2},
+		{"name": "DockerCPU", "target": "redis", "value": 80, "triggered": 1},
+		{"name": "CPU", "value": 90, "triggered": 1},
+	} {
+		alert["user"], alert["system"] = user.Id, system.Id
+		_, err := beszeltests.CreateRecord(app.App, "alerts", alert)
+		require.NoError(t, err)
+	}
+
+	type alertEntry map[string]any
+	var payload struct {
+		Alerts []alertEntry `json:"triggered_alerts"`
+	}
+	captured := make(chan []byte, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		captured <- body
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+	hb := heartbeat.New(app.App, envGetter(map[string]string{"HEARTBEAT_URL": server.URL, "HEARTBEAT_METHOD": "POST"}))
+	require.NotNil(t, hb)
+	require.NoError(t, hb.Send())
+	require.NoError(t, json.Unmarshal(<-captured, &payload))
+	require.Len(t, payload.Alerts, 5)
+
+	byKey := map[string]alertEntry{}
+	for _, entry := range payload.Alerts {
+		key := entry["alert_name"].(string)
+		if target, ok := entry["target"].(string); ok {
+			key += ":" + target
+		}
+		byKey[key] = entry
+	}
+	require.Equal(t, alertEntry{
+		"system_id": system.Id, "system_name": "web-1", "alert_name": "ServiceStatus",
+		"target": "nginx", "threshold": float64(0), "level": float64(2),
+	}, byKey["ServiceStatus:nginx"])
+	require.Equal(t, alertEntry{
+		"system_id": system.Id, "system_name": "web-1", "alert_name": "ServiceStatus",
+		"target": "sshd", "threshold": float64(0), "level": float64(2),
+	}, byKey["ServiceStatus:sshd"])
+	require.Equal(t, float64(80), byKey["DockerCPU:api"]["threshold"])
+	require.Equal(t, float64(2), byKey["DockerCPU:api"]["level"])
+	require.Equal(t, float64(1), byKey["DockerCPU:redis"]["level"])
+	// system-wide alert: no target key at all
+	require.Equal(t, alertEntry{
+		"system_id": system.Id, "system_name": "web-1", "alert_name": "CPU",
+		"threshold": float64(90), "level": float64(1),
+	}, byKey["CPU"])
+}
+
 func newTestHub(t *testing.T) *beszeltests.TestHub {
 	t.Helper()
 	app, err := beszeltests.NewTestHub(t.TempDir())
