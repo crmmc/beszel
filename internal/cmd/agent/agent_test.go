@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 
 	"github.com/henrygd/beszel/agent"
@@ -232,7 +233,7 @@ func TestParseKeyOrFile(t *testing.T) {
 		_, err := parseKeyOrFile(path)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "invalid key file")
-		assert.Contains(t, err.Error(), path)
+		assert.Contains(t, err.Error(), strconv.Quote(path))
 		assert.Contains(t, err.Error(), "failed to parse key: invalid-key-data")
 	})
 
