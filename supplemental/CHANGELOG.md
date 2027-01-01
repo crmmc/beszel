@@ -1,5 +1,15 @@
 ## Unreleased
 
+- Add Container State, Service State and Process Status alerts. Container State triggers when any container, or one named container, leaves the expected state (running, healthy, stopped or unhealthy), Service State when a named systemd service leaves its expected state (active, inactive or failed), and Process Status when processes matching a regular expression exist or do not exist
+
+- Add Swap Usage, Disk IO Utilization, GPU Memory, Container CPU and Container Memory alerts for threshold breaches. The container alerts cover all containers or one named container
+
+- Let admins enable or disable agent collectors and set their intervals from the hub, globally in the settings or per system. The agent stores the policy in `collector-policy.json`; environment variables such as `SKIP_GPU` and `DOCKER_INTERVAL` only seed it on first start
+
+- Add capability discovery: the hub asks each agent which collectors it supports and shows the state of each collector on the system page, with a button to refresh it
+
+- Keep hubs and agents from before the update to upstream 0.22.0 working with updated ones by decoding both CBOR layouts of the system and container data and by telling apart the two WebSocket actions that share a number
+
 - Skip capability discovery for agents older than 0.22.0 so legacy agents do not log unknown action errors (#2)
 
 - Add `HUB_FORMAT` (`legacy-fork` or `modern`) to force the WebSocket CombinedData layout for hubs that do not advertise a data format (#2)
