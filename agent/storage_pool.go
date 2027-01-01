@@ -41,8 +41,11 @@ type poolKernelSample struct {
 // StoragePoolManager combines independent backend inventories. Metrics and
 // dataset usage require the agent lock; GetDetail is safe for concurrent calls.
 type StoragePoolManager struct {
-	backends       []*poolBackend
-	detailInterval time.Duration
+	backends []*poolBackend
+	// detailIntervalMu guards detailInterval: GetDetail runs on handler goroutines
+	// without the agent lock while applyCollectorPolicy updates the interval.
+	detailIntervalMu sync.RWMutex
+	detailInterval   time.Duration
 }
 
 // poolBackend owns one backend's collectors and caches. Collector functions
@@ -99,6 +102,18 @@ func newBtrfsBackend() *poolBackend {
 		kernelStatsFn:  btrfsSource(btrfsKernelStats),
 		poolStatusesFn: btrfsSource(btrfsPoolStatuses),
 	}
+}
+
+func (m *StoragePoolManager) setDetailInterval(interval time.Duration) {
+	m.detailIntervalMu.Lock()
+	m.detailInterval = interval
+	m.detailIntervalMu.Unlock()
+}
+
+func (m *StoragePoolManager) currentDetailInterval() time.Duration {
+	m.detailIntervalMu.RLock()
+	defer m.detailIntervalMu.RUnlock()
+	return m.detailInterval
 }
 
 // datasets is optional: only backends that expose datasets provide a collector.
@@ -309,8 +324,9 @@ func (m *StoragePoolManager) DatasetUsage() map[string]zfsDatasetUsage {
 // the hub can accept partial updates without deleting failed backend records.
 func (m *StoragePoolManager) GetDetail(force bool) *zfsentity.ZfsData {
 	data := &zfsentity.ZfsData{Complete: true}
+	interval := m.currentDetailInterval()
 	for _, backend := range m.backends {
-		snapshot := backend.getBackendDetail(force, m.detailInterval)
+		snapshot := backend.getBackendDetail(force, interval)
 		data.Pools = append(data.Pools, snapshot.Pools...)
 		if snapshot.Complete {
 			data.CompleteBackends = append(data.CompleteBackends, backend.name)
