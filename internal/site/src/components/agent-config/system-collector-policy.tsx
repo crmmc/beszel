@@ -197,7 +197,7 @@ export function SystemCollectorPolicy({ system }: { system: SystemRecord }) {
 	)
 }
 
-function CapabilityStatus({
+export function CapabilityStatus({
 	config,
 	refreshing,
 	disabled,
@@ -220,13 +220,12 @@ function CapabilityStatus({
 					<div className="font-medium">
 						<Trans>Agent capabilities</Trans>
 					</div>
-					<p className="break-words text-sm text-muted-foreground">{capabilitySummary(capabilities, refreshedAt)}</p>
+					<p title={legacyReason} className="break-words text-sm text-muted-foreground">
+						{capabilitySummary(capabilities, refreshedAt)}
+					</p>
 					{discoverySupported === false && refreshedAt ? (
 						<p className="mt-1 text-sm text-muted-foreground">{t`Last checked: ${formatRefreshTime(refreshedAt)}`}</p>
 					) : null}
-					{discoverySupported === false && legacyReason && (
-						<p className="mt-1 break-words text-sm text-muted-foreground">{legacyReason}</p>
-					)}
 				</div>
 				<Button
 					type="button"
@@ -245,7 +244,10 @@ function CapabilityStatus({
 
 function capabilitySummary(capabilities: SystemAgentConfigResponse["capabilities"], refreshedAt?: number) {
 	if (capabilities && !capabilities.discoverySupported) {
-		return t`Agent does not report capabilities`
+		// The raw reason (for example "unknown action: 12") stays in the title attribute.
+		return /unknown action/i.test(capabilities.reason ?? "")
+			? t`This agent does not support collector policies`
+			: t`Agent does not report capabilities`
 	}
 	if (!refreshedAt) {
 		return t`Not checked yet`

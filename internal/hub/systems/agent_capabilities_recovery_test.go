@@ -294,14 +294,17 @@ func TestPeriodicCapabilityRefreshForUnavailable(t *testing.T) {
 
 	t.Run("discovery unsupported", func(t *testing.T) {
 		sys := newRecoveryTestSystem(t)
-		cache := unavailableDockerCache(time.Now().Add(-time.Hour).Unix())
+		cache := unavailableDockerCache(time.Now().Unix())
 		cache.DiscoverySupported = false
 		sys.setAgentCapabilities(cache)
-		rec := newCapabilityProbeRecorder()
-		sys.SetRequestFuncForTest(capabilityProbeFunc(rec, availableDockerProbe))
+		require.False(t, sys.agentCapabilitiesRefreshDue(), "a rejected probe waits for the backoff")
 
-		sys.maybeRefreshAgentCapabilities()
-		require.Zero(t, rec.requests.Load())
+		cache.RefreshedAt = time.Now().Add(-2 * time.Hour).Unix()
+		sys.setAgentCapabilities(cache)
+		require.True(t, sys.agentCapabilitiesRefreshDue(), "a rejected probe is asked again after the backoff")
+
+		sys.setAgentVersion(semver.MustParse("0.21.9"))
+		require.False(t, sys.agentCapabilitiesRefreshDue(), "the version gate is only re-evaluated on connect")
 	})
 
 	t.Run("nil cache", func(t *testing.T) {
@@ -310,9 +313,13 @@ func TestPeriodicCapabilityRefreshForUnavailable(t *testing.T) {
 		rec := newCapabilityProbeRecorder()
 		sys.SetRequestFuncForTest(capabilityProbeFunc(rec, availableDockerProbe))
 
+		require.True(t, sys.agentCapabilitiesRefreshDue(), "a nil cache is probed on the first tick")
 		sys.maybeRefreshAgentCapabilities()
-		require.Zero(t, rec.requests.Load())
-		require.False(t, sys.agentCapabilitiesRefreshDue())
+		rec.waitForProbe(t)
+		waitForCapabilityRefreshIdle(t, sys)
+		require.EqualValues(t, 1, rec.requests.Load())
+		require.NotNil(t, sys.agentCapabilitiesSnapshot())
+		require.False(t, sys.agentCapabilitiesRefreshDue(), "a discovered cache with every collector available stops probing")
 	})
 
 	t.Run("unsupported collector only", func(t *testing.T) {

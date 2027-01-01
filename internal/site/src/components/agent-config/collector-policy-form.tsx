@@ -10,7 +10,13 @@ import {
 	collectorMetadataFor,
 	type CollectorGroup,
 } from "@/lib/agent-config-utils"
-import type { AgentCapabilitiesCache, AgentCapability, AgentConfigStatus, AgentPolicy } from "@/types"
+import type {
+	AgentCapabilitiesCache,
+	AgentCapability,
+	AgentCollectorState,
+	AgentConfigStatus,
+	AgentPolicy,
+} from "@/types"
 
 interface CollectorPolicyFormProps {
 	policy: AgentPolicy
@@ -47,6 +53,10 @@ export function CollectorPolicyForm({ policy, status, capabilities, disabled, on
 									? capability?.reason
 									: undefined
 							const reason = collectorStatus?.reason || capabilityReason
+							const reasonState = collectorStatus?.reason
+								? collectorStatus.state
+								: (secondaryState ?? collectorStatus?.state)
+							const reasonLabel = reason && statusReasonLabel(reasonState, reason)
 							const intervalId = `${collector.name}-interval`
 
 							return (
@@ -60,7 +70,14 @@ export function CollectorPolicyForm({ policy, status, capabilities, disabled, on
 													{secondaryState && <StatusBadge state={secondaryState} />}
 												</div>
 											)}
-											{reason && <p className="mt-1 break-words text-sm text-muted-foreground">{reason}</p>}
+											{reasonLabel && (
+												<p
+													title={reasonLabel === reason ? undefined : reason}
+													className="mt-1 break-words text-sm text-muted-foreground"
+												>
+													{reasonLabel}
+												</p>
+											)}
 										</div>
 										<div className="flex shrink-0 items-center gap-2">
 											<Switch
@@ -205,4 +222,23 @@ function statusLabel(state: string) {
 		default:
 			return state
 	}
+}
+
+// Translates the states a reason can explain; the raw reason stays available as the
+// element title. Unrecognized reasons are shown as-is so nothing renders empty.
+function statusReasonLabel(state: AgentCollectorState | undefined, reason: string) {
+	if (/unknown action/i.test(reason)) return t`This agent does not support collector policies`
+	switch (state) {
+		case "unsupported":
+			return t`Not supported by this agent`
+		case "unavailable":
+			return t`Not available on this agent`
+		case "overridden_by_env":
+			return t`Overridden by the agent's environment variables`
+		case "invalid":
+			return t`Rejected by the agent`
+		case "disabled":
+			return t`Disabled because its parent collector is disabled`
+	}
+	return reason
 }

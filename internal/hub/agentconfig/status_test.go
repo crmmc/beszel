@@ -32,7 +32,7 @@ func TestDeriveCollectorStatus(t *testing.T) {
 	require.Equal(t, shared.StateInvalid, byName[shared.CollectorSystemdLogs].State)
 	require.Equal(t, shared.StateUnavailable, byName[shared.CollectorGPU].State)
 	require.Equal(t, shared.StateApplied, byName[shared.CollectorSmart].State)
-	require.Equal(t, shared.StateApplied, byName[shared.CollectorSensors].State)
+	require.Equal(t, shared.StateUnsupported, byName[shared.CollectorSensors].State)
 }
 
 func TestDeriveCollectorStatusPendingAndLegacyFallback(t *testing.T) {

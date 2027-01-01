@@ -80,6 +80,14 @@ func deriveCollectorStatus(version, appliedVersion uint64, desired shared.Collec
 		status.Effective.Enabled = false
 		return status
 	}
+	if len(acknowledgements) > 0 {
+		// The agent acknowledged this version without the collector, so it doesn't
+		// know it: an old fork agent reports only docker and systemd.
+		status.State = shared.StateUnsupported
+		status.Effective.Enabled = false
+		status.Reason = "not reported by agent"
+		return status
+	}
 	status.State = shared.StateApplied
 	return status
 }
