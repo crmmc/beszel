@@ -52,6 +52,7 @@ func parseContainerStatSamples(rows []containerStatRow) []containerStatSample {
 func evaluateEmptyTargetDockerState(
 	samples []containerStatSample,
 	alertData CachedAlertData,
+	expectedState uint8,
 	specificTargets specificContainerTargets,
 	alertTime time.Time,
 	known map[string]time.Time,
@@ -73,7 +74,6 @@ func evaluateEmptyTargetDockerState(
 	}
 
 	metrics := make(map[string]*containerStateMetric)
-	expectedState := uint8(alertData.Value)
 	for _, sample := range samples {
 		if sample.statTime.Before(alertTime) {
 			continue

@@ -15,7 +15,8 @@ type alertInfo struct {
 	timer      *time.Timer
 }
 
-// Stop cancels all pending status alert timers.
+// Stop cancels all pending status alert timers and drops the pending service and
+// process durations.
 func (am *AlertManager) Stop() {
 	am.stopOnce.Do(func() {
 		am.pendingAlerts.Range(func(key, value any) bool {
@@ -26,10 +27,8 @@ func (am *AlertManager) Stop() {
 			am.pendingAlerts.Delete(key)
 			return true
 		})
-		am.servicePendingAlerts.Range(func(key, value any) bool {
-			am.servicePendingAlerts.Delete(key)
-			return true
-		})
+		am.servicePendingAlerts.Clear()
+		am.processPendingAlerts.Clear()
 		am.containerKnownMu.Lock()
 		am.containerKnown = nil
 		am.containerKnownGen = nil
@@ -127,6 +126,26 @@ func (am *AlertManager) CancelPendingStatusAlerts(systemID string) {
 		}
 		return true
 	})
+}
+
+// CancelPendingServiceProcessAlerts drops the in-memory first observation times of a
+// system's ServiceStatus and ProcessStatus alerts, so their durations restart from
+// the next update instead of firing on observations from before a pause or outage.
+// Triggered alerts are left alone: a pause or outage is not a recovery.
+func (am *AlertManager) CancelPendingServiceProcessAlerts(systemID string) {
+	for _, alertData := range am.alertsCache.GetSystemAlerts(systemID) {
+		am.cancelPendingServiceAlert(alertData.Id)
+		am.cancelPendingProcessAlert(alertData.Id)
+	}
+}
+
+// cancelPendingAlertsOnDelete drops the pending state of a deleted alert record so
+// its entries don't outlive the record.
+func (am *AlertManager) cancelPendingAlertsOnDelete(e *core.RecordEvent) error {
+	am.cancelPendingAlert(e.Record.Id)
+	am.cancelPendingServiceAlert(e.Record.Id)
+	am.cancelPendingProcessAlert(e.Record.Id)
+	return e.Next()
 }
 
 // processPendingAlert sends a "down" alert if the pending alert has expired and the system is still down.

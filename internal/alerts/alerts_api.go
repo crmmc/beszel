@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"regexp"
 	"slices"
 
 	"ganigeorgiev.com/pocketbase/dbx"
@@ -160,13 +159,8 @@ func upsertUserAlert(store userAlertStore, systemID string, reqData userAlertUps
 		}
 		reqData.Min = 0
 	}
-	if reqData.Name == "ProcessStatus" {
-		if reqData.Target == "" {
-			return errors.New("target (regex pattern) is required for ProcessStatus")
-		}
-		if _, err := regexp.Compile(reqData.Target); err != nil {
-			return errors.New("invalid regex pattern: " + err.Error())
-		}
+	if err := validateAlertFields(reqData.Name, reqData.Value, reqData.Target); err != nil {
+		return err
 	}
 	query := userAlertQuery{SystemID: systemID, Name: reqData.Name, UserID: store.userID, Target: reqData.Target}
 	filter, params := userAlertFilter(query)
