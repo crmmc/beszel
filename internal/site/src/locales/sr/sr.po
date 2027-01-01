@@ -55,18 +55,6 @@ msgstr "{alertCount, plural, one {# упозорење је тренутно а�
 msgid "{cores, plural, one {# core} other {# cores}}"
 msgstr "{cores, plural, one {# језгро} few {# језгра} other {# језгара}}"
 
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} day} other {{countString} days}}"
-#~ msgstr "{count, plural, one {{countString} дан} few {{countString} дана} other {{countString} дана}}"
-
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} hour} other {{countString} hours}}"
-#~ msgstr "{count, plural, one {{countString} сат} few {{countString} сата} other {{countString} сати}}"
-
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
-#~ msgstr "{count, plural, one {{countString} минут} few {{countString} минута} many {{countString} минута} other {{countString} минута}}"
-
 #: src/components/containers-table/containers-table-columns.tsx
 #: src/components/tags/manage-tags-dialog.tsx
 msgid "{count, plural, one {# system} other {# systems}}"
@@ -124,39 +112,15 @@ msgstr "{up} укључено"
 msgid "{value, plural, one {# day} other {# days}}"
 msgstr "{value, plural, one {# дан} few {# дана} other {# дана}}"
 
-#: src/lib/utils.ts
-#~ msgid "1 hour"
-#~ msgstr "1 сат"
-
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "1 min"
 msgstr "1 мин"
 
-#: src/lib/utils.ts
-#~ msgid "1 minute"
-#~ msgstr "1 минут"
-
-#: src/lib/utils.ts
-#~ msgid "1 week"
-#~ msgstr "1 недеља"
-
-#: src/lib/utils.ts
-#~ msgid "12 hours"
-#~ msgstr "12 сати"
-
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "15 min"
 msgstr "15 мин"
-
-#: src/lib/utils.ts
-#~ msgid "24 hours"
-#~ msgstr "24 сата"
-
-#: src/lib/utils.ts
-#~ msgid "30 days"
-#~ msgstr "30 дана"
 
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
@@ -184,7 +148,6 @@ msgstr "Акције"
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/lib/alerts.ts
 msgid "Active"
 msgstr "Активно"
 
@@ -209,10 +172,6 @@ msgstr "Додај"
 #: src/components/system-actions-button.tsx
 msgid "Add {foo}"
 msgstr "Додај {foo}"
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Add Rule"
-msgstr ""
 
 #: src/components/add-system.tsx
 #: src/components/add-system.tsx
@@ -254,29 +213,6 @@ msgstr "Након подешавања променљивих окружења,
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Agent"
 msgstr "Агент"
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/layout.tsx
-msgid "Agent Collection"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Agent collection policy applied"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Agent collection policy saved"
-msgstr ""
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Agent unsupported"
-msgstr ""
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Alert configuration saved"
-msgstr ""
 
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
@@ -334,26 +270,6 @@ msgstr "API кључеви"
 msgid "API keys let scripts and integrations use the Beszel API as your user. A key has the same access as your account and works until it expires or is revoked."
 msgstr "API кључеви омогућавају скриптама и интеграцијама да користе Beszel API као ваш корисник. Кључ има исти приступ као ваш налог и важи док не истекне или не буде опозван."
 
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Applied"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply"
-msgstr ""
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Apply global changes to systems that already have matching alert rules."
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply to all agents"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply to all agents?"
-msgstr ""
-
 #: src/components/system-actions-button.tsx
 msgid "Are you sure you want to delete {name}?"
 msgstr "Да ли сте сигурни да желите да избришете {name}?"
@@ -374,13 +290,13 @@ msgstr "Аутоматски"
 msgid "Automatic copy requires a secure context."
 msgstr "Аутоматско копирање захтева безбедан контекст."
 
-#. Package version available to install
-#: src/components/routes/system/package-updates-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+msgctxt "Disk space available"
 msgid "Available"
 msgstr "Доступно"
 
-#: src/components/routes/system/storage-pools-table.tsx
-msgctxt "Disk space available"
+#. Package version available to install
+#: src/components/routes/system/package-updates-table.tsx
 msgid "Available"
 msgstr "Доступно"
 
@@ -392,19 +308,11 @@ msgstr "Просек"
 msgid "Average CPU utilization of containers"
 msgstr "Просечна искоришћеност процесора контејнера"
 
-#: src/components/alerts/alert-content.tsx
-#~ msgid "Average drops below <0>{value}{0}</0>"
-#~ msgstr "Prosek pada ispod <0>{value}{0}</0>"
-
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "Average drops below <0>{value}{unitLabel}</0>"
 msgstr "Просек пада испод <0>{value}{unitLabel}</0>"
 
-#: src/components/alerts/alert-content.tsx
-#~ msgid "Average exceeds <0>{value}{0}</0>"
-#~ msgstr "Просек премашује <0>{value}{0}</0>"
-
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "Average exceeds <0>{value}{unitLabel}</0>"
 msgstr "Просек премашује <0>{value}{unitLabel}</0>"
 
@@ -550,10 +458,7 @@ msgstr "Може се покренути"
 msgid "Can stop"
 msgstr "Може се зауставити"
 
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/alerts/alert-button.tsx
 #: src/components/network-monitors-table/network-monitors-table.tsx
-#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/api-keys.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -744,7 +649,6 @@ msgid "Conflicts"
 msgstr "Конфликти"
 
 #: src/components/active-alerts.tsx
-#: src/components/active-alerts.tsx
 msgid "Connection is down"
 msgstr "Веза је прекинута"
 
@@ -754,9 +658,6 @@ msgid "Consistent"
 msgstr "Доследне"
 
 #: src/lib/alerts.ts
-#: src/lib/alerts.ts
-#: src/lib/alerts.ts
-#: src/lib/alerts.ts
 msgid "Container"
 msgstr "Контејнер"
 
@@ -765,24 +666,8 @@ msgid "Container colors"
 msgstr "Боје контејнера"
 
 #: src/lib/alerts.ts
-msgid "Container CPU"
-msgstr "Container CPU"
-
-#: src/lib/alerts.ts
 msgid "Container Health"
 msgstr "Здравље контејнера"
-
-#: src/lib/alerts.ts
-msgid "Container Memory"
-msgstr "Container Memory"
-
-#: src/lib/alerts.ts
-msgid "Container State"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Container state changed"
-msgstr ""
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -890,10 +775,6 @@ msgstr "CPU језгра"
 #: src/lib/alerts.ts
 msgid "CPU I/O Wait"
 msgstr "Чекање процесора на У/И (IOWait)"
-
-#: src/lib/alerts.ts
-#~ msgid "CPU IOwait"
-#~ msgstr "CPU IOwait"
 
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "CPU Peak"
@@ -1034,19 +915,6 @@ msgstr "Детаљ"
 msgid "Device"
 msgstr "Уређај"
 
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Discard"
-msgstr ""
-
-#: src/components/alerts/alert-button.tsx
-msgid "Discard changes"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/alerts/alert-button.tsx
-msgid "Discard unsaved changes?"
-msgstr ""
-
 #: src/components/routes/system/charts/network-errors-chart.tsx
 msgid "Discards Received"
 msgstr "Одбачени примљени"
@@ -1070,10 +938,6 @@ msgstr "Диск"
 #: src/components/proxmox-table/proxmox-table-columns.tsx
 msgid "Disk I/O"
 msgstr "I/O диска"
-
-#: src/lib/alerts.ts
-msgid "Disk IO Utilization"
-msgstr "Disk IO Utilization"
 
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Disk Read"
@@ -1121,11 +985,6 @@ msgstr "Приказ"
 #: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "DNS Server"
 msgstr "DNS сервер"
-
-#: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Docker"
-msgstr ""
 
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Docker CPU Usage"
@@ -1208,10 +1067,6 @@ msgstr "Обавештење е-поштом"
 msgid "Empty"
 msgstr "Празно"
 
-#: src/components/alerts/multi-alert-rule.tsx
-msgid "Empty = all"
-msgstr ""
-
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "End Time"
@@ -1240,10 +1095,6 @@ msgstr "Унесите адресу е-поште..."
 #: src/components/login/otp-forms.tsx
 msgid "Enter your one-time password."
 msgstr "Унесите вашу једнократну лозинку."
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Env override"
-msgstr ""
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Ephemeral"
@@ -1296,10 +1147,6 @@ msgstr "Премашује {0}{1} у последњих {2, plural, one {# ми�
 msgid "Exec main PID"
 msgstr "Главни PID извршавања"
 
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Existing per-agent overrides will be replaced."
-msgstr ""
-
 #: src/components/routes/settings/config-yaml.tsx
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
 msgstr "Системи који нису дефинисани у <0>config.yml</0> биће обрисани. Молимо вас да редовно правите резервне копије."
@@ -1308,22 +1155,9 @@ msgstr "Системи који нису дефинисани у <0>config.yml</
 msgid "Existing:"
 msgstr "Постојеће:"
 
-#: src/lib/alerts.ts
-msgid "Exists"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "Излазак активан"
-
-#: src/components/active-alerts.tsx
-#: src/components/active-alerts.tsx
-msgid "Expected {levelLabel}"
-msgstr "Очекивано {levelLabel}"
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Expected State"
-msgstr ""
 
 #: src/components/alerts-history-columns.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
@@ -1343,8 +1177,8 @@ msgid "Expires after one hour or on hub restart."
 msgstr "Истиче након једног сата или при поновном покретању хаба."
 
 #: src/components/alerts/alerts-sheet.tsx
-#~ msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
-#~ msgstr "Истиче у року од <0>{value, plural, one {# дан} few {# дана} other {# дана}}</0>"
+msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
+msgstr "Истиче у року од <0>{value, plural, one {# дан} few {# дана} other {# дана}}</0>"
 
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "Export"
@@ -1361,10 +1195,6 @@ msgstr "Извезите тренутну конфигурацију систе�
 #: src/components/routes/settings/general.tsx
 msgid "Fahrenheit (°F)"
 msgstr "Фаренхајт (°F)"
-
-#: src/lib/alerts.ts
-msgid "Failed"
-msgstr "Неуспело"
 
 #: src/components/routes/system/smart-table.tsx
 msgid "Failed Attributes:"
@@ -1395,9 +1225,6 @@ msgstr "Учитавање дневника није успело."
 msgid "Failed to load package updates"
 msgstr "Учитавање ажурирања пакета није успело"
 
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/agent-collectors.tsx
-#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -1451,7 +1278,7 @@ msgstr "Отисак"
 msgid "Firmware"
 msgstr "Фирмвер"
 
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "For <0>{min}</0> {min, plural, one {minute} other {minutes}}"
 msgstr "За <0>{min}</0> {min, plural, one {минуту} few {минута} other {минута}}"
 
@@ -1501,10 +1328,6 @@ msgstr "ГПЈ"
 msgid "GPU Engines"
 msgstr "GPU енгине"
 
-#: src/lib/alerts.ts
-msgid "GPU Memory"
-msgstr "GPU Memory"
-
 #: src/components/routes/system/charts/gpu-charts.tsx
 msgid "GPU Power Draw"
 msgstr "GPU потрошња енергије"
@@ -1536,10 +1359,6 @@ msgstr "Групиши по ознаци"
 #: src/components/routes/system/storage-pools-table.tsx
 msgid "Health"
 msgstr "Здравље"
-
-#: src/lib/alerts.ts
-msgid "Healthy"
-msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Heartbeat"
@@ -1633,21 +1452,12 @@ msgid "Image update available"
 msgstr "Доступно је ажурирање слике"
 
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/lib/alerts.ts
 msgid "Inactive"
 msgstr "Неактивно"
 
 #: src/components/tags/tag-color-picker.tsx
 msgid "Indigo"
 msgstr "Индиго"
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Inherit global default"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Inherited"
-msgstr ""
 
 #: src/components/routes/system/charts/disk-charts.tsx
 #: src/lib/alerts.ts
@@ -1663,7 +1473,6 @@ msgstr "Искоришћеност inode-ова на {extraFsName}"
 msgid "Inodes"
 msgstr "Inode-ови"
 
-#: src/components/agent-config/collector-policy-form.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Interval"
@@ -1672,10 +1481,6 @@ msgstr "Интервал"
 #: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "Interval (seconds)"
 msgstr "Интервал (секунде)"
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Invalid"
-msgstr ""
 
 #: src/components/login/auth-form.tsx
 msgid "Invalid email address."
@@ -1863,10 +1668,6 @@ msgstr "Употреба меморије"
 msgid "Memory usage of containers"
 msgstr "Коришћење меморије контејнера"
 
-#: src/components/routes/system/charts/memory-charts.tsx
-#~ msgid "Memory usage of docker containers"
-#~ msgstr "Употреба меморије docker контејнера"
-
 #: src/components/routes/system/charts/proxmox-charts.tsx
 msgid "Memory usage of VMs and LXC containers"
 msgstr "Употреба меморије за VM и LXC контејнере"
@@ -1879,11 +1680,6 @@ msgstr "Мин. 1 ч"
 #: src/components/routes/system/package-updates-table.tsx
 msgid "Minor"
 msgstr "Мала"
-
-#: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-rule.tsx
-msgid "Minutes"
-msgstr ""
 
 #. Device model
 #: src/components/routes/system/smart-table.tsx
@@ -1959,10 +1755,6 @@ msgstr "Мрежни монитори"
 #: src/components/routes/system/charts/network-charts.tsx
 msgid "Network traffic of containers"
 msgstr "Мрежни саобраћај контејнера"
-
-#: src/components/routes/system/charts/network-charts.tsx
-#~ msgid "Network traffic of docker containers"
-#~ msgstr "Мрежни саобраћај docker контејнера"
 
 #: src/components/routes/system/charts/network-charts.tsx
 #: src/components/routes/system/network-sheet.tsx
@@ -2056,10 +1848,6 @@ msgstr "Још нема ознака. Направите једну или до�
 msgid "No targets found."
 msgstr "Циљеви нису пронађени."
 
-#: src/components/alerts/alerts-sheet.tsx
-msgid "No unsaved changes"
-msgstr ""
-
 #: src/components/routes/system/storage-pools-table.tsx
 msgid "None"
 msgstr "Нема"
@@ -2075,10 +1863,6 @@ msgstr "Само обична"
 #: src/lib/alerts.ts
 msgid "Normal updates are available"
 msgstr "Доступна су обична ажурирања"
-
-#: src/lib/alerts.ts
-msgid "Not Exists"
-msgstr ""
 
 #: src/components/proxmox-table/guest-sheet.tsx
 msgid "Notes"
@@ -2181,14 +1965,6 @@ msgstr "ОС"
 #: src/components/routes/system/package-updates-table.tsx
 msgid "Other"
 msgstr "Остало"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Overridden"
-msgstr ""
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Overridden by env"
-msgstr ""
 
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Overwrite existing alerts"
@@ -2399,21 +2175,9 @@ msgstr "Жељени језик"
 msgid "Pressure"
 msgstr "Притисак"
 
-#: src/lib/alerts.ts
-msgid "Process Regex"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Process started"
 msgstr "Процес покренут"
-
-#: src/lib/alerts.ts
-msgid "Process state changed"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Process Status"
-msgstr ""
 
 #: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
@@ -2551,10 +2315,6 @@ msgstr "Захтевано од"
 msgid "Requires"
 msgstr "Захтева"
 
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Reset"
-msgstr ""
-
 #: src/components/login/forgot-pass-form.tsx
 msgid "Reset Password"
 msgstr "Ресетуј лозинку"
@@ -2624,7 +2384,6 @@ msgid "Rows per page"
 msgstr "Редова по страници"
 
 #: src/components/proxmox-table/proxmox-table-columns.tsx
-#: src/lib/alerts.ts
 msgid "Running"
 msgstr "Покренуто"
 
@@ -2652,18 +2411,6 @@ msgstr "Сачувај {foo}"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "Сачувајте адресу користећи enter тастер или зарез. Оставите празно да онемогућите обавештења путем е -поште."
 
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Save configuration"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Save default policy"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Save policy"
-msgstr ""
-
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -2676,10 +2423,6 @@ msgstr "Сачувај Систем"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "Сачувано у бази података и не истиче док га не онемогућите."
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Saving..."
-msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table.tsx
@@ -2805,21 +2548,9 @@ msgstr "Послато"
 msgid "Serial Number"
 msgstr "Серијски број"
 
-#: src/lib/alerts.ts
-msgid "Service"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Service Details"
 msgstr "Детаљи сервиса"
-
-#: src/lib/alerts.ts
-msgid "Service State"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Service state changed"
-msgstr ""
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -2878,10 +2609,6 @@ msgctxt "Usage chart option: absolute sizes"
 msgid "Size"
 msgstr "Величина"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
-msgstr ""
-
 #: src/components/tags/tag-color-picker.tsx
 msgid "Sky blue"
 msgstr "Небескоплава"
@@ -2928,7 +2655,6 @@ msgid "Stop filtering by {tag}"
 msgstr "Уклони филтер по {tag}"
 
 #: src/components/proxmox-table/proxmox-table-columns.tsx
-#: src/lib/alerts.ts
 msgid "Stopped"
 msgstr "Заустављено"
 
@@ -2967,7 +2693,6 @@ msgid "Swap space used by the system"
 msgstr "Swap простор који користи систем"
 
 #: src/components/routes/system/charts/memory-charts.tsx
-#: src/lib/alerts.ts
 msgid "Swap Usage"
 msgstr "Swap употреба"
 
@@ -3045,7 +2770,6 @@ msgstr "Ознака је ажурирана"
 msgid "Tags"
 msgstr "Ознаке"
 
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
 msgid "Target"
@@ -3128,17 +2852,9 @@ msgstr "Ова ознака већ постоји. Биће додата иза�
 msgid "This will permanently delete all selected records from the database."
 msgstr "Ово ће трајно избрисати све изабране записе из базе података."
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Threshold"
-msgstr ""
-
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Throughput of {extraFsName}"
 msgstr "Проток {extraFsName}"
-
-#: src/components/routes/system/charts/disk-charts.tsx
-#~ msgid "Throughput of root filesystem"
-#~ msgstr "Проток root фајл система"
 
 #: src/components/routes/system/charts/storage-pool-charts.tsx
 msgid "Throughput of storage pool {displayName}"
@@ -3248,14 +2964,6 @@ msgid "Triggers when a container's health check reports unhealthy"
 msgstr "Активира се када провера стања контејнера пријави нездраво стање"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a process matching the regex deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when a systemd service deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
 msgid "Triggers when an HTTPS certificate nears expiration"
 msgstr "Активира се када HTTPS сертификат ускоро истиче"
 
@@ -3276,24 +2984,8 @@ msgid "Triggers when combined up/down exceeds a threshold"
 msgstr "Окида се када комбиновано горе/доле премаши праг"
 
 #: src/lib/alerts.ts
-msgid "Triggers when container CPU usage exceeds a threshold"
-msgstr "Triggers when container CPU usage exceeds a threshold"
-
-#: src/lib/alerts.ts
-msgid "Triggers when container deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when container memory usage exceeds a threshold"
-msgstr "Triggers when container memory usage exceeds a threshold"
-
-#: src/lib/alerts.ts
 msgid "Triggers when CPU I/O wait exceeds a threshold"
 msgstr "Активира се када чекање процесора на У/И пређе праг"
-
-#: src/lib/alerts.ts
-#~ msgid "Triggers when CPU iowait exceeds a threshold"
-#~ msgstr "Triggers when CPU iowait exceeds a threshold"
 
 #: src/lib/alerts.ts
 msgid "Triggers when CPU steal time exceeds a threshold"
@@ -3302,14 +2994,6 @@ msgstr "Активира се када украдено време процес�
 #: src/lib/alerts.ts
 msgid "Triggers when CPU usage exceeds a threshold"
 msgstr "Окида се када CPU употреба премаши праг"
-
-#: src/lib/alerts.ts
-msgid "Triggers when disk IO utilization exceeds a threshold"
-msgstr "Triggers when disk IO utilization exceeds a threshold"
-
-#: src/lib/alerts.ts
-msgid "Triggers when GPU memory usage exceeds a threshold"
-msgstr "Triggers when GPU memory usage exceeds a threshold"
 
 #: src/lib/alerts.ts
 msgid "Triggers when GPU usage exceeds a threshold"
@@ -3336,10 +3020,6 @@ msgid "Triggers when status switches between up and down"
 msgstr "Окида се када статус прелази између укљученог и искљученог"
 
 #: src/lib/alerts.ts
-msgid "Triggers when swap usage exceeds a threshold"
-msgstr "Triggers when swap usage exceeds a threshold"
-
-#: src/lib/alerts.ts
 msgid "Triggers when the system restarts"
 msgstr "Окида се када се систем поново покрене"
 
@@ -3360,7 +3040,6 @@ msgstr "Тип"
 msgid "Unable to get Proxmox guests from {names}. Check the agent logs for details."
 msgstr "Није могуће преузети Proxmox госте са {names}. За детаље проверите логове агента."
 
-#: src/lib/alerts.ts
 #: src/lib/alerts.ts
 msgid "Unhealthy"
 msgstr "Нездрав"
@@ -3392,14 +3071,6 @@ msgstr "Непознато"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "Неограничено"
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Unsaved alert configuration changes"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Unsupported"
-msgstr ""
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -3458,10 +3129,6 @@ msgstr "Време рада"
 #: src/components/routes/system/cpu-sheet.tsx
 msgid "Usage"
 msgstr "Употреба"
-
-#: src/components/routes/system/charts/disk-charts.tsx
-#~ msgid "Usage of root partition"
-#~ msgstr "Употреба root партиције"
 
 #: src/components/routes/system/charts/storage-pool-charts.tsx
 msgid "Usage of storage pool {displayName}"
@@ -3611,14 +3278,6 @@ msgstr "Жута"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "Да"
-
-#: src/components/alerts/alert-button.tsx
-msgid "Your alert configuration changes have not been saved."
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Your changes have not been saved."
-msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

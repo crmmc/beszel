@@ -55,18 +55,6 @@ msgstr "{alertCount, plural, other {# cảnh báo đang được kích hoạt}}"
 msgid "{cores, plural, one {# core} other {# cores}}"
 msgstr "{cores, plural, one {# nhân} other {# nhân}}"
 
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} day} other {{countString} days}}"
-#~ msgstr "{count, plural, one {{countString} ngày} other {{countString} ngày}}"
-
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} hour} other {{countString} hours}}"
-#~ msgstr "{count, plural, one {{countString} giờ} other {{countString} giờ}}"
-
-#: src/lib/utils.ts
-#~ msgid "{count, plural, one {{countString} minute} few {{countString} minutes} many {{countString} minutes} other {{countString} minutes}}"
-#~ msgstr "{count, plural, one {{countString} phút} few {{countString} phút} many {{countString} phút} other {{countString} phút}}"
-
 #: src/components/containers-table/containers-table-columns.tsx
 #: src/components/tags/manage-tags-dialog.tsx
 msgid "{count, plural, one {# system} other {# systems}}"
@@ -124,39 +112,15 @@ msgstr "{up} hoạt động"
 msgid "{value, plural, one {# day} other {# days}}"
 msgstr "{value, plural, other {# ngày}}"
 
-#: src/lib/utils.ts
-#~ msgid "1 hour"
-#~ msgstr "1 giờ"
-
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "1 min"
 msgstr "1 phút"
 
-#: src/lib/utils.ts
-#~ msgid "1 minute"
-#~ msgstr "1 phút"
-
-#: src/lib/utils.ts
-#~ msgid "1 week"
-#~ msgstr "1 tuần"
-
-#: src/lib/utils.ts
-#~ msgid "12 hours"
-#~ msgstr "12 giờ"
-
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
 msgid "15 min"
 msgstr "15 phút"
-
-#: src/lib/utils.ts
-#~ msgid "24 hours"
-#~ msgstr "24 giờ"
-
-#: src/lib/utils.ts
-#~ msgid "30 days"
-#~ msgstr "30 ngày"
 
 #. Load average
 #: src/components/routes/system/charts/load-average-chart.tsx
@@ -184,7 +148,6 @@ msgstr "Hành động"
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/lib/alerts.ts
 msgid "Active"
 msgstr "Hoạt động"
 
@@ -209,10 +172,6 @@ msgstr "Thêm"
 #: src/components/system-actions-button.tsx
 msgid "Add {foo}"
 msgstr "Thêm {foo}"
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Add Rule"
-msgstr ""
 
 #: src/components/add-system.tsx
 #: src/components/add-system.tsx
@@ -254,29 +213,6 @@ msgstr "Sau khi thiết lập các biến môi trường, hãy khởi động l�
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Agent"
 msgstr "Tác nhân"
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/layout.tsx
-msgid "Agent Collection"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Agent collection policy applied"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Agent collection policy saved"
-msgstr ""
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Agent unsupported"
-msgstr ""
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Alert configuration saved"
-msgstr ""
 
 #: src/components/command-palette.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
@@ -334,26 +270,6 @@ msgstr "Khóa API"
 msgid "API keys let scripts and integrations use the Beszel API as your user. A key has the same access as your account and works until it expires or is revoked."
 msgstr "Khóa API cho phép các tập lệnh và tiện ích tích hợp sử dụng API Beszel với tư cách người dùng của bạn. Khóa có quyền truy cập giống như tài khoản của bạn và hoạt động cho đến khi hết hạn hoặc bị thu hồi."
 
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Applied"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply"
-msgstr ""
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Apply global changes to systems that already have matching alert rules."
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply to all agents"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply to all agents?"
-msgstr ""
-
 #: src/components/system-actions-button.tsx
 msgid "Are you sure you want to delete {name}?"
 msgstr "Bạn có chắc chắn muốn xóa {name} không?"
@@ -374,13 +290,13 @@ msgstr "Tự động"
 msgid "Automatic copy requires a secure context."
 msgstr "Sao chép tự động yêu cầu một ngữ cảnh an toàn."
 
-#. Package version available to install
-#: src/components/routes/system/package-updates-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+msgctxt "Disk space available"
 msgid "Available"
 msgstr "Khả dụng"
 
-#: src/components/routes/system/storage-pools-table.tsx
-msgctxt "Disk space available"
+#. Package version available to install
+#: src/components/routes/system/package-updates-table.tsx
 msgid "Available"
 msgstr "Khả dụng"
 
@@ -392,19 +308,11 @@ msgstr "Trung bình"
 msgid "Average CPU utilization of containers"
 msgstr "Sử dụng CPU trung bình của các container"
 
-#: src/components/alerts/alert-content.tsx
-#~ msgid "Average drops below <0>{value}{0}</0>"
-#~ msgstr "Trung bình giảm xuống dưới <0>{value}{0}</0>"
-
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "Average drops below <0>{value}{unitLabel}</0>"
 msgstr "Trung bình giảm xuống dưới <0>{value}{unitLabel}</0>"
 
-#: src/components/alerts/alert-content.tsx
-#~ msgid "Average exceeds <0>{value}{0}</0>"
-#~ msgstr "Trung bình vượt quá <0>{value}{0}</0>"
-
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "Average exceeds <0>{value}{unitLabel}</0>"
 msgstr "Trung bình vượt quá <0>{value}{unitLabel}</0>"
 
@@ -550,10 +458,7 @@ msgstr "Có thể khởi động"
 msgid "Can stop"
 msgstr "Có thể dừng"
 
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/alerts/alert-button.tsx
 #: src/components/network-monitors-table/network-monitors-table.tsx
-#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/api-keys.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -744,7 +649,6 @@ msgid "Conflicts"
 msgstr "Xung đột"
 
 #: src/components/active-alerts.tsx
-#: src/components/active-alerts.tsx
 msgid "Connection is down"
 msgstr "Mất kết nối"
 
@@ -754,9 +658,6 @@ msgid "Consistent"
 msgstr "Nhất quán"
 
 #: src/lib/alerts.ts
-#: src/lib/alerts.ts
-#: src/lib/alerts.ts
-#: src/lib/alerts.ts
 msgid "Container"
 msgstr "Container"
 
@@ -765,24 +666,8 @@ msgid "Container colors"
 msgstr "Màu container"
 
 #: src/lib/alerts.ts
-msgid "Container CPU"
-msgstr "Container CPU"
-
-#: src/lib/alerts.ts
 msgid "Container Health"
 msgstr "Tình trạng sức khỏe container"
-
-#: src/lib/alerts.ts
-msgid "Container Memory"
-msgstr "Container Memory"
-
-#: src/lib/alerts.ts
-msgid "Container State"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Container state changed"
-msgstr ""
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -890,10 +775,6 @@ msgstr "Nhân CPU"
 #: src/lib/alerts.ts
 msgid "CPU I/O Wait"
 msgstr "Thời gian CPU chờ I/O (IOWait)"
-
-#: src/lib/alerts.ts
-#~ msgid "CPU IOwait"
-#~ msgstr "CPU IOwait"
 
 #: src/components/systemd-table/systemd-table-columns.tsx
 msgid "CPU Peak"
@@ -1034,19 +915,6 @@ msgstr "Chi tiết"
 msgid "Device"
 msgstr "Thiết bị"
 
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Discard"
-msgstr ""
-
-#: src/components/alerts/alert-button.tsx
-msgid "Discard changes"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/alerts/alert-button.tsx
-msgid "Discard unsaved changes?"
-msgstr ""
-
 #: src/components/routes/system/charts/network-errors-chart.tsx
 msgid "Discards Received"
 msgstr "Gói nhận bị loại bỏ"
@@ -1070,10 +938,6 @@ msgstr "Đĩa"
 #: src/components/proxmox-table/proxmox-table-columns.tsx
 msgid "Disk I/O"
 msgstr "I/O đĩa"
-
-#: src/lib/alerts.ts
-msgid "Disk IO Utilization"
-msgstr "Disk IO Utilization"
 
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Disk Read"
@@ -1121,11 +985,6 @@ msgstr "Hiển thị"
 #: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "DNS Server"
 msgstr "Máy chủ DNS"
-
-#: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Docker"
-msgstr ""
 
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Docker CPU Usage"
@@ -1208,10 +1067,6 @@ msgstr "Thông báo email"
 msgid "Empty"
 msgstr "Hết pin"
 
-#: src/components/alerts/multi-alert-rule.tsx
-msgid "Empty = all"
-msgstr ""
-
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "End Time"
@@ -1240,10 +1095,6 @@ msgstr "Nhập địa chỉ email..."
 #: src/components/login/otp-forms.tsx
 msgid "Enter your one-time password."
 msgstr "Nhập mật khẩu một lần của bạn."
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Env override"
-msgstr ""
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Ephemeral"
@@ -1296,10 +1147,6 @@ msgstr "Vượt quá {0}{1} trong {2, plural, one {# phút} other {# phút}} qua
 msgid "Exec main PID"
 msgstr "PID chính của Exec"
 
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Existing per-agent overrides will be replaced."
-msgstr ""
-
 #: src/components/routes/settings/config-yaml.tsx
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
 msgstr "Các hệ thống hiện có không được định nghĩa trong <0>config.yml</0> sẽ bị xóa. Vui lòng sao lưu thường xuyên."
@@ -1308,22 +1155,9 @@ msgstr "Các hệ thống hiện có không được định nghĩa trong <0>con
 msgid "Existing:"
 msgstr "Hiện có:"
 
-#: src/lib/alerts.ts
-msgid "Exists"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "Đã thoát khi hoạt động"
-
-#: src/components/active-alerts.tsx
-#: src/components/active-alerts.tsx
-msgid "Expected {levelLabel}"
-msgstr "Mong đợi {levelLabel}"
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Expected State"
-msgstr ""
 
 #: src/components/alerts-history-columns.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
@@ -1343,8 +1177,8 @@ msgid "Expires after one hour or on hub restart."
 msgstr "Hết hạn sau một giờ hoặc khi khởi động lại hub."
 
 #: src/components/alerts/alerts-sheet.tsx
-#~ msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
-#~ msgstr "Hết hạn trong vòng <0>{value, plural, other {# ngày}}</0>"
+msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
+msgstr "Hết hạn trong vòng <0>{value, plural, other {# ngày}}</0>"
 
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "Export"
@@ -1361,10 +1195,6 @@ msgstr "Xuất cấu hình hệ thống hiện tại của bạn."
 #: src/components/routes/settings/general.tsx
 msgid "Fahrenheit (°F)"
 msgstr "Độ F (°F)"
-
-#: src/lib/alerts.ts
-msgid "Failed"
-msgstr "Thất bại"
 
 #: src/components/routes/system/smart-table.tsx
 msgid "Failed Attributes:"
@@ -1395,9 +1225,6 @@ msgstr "Không thể tải nhật ký."
 msgid "Failed to load package updates"
 msgstr "Không thể tải các bản cập nhật gói"
 
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/agent-collectors.tsx
-#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -1451,7 +1278,7 @@ msgstr "Vân tay"
 msgid "Firmware"
 msgstr "Phần sụn"
 
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "For <0>{min}</0> {min, plural, one {minute} other {minutes}}"
 msgstr "Trong <0>{min}</0> {min, plural, one {phút} other {phút}}"
 
@@ -1501,10 +1328,6 @@ msgstr "GPU"
 msgid "GPU Engines"
 msgstr "Động cơ GPU"
 
-#: src/lib/alerts.ts
-msgid "GPU Memory"
-msgstr "GPU Memory"
-
 #: src/components/routes/system/charts/gpu-charts.tsx
 msgid "GPU Power Draw"
 msgstr "Mức tiêu thụ điện của GPU"
@@ -1536,10 +1359,6 @@ msgstr "Nhóm theo thẻ"
 #: src/components/routes/system/storage-pools-table.tsx
 msgid "Health"
 msgstr "Sức khỏe"
-
-#: src/lib/alerts.ts
-msgid "Healthy"
-msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Heartbeat"
@@ -1633,21 +1452,12 @@ msgid "Image update available"
 msgstr "Có bản cập nhật image"
 
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/lib/alerts.ts
 msgid "Inactive"
 msgstr "Không hoạt động"
 
 #: src/components/tags/tag-color-picker.tsx
 msgid "Indigo"
 msgstr "Chàm"
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Inherit global default"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Inherited"
-msgstr ""
 
 #: src/components/routes/system/charts/disk-charts.tsx
 #: src/lib/alerts.ts
@@ -1663,7 +1473,6 @@ msgstr "Mức sử dụng inode của {extraFsName}"
 msgid "Inodes"
 msgstr ""
 
-#: src/components/agent-config/collector-policy-form.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Interval"
@@ -1672,10 +1481,6 @@ msgstr "Khoảng thời gian"
 #: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "Interval (seconds)"
 msgstr "Khoảng thời gian (giây)"
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Invalid"
-msgstr ""
 
 #: src/components/login/auth-form.tsx
 msgid "Invalid email address."
@@ -1863,10 +1668,6 @@ msgstr "Sử dụng Bộ nhớ"
 msgid "Memory usage of containers"
 msgstr "Mức sử dụng bộ nhớ của các container"
 
-#: src/components/routes/system/charts/memory-charts.tsx
-#~ msgid "Memory usage of docker containers"
-#~ msgstr "Sử dụng bộ nhớ của các container Docker"
-
 #: src/components/routes/system/charts/proxmox-charts.tsx
 msgid "Memory usage of VMs and LXC containers"
 msgstr "Mức sử dụng bộ nhớ của máy ảo và container LXC"
@@ -1879,11 +1680,6 @@ msgstr "Tối thiểu 1 giờ"
 #: src/components/routes/system/package-updates-table.tsx
 msgid "Minor"
 msgstr "Phụ"
-
-#: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-rule.tsx
-msgid "Minutes"
-msgstr ""
 
 #. Device model
 #: src/components/routes/system/smart-table.tsx
@@ -1959,10 +1755,6 @@ msgstr "Các trình giám sát mạng"
 #: src/components/routes/system/charts/network-charts.tsx
 msgid "Network traffic of containers"
 msgstr "Lưu lượng mạng của các container"
-
-#: src/components/routes/system/charts/network-charts.tsx
-#~ msgid "Network traffic of docker containers"
-#~ msgstr "Lưu lượng mạng của các container Docker"
 
 #: src/components/routes/system/charts/network-charts.tsx
 #: src/components/routes/system/network-sheet.tsx
@@ -2056,10 +1848,6 @@ msgstr "Chưa có thẻ nào. Hãy tạo thẻ hoặc thêm thẻ khi chỉnh s�
 msgid "No targets found."
 msgstr "Không tìm thấy mục tiêu."
 
-#: src/components/alerts/alerts-sheet.tsx
-msgid "No unsaved changes"
-msgstr ""
-
 #: src/components/routes/system/storage-pools-table.tsx
 msgid "None"
 msgstr "Không có"
@@ -2075,10 +1863,6 @@ msgstr "Chỉ thông thường"
 #: src/lib/alerts.ts
 msgid "Normal updates are available"
 msgstr "Có bản cập nhật thông thường"
-
-#: src/lib/alerts.ts
-msgid "Not Exists"
-msgstr ""
 
 #: src/components/proxmox-table/guest-sheet.tsx
 msgid "Notes"
@@ -2181,14 +1965,6 @@ msgstr "HĐH"
 #: src/components/routes/system/package-updates-table.tsx
 msgid "Other"
 msgstr "Khác"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Overridden"
-msgstr ""
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Overridden by env"
-msgstr ""
 
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Overwrite existing alerts"
@@ -2399,21 +2175,9 @@ msgstr "Ngôn ngữ Ưa thích"
 msgid "Pressure"
 msgstr "Áp lực"
 
-#: src/lib/alerts.ts
-msgid "Process Regex"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Process started"
 msgstr "Tiến trình đã khởi động"
-
-#: src/lib/alerts.ts
-msgid "Process state changed"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Process Status"
-msgstr ""
 
 #: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
@@ -2551,10 +2315,6 @@ msgstr "Được yêu cầu bởi"
 msgid "Requires"
 msgstr "Yêu cầu"
 
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Reset"
-msgstr ""
-
 #: src/components/login/forgot-pass-form.tsx
 msgid "Reset Password"
 msgstr "Đặt lại Mật khẩu"
@@ -2624,7 +2384,6 @@ msgid "Rows per page"
 msgstr "Số hàng mỗi trang"
 
 #: src/components/proxmox-table/proxmox-table-columns.tsx
-#: src/lib/alerts.ts
 msgid "Running"
 msgstr "Đang chạy"
 
@@ -2652,18 +2411,6 @@ msgstr "Lưu {foo}"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "Lưu địa chỉ bằng cách sử dụng phím enter hoặc dấu phẩy. Để trống để vô hiệu hóa thông báo email."
 
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Save configuration"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Save default policy"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Save policy"
-msgstr ""
-
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -2676,10 +2423,6 @@ msgstr "Lưu Hệ thống"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "Được lưu trong cơ sở dữ liệu và không hết hạn cho đến khi bạn tắt nó."
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Saving..."
-msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table.tsx
@@ -2805,21 +2548,9 @@ msgstr "Đã gửi"
 msgid "Serial Number"
 msgstr "Số seri"
 
-#: src/lib/alerts.ts
-msgid "Service"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Service Details"
 msgstr "Chi tiết dịch vụ"
-
-#: src/lib/alerts.ts
-msgid "Service State"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Service state changed"
-msgstr ""
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -2878,10 +2609,6 @@ msgctxt "Usage chart option: absolute sizes"
 msgid "Size"
 msgstr "Dung lượng"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
-msgstr ""
-
 #: src/components/tags/tag-color-picker.tsx
 msgid "Sky blue"
 msgstr "Xanh da trời"
@@ -2928,7 +2655,6 @@ msgid "Stop filtering by {tag}"
 msgstr "Ngừng lọc theo {tag}"
 
 #: src/components/proxmox-table/proxmox-table-columns.tsx
-#: src/lib/alerts.ts
 msgid "Stopped"
 msgstr "Đã dừng"
 
@@ -2967,7 +2693,6 @@ msgid "Swap space used by the system"
 msgstr "Không gian hoán đổi được sử dụng bởi hệ thống"
 
 #: src/components/routes/system/charts/memory-charts.tsx
-#: src/lib/alerts.ts
 msgid "Swap Usage"
 msgstr "Sử dụng Hoán đổi"
 
@@ -3045,7 +2770,6 @@ msgstr "Đã cập nhật thẻ"
 msgid "Tags"
 msgstr "Thẻ"
 
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
 msgid "Target"
@@ -3128,17 +2852,9 @@ msgstr "Thẻ này đã tồn tại. Thẻ sẽ được thêm vào các hệ th
 msgid "This will permanently delete all selected records from the database."
 msgstr "Thao tác này sẽ xóa vĩnh viễn tất cả các bản ghi đã chọn khỏi cơ sở dữ liệu."
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Threshold"
-msgstr ""
-
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Throughput of {extraFsName}"
 msgstr "Thông lượng của {extraFsName}"
-
-#: src/components/routes/system/charts/disk-charts.tsx
-#~ msgid "Throughput of root filesystem"
-#~ msgstr "Thông lượng của hệ thống tệp gốc"
 
 #: src/components/routes/system/charts/storage-pool-charts.tsx
 msgid "Throughput of storage pool {displayName}"
@@ -3248,14 +2964,6 @@ msgid "Triggers when a container's health check reports unhealthy"
 msgstr "Kích hoạt khi kiểm tra sức khỏe container báo trạng thái không khỏe mạnh"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a process matching the regex deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when a systemd service deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
 msgid "Triggers when an HTTPS certificate nears expiration"
 msgstr "Kích hoạt khi chứng chỉ HTTPS sắp hết hạn"
 
@@ -3276,24 +2984,8 @@ msgid "Triggers when combined up/down exceeds a threshold"
 msgstr "Kích hoạt khi kết hợp lên/xuống vượt quá ngưỡng"
 
 #: src/lib/alerts.ts
-msgid "Triggers when container CPU usage exceeds a threshold"
-msgstr "Triggers when container CPU usage exceeds a threshold"
-
-#: src/lib/alerts.ts
-msgid "Triggers when container deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when container memory usage exceeds a threshold"
-msgstr "Triggers when container memory usage exceeds a threshold"
-
-#: src/lib/alerts.ts
 msgid "Triggers when CPU I/O wait exceeds a threshold"
 msgstr "Kích hoạt khi thời gian CPU chờ I/O vượt ngưỡng"
-
-#: src/lib/alerts.ts
-#~ msgid "Triggers when CPU iowait exceeds a threshold"
-#~ msgstr "Triggers when CPU iowait exceeds a threshold"
 
 #: src/lib/alerts.ts
 msgid "Triggers when CPU steal time exceeds a threshold"
@@ -3302,14 +2994,6 @@ msgstr "Kích hoạt khi thời gian CPU bị chiếm dụng vượt ngưỡng"
 #: src/lib/alerts.ts
 msgid "Triggers when CPU usage exceeds a threshold"
 msgstr "Kích hoạt khi sử dụng CPU vượt quá ngưỡng"
-
-#: src/lib/alerts.ts
-msgid "Triggers when disk IO utilization exceeds a threshold"
-msgstr "Triggers when disk IO utilization exceeds a threshold"
-
-#: src/lib/alerts.ts
-msgid "Triggers when GPU memory usage exceeds a threshold"
-msgstr "Triggers when GPU memory usage exceeds a threshold"
 
 #: src/lib/alerts.ts
 msgid "Triggers when GPU usage exceeds a threshold"
@@ -3336,10 +3020,6 @@ msgid "Triggers when status switches between up and down"
 msgstr "Kích hoạt khi trạng thái chuyển đổi giữa lên và xuống"
 
 #: src/lib/alerts.ts
-msgid "Triggers when swap usage exceeds a threshold"
-msgstr "Triggers when swap usage exceeds a threshold"
-
-#: src/lib/alerts.ts
 msgid "Triggers when the system restarts"
 msgstr "Kích hoạt khi hệ thống khởi động lại"
 
@@ -3360,7 +3040,6 @@ msgstr "Loại"
 msgid "Unable to get Proxmox guests from {names}. Check the agent logs for details."
 msgstr "Không thể lấy danh sách máy khách Proxmox từ {names}. Kiểm tra nhật ký tác nhân để biết chi tiết."
 
-#: src/lib/alerts.ts
 #: src/lib/alerts.ts
 msgid "Unhealthy"
 msgstr "Không khỏe mạnh"
@@ -3392,14 +3071,6 @@ msgstr "Không xác định"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "Không giới hạn"
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Unsaved alert configuration changes"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Unsupported"
-msgstr ""
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -3458,10 +3129,6 @@ msgstr "Thời gian hoạt động"
 #: src/components/routes/system/cpu-sheet.tsx
 msgid "Usage"
 msgstr "Sử dụng"
-
-#: src/components/routes/system/charts/disk-charts.tsx
-#~ msgid "Usage of root partition"
-#~ msgstr "Sử dụng phân vùng gốc"
 
 #: src/components/routes/system/charts/storage-pool-charts.tsx
 msgid "Usage of storage pool {displayName}"
@@ -3611,14 +3278,6 @@ msgstr "Vàng"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "Có"
-
-#: src/components/alerts/alert-button.tsx
-msgid "Your alert configuration changes have not been saved."
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Your changes have not been saved."
-msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."

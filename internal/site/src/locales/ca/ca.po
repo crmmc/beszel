@@ -148,7 +148,6 @@ msgstr "Accions"
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/heartbeat.tsx
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/lib/alerts.ts
 msgid "Active"
 msgstr "Activa"
 
@@ -173,10 +172,6 @@ msgstr "Afegeix"
 #: src/components/system-actions-button.tsx
 msgid "Add {foo}"
 msgstr "Afegeix {foo}"
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Add Rule"
-msgstr ""
 
 #: src/components/add-system.tsx
 #: src/components/add-system.tsx
@@ -217,29 +212,6 @@ msgstr "Després de definir les variables d'entorn, reinicia el hub de Beszel pe
 
 #: src/components/systems-table/systems-table-columns.tsx
 msgid "Agent"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/layout.tsx
-msgid "Agent Collection"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Agent collection policy applied"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Agent collection policy saved"
-msgstr ""
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Agent unsupported"
-msgstr ""
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Alert configuration saved"
 msgstr ""
 
 #: src/components/command-palette.tsx
@@ -298,26 +270,6 @@ msgstr "Claus API"
 msgid "API keys let scripts and integrations use the Beszel API as your user. A key has the same access as your account and works until it expires or is revoked."
 msgstr "Les claus API permeten que els scripts i les integracions utilitzin l'API de Beszel com el vostre usuari. Una clau té el mateix accés que el vostre compte i funciona fins que caduca o es revoca."
 
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Applied"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply"
-msgstr ""
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Apply global changes to systems that already have matching alert rules."
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply to all agents"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Apply to all agents?"
-msgstr ""
-
 #: src/components/system-actions-button.tsx
 msgid "Are you sure you want to delete {name}?"
 msgstr "Segur que vols eliminar {name}?"
@@ -338,13 +290,13 @@ msgstr "Automàtic"
 msgid "Automatic copy requires a secure context."
 msgstr "La còpia automàtica requereix un context segur."
 
-#. Package version available to install
-#: src/components/routes/system/package-updates-table.tsx
+#: src/components/routes/system/storage-pools-table.tsx
+msgctxt "Disk space available"
 msgid "Available"
 msgstr "Disponible"
 
-#: src/components/routes/system/storage-pools-table.tsx
-msgctxt "Disk space available"
+#. Package version available to install
+#: src/components/routes/system/package-updates-table.tsx
 msgid "Available"
 msgstr "Disponible"
 
@@ -356,11 +308,11 @@ msgstr "Mitjana"
 msgid "Average CPU utilization of containers"
 msgstr "Utilització mitjana de la CPU dels contenidors"
 
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "Average drops below <0>{value}{unitLabel}</0>"
 msgstr "La mitjana baixa per sota de <0>{value}{unitLabel}</0>"
 
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "Average exceeds <0>{value}{unitLabel}</0>"
 msgstr "La mitjana supera <0>{value}{unitLabel}</0>"
 
@@ -506,10 +458,7 @@ msgstr "Es pot iniciar"
 msgid "Can stop"
 msgstr "Es pot aturar"
 
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/alerts/alert-button.tsx
 #: src/components/network-monitors-table/network-monitors-table.tsx
-#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/alerts-history-data-table.tsx
 #: src/components/routes/settings/api-keys.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -700,7 +649,6 @@ msgid "Conflicts"
 msgstr "Conflictes"
 
 #: src/components/active-alerts.tsx
-#: src/components/active-alerts.tsx
 msgid "Connection is down"
 msgstr "S'ha perdut la connexió"
 
@@ -710,9 +658,6 @@ msgid "Consistent"
 msgstr "Coherents"
 
 #: src/lib/alerts.ts
-#: src/lib/alerts.ts
-#: src/lib/alerts.ts
-#: src/lib/alerts.ts
 msgid "Container"
 msgstr "Contenidor"
 
@@ -721,24 +666,8 @@ msgid "Container colors"
 msgstr "Colors dels contenidors"
 
 #: src/lib/alerts.ts
-msgid "Container CPU"
-msgstr ""
-
-#: src/lib/alerts.ts
 msgid "Container Health"
 msgstr "Salut del contenidor"
-
-#: src/lib/alerts.ts
-msgid "Container Memory"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Container State"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Container state changed"
-msgstr ""
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -986,19 +915,6 @@ msgstr "Detall"
 msgid "Device"
 msgstr "Dispositiu"
 
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Discard"
-msgstr ""
-
-#: src/components/alerts/alert-button.tsx
-msgid "Discard changes"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/alerts/alert-button.tsx
-msgid "Discard unsaved changes?"
-msgstr ""
-
 #: src/components/routes/system/charts/network-errors-chart.tsx
 msgid "Discards Received"
 msgstr "Descartats en la recepció"
@@ -1022,10 +938,6 @@ msgstr "Disc"
 #: src/components/proxmox-table/proxmox-table-columns.tsx
 msgid "Disk I/O"
 msgstr "E/S de disc"
-
-#: src/lib/alerts.ts
-msgid "Disk IO Utilization"
-msgstr ""
 
 #: src/components/containers-table/containers-table-columns.tsx
 msgid "Disk Read"
@@ -1073,11 +985,6 @@ msgstr "Visualització"
 #: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "DNS Server"
 msgstr "Servidor DNS"
-
-#: src/components/alerts/alerts-sheet.tsx
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Docker"
-msgstr ""
 
 #: src/components/routes/system/charts/cpu-charts.tsx
 msgid "Docker CPU Usage"
@@ -1160,10 +1067,6 @@ msgstr "Notificacions per correu electrònic"
 msgid "Empty"
 msgstr "Buida"
 
-#: src/components/alerts/multi-alert-rule.tsx
-msgid "Empty = all"
-msgstr ""
-
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/routes/settings/quiet-hours.tsx
 msgid "End Time"
@@ -1192,10 +1095,6 @@ msgstr "Introdueix l'adreça electrònica..."
 #: src/components/login/otp-forms.tsx
 msgid "Enter your one-time password."
 msgstr "Introdueix la contrasenya d'un sol ús."
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Env override"
-msgstr ""
 
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Ephemeral"
@@ -1248,10 +1147,6 @@ msgstr "Supera {0}{1} en {2, plural, one {l'últim # minut} other {els últims #
 msgid "Exec main PID"
 msgstr "PID principal d'execució"
 
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Existing per-agent overrides will be replaced."
-msgstr ""
-
 #: src/components/routes/settings/config-yaml.tsx
 msgid "Existing systems not defined in <0>config.yml</0> will be deleted. Please make regular backups."
 msgstr "Els sistemes existents que no estiguin definits a <0>config.yml</0> s'eliminaran. Fes còpies de seguretat periòdiques."
@@ -1260,22 +1155,9 @@ msgstr "Els sistemes existents que no estiguin definits a <0>config.yml</0> s'el
 msgid "Existing:"
 msgstr "Existents:"
 
-#: src/lib/alerts.ts
-msgid "Exists"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Exited active"
 msgstr "Sortida de l'estat actiu"
-
-#: src/components/active-alerts.tsx
-#: src/components/active-alerts.tsx
-msgid "Expected {levelLabel}"
-msgstr ""
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Expected State"
-msgstr ""
 
 #: src/components/alerts-history-columns.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
@@ -1295,8 +1177,8 @@ msgid "Expires after one hour or on hub restart."
 msgstr "Caduca al cap d'una hora o en reiniciar el hub."
 
 #: src/components/alerts/alerts-sheet.tsx
-#~ msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
-#~ msgstr "Caduca en <0>{value, plural, one {# dia} other {# dies}}</0>"
+msgid "Expires within <0>{value, plural, one {# day} other {# days}}</0>"
+msgstr "Caduca en <0>{value, plural, one {# dia} other {# dies}}</0>"
 
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "Export"
@@ -1312,10 +1194,6 @@ msgstr "Exporta la configuració actual dels sistemes."
 
 #: src/components/routes/settings/general.tsx
 msgid "Fahrenheit (°F)"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Failed"
 msgstr ""
 
 #: src/components/routes/system/smart-table.tsx
@@ -1347,9 +1225,6 @@ msgstr "No s'han pogut carregar els registres."
 msgid "Failed to load package updates"
 msgstr "No s'han pogut carregar les actualitzacions de paquets"
 
-#: src/components/agent-config/system-collector-policy.tsx
-#: src/components/routes/settings/agent-collectors.tsx
-#: src/components/routes/settings/agent-collectors.tsx
 #: src/components/routes/settings/layout.tsx
 #: src/components/routes/settings/notifications.tsx
 #: src/components/routes/settings/quiet-hours.tsx
@@ -1403,7 +1278,7 @@ msgstr "Empremta"
 msgid "Firmware"
 msgstr "Microprogramari"
 
-#: src/components/alerts/alert-content.tsx
+#: src/components/alerts/alerts-sheet.tsx
 msgid "For <0>{min}</0> {min, plural, one {minute} other {minutes}}"
 msgstr "Durant <0>{min}</0> {min, plural, one {minut} other {minuts}}"
 
@@ -1453,10 +1328,6 @@ msgstr ""
 msgid "GPU Engines"
 msgstr "Motors de la GPU"
 
-#: src/lib/alerts.ts
-msgid "GPU Memory"
-msgstr ""
-
 #: src/components/routes/system/charts/gpu-charts.tsx
 msgid "GPU Power Draw"
 msgstr "Consum d'energia de la GPU"
@@ -1488,10 +1359,6 @@ msgstr "Agrupa per etiqueta"
 #: src/components/routes/system/storage-pools-table.tsx
 msgid "Health"
 msgstr "Salut"
-
-#: src/lib/alerts.ts
-msgid "Healthy"
-msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Heartbeat"
@@ -1585,21 +1452,12 @@ msgid "Image update available"
 msgstr "Hi ha una actualització de la imatge disponible"
 
 #: src/components/routes/settings/quiet-hours.tsx
-#: src/lib/alerts.ts
 msgid "Inactive"
 msgstr "Inactiu"
 
 #: src/components/tags/tag-color-picker.tsx
 msgid "Indigo"
 msgstr "Indi"
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Inherit global default"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Inherited"
-msgstr ""
 
 #: src/components/routes/system/charts/disk-charts.tsx
 #: src/lib/alerts.ts
@@ -1615,7 +1473,6 @@ msgstr "Ús d'inodes de {extraFsName}"
 msgid "Inodes"
 msgstr ""
 
-#: src/components/agent-config/collector-policy-form.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
 #: src/components/routes/settings/heartbeat.tsx
 msgid "Interval"
@@ -1624,10 +1481,6 @@ msgstr ""
 #: src/components/network-monitors-table/monitor-dialog.tsx
 msgid "Interval (seconds)"
 msgstr "Interval (segons)"
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Invalid"
-msgstr ""
 
 #: src/components/login/auth-form.tsx
 msgid "Invalid email address."
@@ -1828,11 +1681,6 @@ msgstr "Mín. 1h"
 msgid "Minor"
 msgstr "Menor"
 
-#: src/components/alerts/multi-alert-content.tsx
-#: src/components/alerts/multi-alert-rule.tsx
-msgid "Minutes"
-msgstr ""
-
 #. Device model
 #: src/components/routes/system/smart-table.tsx
 msgid "Model"
@@ -2000,10 +1848,6 @@ msgstr "Encara no hi ha etiquetes. Creeu-ne una o afegiu etiquetes quan editeu u
 msgid "No targets found."
 msgstr "No s'ha trobat cap destinació."
 
-#: src/components/alerts/alerts-sheet.tsx
-msgid "No unsaved changes"
-msgstr ""
-
 #: src/components/routes/system/storage-pools-table.tsx
 msgid "None"
 msgstr "Cap"
@@ -2019,10 +1863,6 @@ msgstr "Només normals"
 #: src/lib/alerts.ts
 msgid "Normal updates are available"
 msgstr "Hi ha actualitzacions normals disponibles"
-
-#: src/lib/alerts.ts
-msgid "Not Exists"
-msgstr ""
 
 #: src/components/proxmox-table/guest-sheet.tsx
 msgid "Notes"
@@ -2125,14 +1965,6 @@ msgstr "SO"
 #: src/components/routes/system/package-updates-table.tsx
 msgid "Other"
 msgstr "Altres"
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Overridden"
-msgstr ""
-
-#: src/components/agent-config/collector-policy-form.tsx
-msgid "Overridden by env"
-msgstr ""
 
 #: src/components/alerts/alerts-sheet.tsx
 msgid "Overwrite existing alerts"
@@ -2343,21 +2175,9 @@ msgstr "Llengua preferida"
 msgid "Pressure"
 msgstr "Pressió"
 
-#: src/lib/alerts.ts
-msgid "Process Regex"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Process started"
 msgstr "Procés iniciat"
-
-#: src/lib/alerts.ts
-msgid "Process state changed"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Process Status"
-msgstr ""
 
 #: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
@@ -2495,10 +2315,6 @@ msgstr "Requerit per"
 msgid "Requires"
 msgstr "Requereix"
 
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Reset"
-msgstr ""
-
 #: src/components/login/forgot-pass-form.tsx
 msgid "Reset Password"
 msgstr "Restableix la contrasenya"
@@ -2568,7 +2384,6 @@ msgid "Rows per page"
 msgstr "Files per pàgina"
 
 #: src/components/proxmox-table/proxmox-table-columns.tsx
-#: src/lib/alerts.ts
 msgid "Running"
 msgstr "En execució"
 
@@ -2596,18 +2411,6 @@ msgstr "Desa {foo}"
 msgid "Save address using enter key or comma. Leave blank to disable email notifications."
 msgstr "Desa l'adreça amb la tecla de retorn o una coma. Deixa-ho en blanc per desactivar les notificacions per correu electrònic."
 
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Save configuration"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Save default policy"
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Save policy"
-msgstr ""
-
 #: src/components/routes/settings/general.tsx
 #: src/components/routes/settings/notifications.tsx
 msgid "Save Settings"
@@ -2620,10 +2423,6 @@ msgstr "Desa el sistema"
 #: src/components/routes/settings/tokens-fingerprints.tsx
 msgid "Saved in the database and does not expire until you disable it."
 msgstr "Es desa a la base de dades i no caduca fins que el desactivis."
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Saving..."
-msgstr ""
 
 #: src/components/routes/settings/quiet-hours.tsx
 #: src/components/systemd-table/systemd-table.tsx
@@ -2749,21 +2548,9 @@ msgstr "Enviat"
 msgid "Serial Number"
 msgstr "Número de sèrie"
 
-#: src/lib/alerts.ts
-msgid "Service"
-msgstr ""
-
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Service Details"
 msgstr "Detalls del servei"
-
-#: src/lib/alerts.ts
-msgid "Service State"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Service state changed"
-msgstr ""
 
 #: src/components/routes/system.tsx
 #: src/components/systems-table/systems-table-columns.tsx
@@ -2822,10 +2609,6 @@ msgctxt "Usage chart option: absolute sizes"
 msgid "Size"
 msgstr "Mida"
 
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Skipped {skippedCount, plural, one {# system that already has this rule} other {# systems that already have this rule}}"
-msgstr ""
-
 #: src/components/tags/tag-color-picker.tsx
 msgid "Sky blue"
 msgstr "Blau cel"
@@ -2872,7 +2655,6 @@ msgid "Stop filtering by {tag}"
 msgstr "Deixa de filtrar per {tag}"
 
 #: src/components/proxmox-table/proxmox-table-columns.tsx
-#: src/lib/alerts.ts
 msgid "Stopped"
 msgstr "Aturats"
 
@@ -2911,7 +2693,6 @@ msgid "Swap space used by the system"
 msgstr "Espai d'intercanvi utilitzat pel sistema"
 
 #: src/components/routes/system/charts/memory-charts.tsx
-#: src/lib/alerts.ts
 msgid "Swap Usage"
 msgstr "Ús de la memòria d'intercanvi"
 
@@ -2989,7 +2770,6 @@ msgstr "Etiqueta actualitzada"
 msgid "Tags"
 msgstr "Etiquetes"
 
-#: src/components/alerts/multi-alert-content.tsx
 #: src/components/network-monitors-table/monitor-dialog.tsx
 #: src/components/network-monitors-table/network-monitors-columns.tsx
 msgid "Target"
@@ -3071,10 +2851,6 @@ msgstr "Aquesta etiqueta ja existeix. S'afegirà als sistemes seleccionats."
 #: src/components/routes/settings/alerts-history-data-table.tsx
 msgid "This will permanently delete all selected records from the database."
 msgstr "S'eliminaran permanentment de la base de dades tots els registres seleccionats."
-
-#: src/components/alerts/multi-alert-content.tsx
-msgid "Threshold"
-msgstr ""
 
 #: src/components/routes/system/charts/disk-charts.tsx
 msgid "Throughput of {extraFsName}"
@@ -3190,14 +2966,6 @@ msgid "Triggers when a container's health check reports unhealthy"
 msgstr "S'activa quan la comprovació de salut d'un contenidor indica que no està saludable"
 
 #: src/lib/alerts.ts
-msgid "Triggers when a process matching the regex deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when a systemd service deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
 msgid "Triggers when an HTTPS certificate nears expiration"
 msgstr "S'activa quan un certificat HTTPS s'acosta a la caducitat"
 
@@ -3218,18 +2986,6 @@ msgid "Triggers when combined up/down exceeds a threshold"
 msgstr "S'activa quan la pujada i la baixada combinades superen un llindar"
 
 #: src/lib/alerts.ts
-msgid "Triggers when container CPU usage exceeds a threshold"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when container deviates from expected state"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when container memory usage exceeds a threshold"
-msgstr ""
-
-#: src/lib/alerts.ts
 msgid "Triggers when CPU I/O wait exceeds a threshold"
 msgstr "S'activa quan l'espera d'E/S de la CPU supera un llindar"
 
@@ -3240,14 +2996,6 @@ msgstr "S'activa quan el temps robat de la CPU supera un llindar"
 #: src/lib/alerts.ts
 msgid "Triggers when CPU usage exceeds a threshold"
 msgstr "S'activa quan l'ús de la CPU supera un llindar"
-
-#: src/lib/alerts.ts
-msgid "Triggers when disk IO utilization exceeds a threshold"
-msgstr ""
-
-#: src/lib/alerts.ts
-msgid "Triggers when GPU memory usage exceeds a threshold"
-msgstr ""
 
 #: src/lib/alerts.ts
 msgid "Triggers when GPU usage exceeds a threshold"
@@ -3274,10 +3022,6 @@ msgid "Triggers when status switches between up and down"
 msgstr "S'activa quan l'estat canvia entre actiu i inactiu"
 
 #: src/lib/alerts.ts
-msgid "Triggers when swap usage exceeds a threshold"
-msgstr ""
-
-#: src/lib/alerts.ts
 msgid "Triggers when the system restarts"
 msgstr "S'activa quan el sistema es reinicia"
 
@@ -3298,7 +3042,6 @@ msgstr "Tipus"
 msgid "Unable to get Proxmox guests from {names}. Check the agent logs for details."
 msgstr "No s'han pogut obtenir els convidats de Proxmox de {names}. Consulteu els registres de l'agent per a més detalls."
 
-#: src/lib/alerts.ts
 #: src/lib/alerts.ts
 msgid "Unhealthy"
 msgstr "No saludable"
@@ -3330,14 +3073,6 @@ msgstr "Desconegut"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Unlimited"
 msgstr "Il·limitat"
-
-#: src/components/alerts/alerts-sheet.tsx
-msgid "Unsaved alert configuration changes"
-msgstr ""
-
-#: src/components/routes/settings/agent-collectors.tsx
-msgid "Unsupported"
-msgstr ""
 
 #. Context: System is up
 #: src/components/routes/system/info-bar.tsx
@@ -3545,14 +3280,6 @@ msgstr "Groc"
 #: src/components/systemd-table/systemd-table.tsx
 msgid "Yes"
 msgstr "Sí"
-
-#: src/components/alerts/alert-button.tsx
-msgid "Your alert configuration changes have not been saved."
-msgstr ""
-
-#: src/components/agent-config/system-collector-policy.tsx
-msgid "Your changes have not been saved."
-msgstr ""
 
 #: src/components/routes/settings/layout.tsx
 msgid "Your user settings have been updated."
