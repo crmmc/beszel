@@ -272,7 +272,10 @@ export const alertInfo: Record<string, AlertInfo> = {
 		singleDesc: () => t`Service state changed`,
 		supportsTarget: true,
 		targetRequired: true,
-		targetPlaceholder: "e.g. nginx",
+		// A getter, not a string: alertInfo is built before a locale is active, and t throws without one
+		get targetPlaceholder() {
+			return t`e.g. nginx`
+		},
 		targetLabel: () => t`Service`,
 		levelOptions: [
 			{ value: 0, label: () => t`Active` },
@@ -288,7 +291,9 @@ export const alertInfo: Record<string, AlertInfo> = {
 		singleDesc: () => t`Process state changed`,
 		supportsTarget: true,
 		targetRequired: true,
-		targetPlaceholder: "e.g. nginx|python3.*server\\.py",
+		get targetPlaceholder() {
+			return t`e.g. nginx|python3.*server\\.py`
+		},
 		targetLabel: () => t`Process Regex`,
 		levelOptions: [
 			{ value: 1, label: () => t`Exists` },
@@ -332,8 +337,15 @@ export const alertManager = (() => {
 	function add(alerts: AlertRecord[]) {
 		for (const alert of alerts) {
 			const systemId = alert.system
-			const systemAlerts = $alerts.get()[systemId] ?? new Map()
-			const newAlerts = new Map(systemAlerts)
+			const current = $alerts.get()
+			// An updated record may have moved to another system; drop the stale copy so an id lives in one map only
+			for (const [otherId, otherAlerts] of Object.entries(current)) {
+				if (otherId === systemId || !otherAlerts.has(alert.id)) continue
+				const withoutStale = new Map(otherAlerts)
+				withoutStale.delete(alert.id)
+				$alerts.setKey(otherId, withoutStale)
+			}
+			const newAlerts = new Map(current[systemId] ?? new Map())
 			newAlerts.set(alert.id, alert)
 			$alerts.setKey(systemId, newAlerts)
 		}
